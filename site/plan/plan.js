@@ -444,6 +444,8 @@
   // ---------- offline map ----------
 
   const tilesUrl = (id) => `${S.api}/tiles/${id}.pmtiles`;
+  // (Cache Storage ignores #fragments, so the stored map's details need their own URL.)
+  const metaKey = (id) => `${S.api}/tiles/${id}.stored-meta.json`;
 
   async function storedTiles(id) {
     const cache = await caches.open(DATA_CACHE);
@@ -452,7 +454,7 @@
 
   async function storedMeta(id) {
     const cache = await caches.open(DATA_CACHE);
-    const hit = await cache.match(`${tilesUrl(id)}#meta`);
+    const hit = await cache.match(metaKey(id));
     return hit ? hit.json() : null;
   }
 
@@ -511,7 +513,7 @@
       }));
       const cache = await caches.open(DATA_CACHE);
       await cache.put(tilesUrl(id), new Response(counted, { headers: { "Content-Type": "application/octet-stream" } }));
-      await cache.put(`${tilesUrl(id)}#meta`, new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+      await cache.put(metaKey(id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
       // Routes for every view of this ride are already cached by loading them; keep the ride list too.
       await cachedJson(`${S.api}/rides`).catch(() => {});
       toast("Offline map saved");
@@ -529,7 +531,7 @@
   async function removeDownload() {
     const cache = await caches.open(DATA_CACHE);
     await cache.delete(tilesUrl(S.ride.id));
-    await cache.delete(`${tilesUrl(S.ride.id)}#meta`);
+    await cache.delete(metaKey(S.ride.id));
     toast("Offline map removed");
     await setBasemap();
     renderOffline();
