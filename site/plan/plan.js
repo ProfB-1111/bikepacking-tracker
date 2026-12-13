@@ -310,15 +310,34 @@
       const p = pointAt(r, m);
       if (!S.markers[k]) {
         const mk = new maplibregl.Marker({ element: pinElement(k.toUpperCase()), draggable: true, anchor: "center" });
+        // While dragging, the point follows the route under the finger and
+        // the stats and profile update live; on release the pin snaps onto it.
+        let frame = 0;
+        mk.on("dragstart", () => (S.dragging = k));
+        mk.on("drag", () => {
+          if (frame) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            const ll = mk.getLngLat();
+            const sn = snap(S.routes[S.routeIdx], ll.lng, ll.lat);
+            if (!sn) return;
+            S[k] = sn.m;
+            keepInView(sn.m);
+            update();
+          });
+        });
         mk.on("dragend", () => {
+          cancelAnimationFrame(frame);
+          frame = 0;
           const ll = mk.getLngLat();
           const sn = snap(S.routes[S.routeIdx], ll.lng, ll.lat);
           if (sn) S[k] = sn.m;
+          S.dragging = null;
           update();
         });
         S.markers[k] = mk;
       }
-      S.markers[k].setLngLat([p.lon, p.lat]).addTo(S.map);
+      if (S.dragging !== k) S.markers[k].setLngLat([p.lon, p.lat]).addTo(S.map);
     });
   }
 
@@ -379,6 +398,15 @@
     fitPoints([pointAt(r, v0), ...r.pts.filter((p) => p.m > v0 && p.m < v1), pointAt(r, v1)], true);
   }
 
+  // Slide the profile (same zoom) so a point being dragged stays in view.
+  function keepInView(m) {
+    const r = S.routes[S.routeIdx];
+    if (!r || !S.view) return;
+    const [v0, v1] = S.view, span = v1 - v0, edge = span * 0.05;
+    if (m < v0 + edge) S.view = [Math.max(0, m - edge), Math.max(0, m - edge) + span];
+    else if (m > v1 - edge) S.view = [Math.min(r.totalM, m + edge) - span, Math.min(r.totalM, m + edge)];
+  }
+
   function zoomProfile(factor, centreM) {
     const r = S.routes[S.routeIdx];
     if (!r) return;
@@ -400,8 +428,8 @@
     refreshMapData();
     const set = (id, v) => ($(id).textContent = v);
     if (!r || S.a == null || S.b == null) {
-      ["s-dist", "s-up", "s-down", "s-hilo"].forEach((id) => set(id, "–"));
-      set("s-pos", S.a != null && r ? `A at ${fmtDist(S.a)}` : "–");
+      ["s-dist", "s-up", "s-down", "s-hilo", "s-rel"].forEach((id) => set(id, "–"));
+      set("s-pos", S.a != null && r ? `A ${fmtDist(S.a)} of ${fmtDist(r.totalM)}` : "–");
       $("hint").hidden = false;
       $("hint").textContent = !r ? "This ride has no routes yet." : S.a == null ? "Tap the route to set point A, then point B. Drag the markers to adjust, or drag across the profile." : "Now tap the route to set point B.";
     } else {
@@ -410,7 +438,8 @@
       set("s-up", st.hasEle ? `↑ ${Units.fmtElev(st.up)}` : "no elevation");
       set("s-down", st.hasEle ? `↓ ${Units.fmtElev(st.down)}` : "–");
       set("s-hilo", st.hasEle ? `${Units.fmtElev(st.hi)} / ${Units.fmtElev(st.lo)}` : "–");
-      set("s-pos", `${fmtDist(st.m0)} → ${fmtDist(st.m1)} of ${fmtDist(r.totalM)}`);
+      set("s-pos", `A ${fmtDist(S.a)} · B ${fmtDist(S.b)} of ${fmtDist(r.totalM)}`);
+      set("s-rel", S.b >= S.a ? `A 0 → B ${fmtDist(S.b - S.a)}` : `A 0 → B ${fmtDist(S.a - S.b)} back (B is before A)`);
       $("hint").hidden = true;
     }
     drawProfile();
@@ -473,7 +502,8 @@
     [["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
       if (S[k] == null || S[k] < v0 || S[k] > v1) return;
       const x = X(S[k]);
-      out += `<line x1="${x}" x2="${x}" y1="${PM.t}" y2="${base}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2"/><text x="${x + 3}" y="${PM.t + 9}" class="pf-axis" style="fill:${col};font-weight:700">${label}</text>`;
+      out += `<line x1="${x}" x2="${x}" y1="${PM.t}" y2="${base}" stroke="${col}" stroke-width="2" stroke-dasharray="3 2"/>` +
+        `<circle cx="${x}" cy="${PM.t + 9}" r="9" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${PM.t + 13}" text-anchor="middle" style="fill:#fff;font:700 11px system-ui">${label}</text>`;
     });
     if (S.me && S.me.route === S.routeIdx && S.me.m >= v0 && S.me.m <= v1) {
       const p = pointAt(r, S.me.m);
@@ -487,6 +517,7 @@
       const rect = svg.getBoundingClientRect();
       return Math.max(0, Math.min(r.totalM, v0 + ((clientX - rect.left - PM.l) / (W - PM.l - PM.r)) * (v1 - v0)));
     };
+    S.profileClientX = (m) => svg.getBoundingClientRect().left + X(m);
   }
 
   function niceStep(range, target) {
@@ -509,7 +540,7 @@
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
       pts.set(e.pointerId, e.clientX);
       if (pts.size === 1) {
-        start = { x: e.clientX, m: S.profileX(e.clientX), moved: false, a: S.a, b: S.b };
+        start = { x: e.clientX, m: S.profileX(e.clientX), moved: false, a: S.a, b: S.b, grab: grabbed(e.clientX) };
       } else if (pts.size === 2) {
         if (start && start.moved) { S.a = start.a; S.b = start.b; update(); } // a pinch, not a selection
         start = null;
@@ -532,10 +563,26 @@
       if (!start) return;
       if (!start.moved && Math.abs(e.clientX - start.x) < 6) return;
       start.moved = true;
-      S.a = start.m;
-      S.b = S.profileX(e.clientX);
+      if (start.grab) {
+        // Slide A or B; the other stays put.
+        S[start.grab] = S.profileX(e.clientX);
+      } else {
+        S.a = start.m;
+        S.b = S.profileX(e.clientX);
+      }
       update();
     });
+    // A touch within 24 px of the A or B handle grabs it (the nearer one).
+    const grabbed = (clientX) => {
+      if (!S.profileClientX) return null;
+      let best = null;
+      ["a", "b"].forEach((k) => {
+        if (S[k] == null) return;
+        const d = Math.abs(S.profileClientX(S[k]) - clientX);
+        if (d <= 24 && (!best || d < best.d)) best = { k, d };
+      });
+      return best?.k || null;
+    };
     const end = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
@@ -544,7 +591,7 @@
         return;
       }
       if (!start) return;
-      if (!start.moved && e.type === "pointerup") placePoint(start.m);
+      if (!start.moved && e.type === "pointerup" && !start.grab) placePoint(start.m);
       start = null;
     };
     svg.addEventListener("pointerup", end);
