@@ -445,7 +445,7 @@
       ["s-dist", "s-up", "s-down", "s-hilo", "s-rel"].forEach((id) => set(id, "–"));
       set("s-pos", S.a != null && r ? `A ${fmtDist(S.a)} of ${fmtDist(r.totalM)}` : "–");
       $("hint").hidden = false;
-      $("hint").textContent = !r ? "This ride has no routes yet." : S.a == null ? "Tap the route to set point A, then point B. Drag the markers to adjust, or drag across the profile." : "Now tap the route to set point B.";
+      $("hint").textContent = !r ? "This ride has no routes yet." : S.a == null ? "Tap the map route or the profile to set point A, then point B. Move them by dragging their pins on the map or their circles above the profile." : "Now tap the route to set point B.";
     } else {
       const st = statsBetween(r, S.a, S.b);
       set("s-dist", fmtDist(st.dist));
@@ -550,9 +550,10 @@
     return [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) || 10 * mag;
   }
 
-  // One finger: drag across the profile to select a stretch, or tap to place
-  // a point. Two fingers: pinch to zoom (and slide to pan). Mouse wheel /
-  // trackpad: zoom (sideways swipe pans). The map follows when you let go.
+  // One finger: pan the profile. A, B and C move only by dragging their
+  // circles in the strip above the profile. A tap places A or B while one
+  // isn't set yet. Two fingers: pinch to zoom. Mouse wheel / trackpad: zoom
+  // (sideways swipe pans). The map follows when you let go.
   function profileGestures() {
     const svg = $("profile");
     const pts = new Map();
@@ -564,9 +565,9 @@
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
       pts.set(e.pointerId, e.clientX);
       if (pts.size === 1) {
-        start = { x: e.clientX, m: S.profileX(e.clientX), moved: false, a: S.a, b: S.b, grab: grabbed(e.clientX) };
+        const r = S.routes[S.routeIdx];
+        start = { x: e.clientX, m: S.profileX(e.clientX), moved: false, view: viewOf(r), grab: grabbed(e.clientX, e.clientY) };
       } else if (pts.size === 2) {
-        if (start && start.moved) { S.a = start.a; S.b = start.b; update(); } // a pinch, not a selection
         start = null;
         const r = S.routes[S.routeIdx];
         pinch = { d: spread(), view: viewOf(r), m: S.profileX(midX()), x: midX() };
@@ -588,17 +589,22 @@
       if (!start.moved && Math.abs(e.clientX - start.x) < 6) return;
       start.moved = true;
       if (start.grab) {
-        // Slide A or B; the other stays put.
+        // Slide that point; the others stay put.
         S[start.grab] = S.profileX(e.clientX);
+        update();
       } else {
-        S.a = start.m;
-        S.b = S.profileX(e.clientX);
+        // Pan: the profile follows the finger.
+        const [v0, v1] = start.view;
+        const rect = svg.getBoundingClientRect();
+        const dm = (-(e.clientX - start.x) / (rect.width - PM.l - PM.r)) * (v1 - v0);
+        setView(r, v0 + dm, v1 + dm);
       }
-      update();
     });
-    // A touch within 24 px of the A or B handle grabs it (the nearer one).
-    const grabbed = (clientX) => {
+    // A touch on (or just below) the strip above the profile, within 24 px of
+    // a circle, grabs that point (the nearer one).
+    const grabbed = (clientX, clientY) => {
       if (!S.profileClientX) return null;
+      if (clientY - svg.getBoundingClientRect().top > PM.t + 6) return null;
       let best = null;
       ["a", "b", "c"].forEach((k) => {
         if (S[k] == null) return;
@@ -615,7 +621,8 @@
         return;
       }
       if (!start) return;
-      if (!start.moved && e.type === "pointerup" && !start.grab) placePoint(start.m);
+      if (!start.moved && e.type === "pointerup" && !start.grab && (S.a == null || S.b == null)) placePoint(start.m);
+      else if (start.moved && !start.grab) mapFromView();
       start = null;
     };
     svg.addEventListener("pointerup", end);
