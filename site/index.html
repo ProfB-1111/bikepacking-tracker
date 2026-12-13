@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Ride Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=c062202" />
+<link rel="stylesheet" href="css/style.css?v=202612130803" />
 </head>
 <body>
 
@@ -12,6 +12,7 @@
     <select id="ride-select" class="ride-select" aria-label="Ride"></select>
     <div id="status-line" class="status-line">Loading…</div>
     <div id="next-update" class="next-update" aria-live="off" hidden></div>
+    <button id="weather-pill" class="weather-pill" type="button" hidden></button>
     <div class="units" role="group" aria-label="Units">
       <button type="button" data-units="imperial">mi</button><button type="button" data-units="metric">km</button>
     </div>
@@ -21,6 +22,13 @@
     <main class="main-col">
       <div class="map-wrap">
         <div id="map"></div>
+        <div id="weather-card" class="weather-card" hidden>
+          <div class="wx-top">
+            <span class="wx-title">Weather at the latest position</span>
+            <button id="weather-close" class="wx-close" type="button" aria-label="Close weather">×</button>
+          </div>
+          <div id="weather-card-body"></div>
+        </div>
         <div class="map-buttons">
           <button id="btn-fit-route" class="btn" type="button">Whole route</button>
           <button id="btn-fit-today" class="btn" type="button">Latest position</button>
@@ -66,15 +74,16 @@
 
   <!-- Timezone lookup from position (offline table, ~70 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-  <script src="js/units.js?v=c062202"></script>
-  <script src="js/geo.js?v=c062202"></script>
-  <script src="js/progress.js?v=c062202"></script>
-  <script src="js/map-init.js?v=c062202"></script>
-  <script src="js/day-view.js?v=c062202"></script>
-  <script src="js/zoom-controls.js?v=c062202"></script>
-  <script src="js/photos.js?v=c062202"></script>
-  <script src="js/details.js?v=c062202"></script>
-  <script src="js/profile.js?v=c062202"></script>
+  <script src="js/units.js?v=202612130803"></script>
+  <script src="js/geo.js?v=202612130803"></script>
+  <script src="js/progress.js?v=202612130803"></script>
+  <script src="js/map-init.js?v=202612130803"></script>
+  <script src="js/day-view.js?v=202612130803"></script>
+  <script src="js/zoom-controls.js?v=202612130803"></script>
+  <script src="js/photos.js?v=202612130803"></script>
+  <script src="js/details.js?v=202612130803"></script>
+  <script src="js/weather.js?v=202612130803"></script>
+  <script src="js/profile.js?v=202612130803"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script
