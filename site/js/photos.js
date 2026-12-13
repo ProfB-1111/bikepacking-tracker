@@ -375,6 +375,8 @@ function renderPhotos() {
 }
 
 async function initPhotos() {
+  const albumLink = document.getElementById("album-link");
+  if (albumLink && window.tracker.ride?.id) albumLink.href = `album.html?ride=${encodeURIComponent(window.tracker.ride.id)}`;
   const folderId = ridePhotoFolderId();
   if (!folderId) {
     window.tracker.photos = [];

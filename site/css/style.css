@@ -82,6 +82,9 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.toplinks { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 5px max(12px, env(safe-area-inset-right, 0px)) 5px max(12px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--panel-border); font-size: 0.82rem; }
+.toplinks a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.toplinks-note { color: var(--muted); }
 .layout { display: flex; flex-direction: column; }
 
 .map-wrap {
