@@ -457,7 +457,7 @@
 
   // Top margin = a strip above the plot for the A / B / C handles, so they never cover the profile.
   const HANDLE_Y = 13;
-  const PM = { l: 44, r: 8, t: 32, b: 18 };
+  const PM = { l: 44, r: 8, t: 46, b: 18 };
 
   function drawProfile() {
     const svg = $("profile");
@@ -513,8 +513,12 @@
     [["c", "C", "#009e8e"], ["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
       if (S[k] == null || S[k] < v0 || S[k] > v1) return;
       const x = X(S[k]);
-      out += `<line x1="${x}" x2="${x}" y1="${HANDLE_Y + 9}" y2="${base}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2" stroke-opacity="0.85"/>` +
-        `<circle cx="${x}" cy="${HANDLE_Y}" r="10" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${HANDLE_Y + 4}" text-anchor="middle" style="fill:#fff;font:700 11px system-ui">${label}</text>`;
+      // Elevation of the point just under its circle.
+      const e = pointAt(r, S[k]).e;
+      const ex = Math.max(PM.l + 18, Math.min(W - PM.r - 18, x));
+      out += `<line x1="${x}" x2="${x}" y1="${HANDLE_Y + 27}" y2="${base}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2" stroke-opacity="0.85"/>` +
+        `<circle cx="${x}" cy="${HANDLE_Y}" r="10" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${HANDLE_Y + 4}" text-anchor="middle" style="fill:#fff;font:700 11px system-ui">${label}</text>` +
+        (e != null ? `<text x="${ex}" y="${HANDLE_Y + 23}" text-anchor="middle" style="fill:#fff;font:600 10.5px system-ui">${Math.round(Units.elev(e)).toLocaleString("en-US")} ${Units.metric ? "m" : "ft"}</text>` : "");
     });
     if (S.me && S.me.route === S.routeIdx && S.me.m >= v0 && S.me.m <= v1) {
       const p = pointAt(r, S.me.m);
