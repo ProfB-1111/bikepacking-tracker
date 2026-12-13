@@ -1,40 +1,52 @@
+/* Public ride map. Phone first: map on top, days and photos below.
+   From 900px wide: sidebar on the left, map fills the rest. */
+
 :root {
   --bg: #14181a;
   --panel: #1d2326;
   --panel-border: #2b3236;
   --text: #e7e9e5;
-  --muted: #8b969b;
-  --accent: #c76b3e;   /* rust/trail-orange - today's segment marker color in UI, not the map green */
+  --muted: #9aa4a8;
+  --accent: #c76b3e;
+  --route-main: #3b82c4;
+  --route-alt: #9cc3e6;
   --track-gray: #6b7478;
   --track-green: #4caf6a;
   --font-body: "Helvetica Neue", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; min-width: 0; }
 
 html, body {
   margin: 0;
-  height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-body);
+  font: 15px/1.45 var(--font-body);
 }
 
 .topbar {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 12px 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--panel-border);
 }
 
-.topbar h1 {
-  font-size: 1.1rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  margin: 0;
+.ride-select {
+  flex: 1 1 220px;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  font: 600 16px var(--font-body);
+  padding: 9px 10px;
+  border-radius: 6px;
+  min-height: 44px;
 }
+
+.ride-select:disabled { opacity: 1; }
 
 .status-line {
   font-family: var(--font-mono);
@@ -42,34 +54,32 @@ html, body {
   color: var(--muted);
 }
 
-.layout {
+.status-line.live::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--track-green);
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
+.layout { display: flex; flex-direction: column; }
+
+.map-wrap {
+  position: relative;
+  height: 58svh;
+  min-height: 300px;
+}
+
+#map { width: 100%; height: 100%; }
+
+.map-buttons {
+  position: absolute;
+  left: 10px;
+  bottom: 22px;
   display: flex;
-  height: calc(100vh - 49px);
-}
-
-.sidebar {
-  width: 280px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  border-right: 1px solid var(--panel-border);
-  padding: 16px;
-}
-
-.panel {
-  margin-bottom: 24px;
-}
-
-.panel h2 {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  margin: 0 0 10px 0;
-}
-
-.button-row {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
@@ -77,148 +87,119 @@ html, body {
   background: var(--panel);
   border: 1px solid var(--panel-border);
   color: var(--text);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 0.85rem;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font: 14px var(--font-body);
   cursor: pointer;
-  text-align: left;
+  min-height: 44px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
 }
 
-.btn:hover {
-  border-color: var(--accent);
+.btn:hover { border-color: var(--accent); }
+
+.sidebar {
+  padding: 14px max(12px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
 }
 
+.panel { margin-bottom: 18px; }
+
+.panel h2 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.ride-note { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; }
+.ride-note:empty { display: none; }
+
+/* Phone: days and photos scroll sideways */
 .day-list, .photo-list {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 6px;
 }
 
 .day-item {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  padding: 6px 10px;
-  border-radius: 4px;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  font: 0.85rem var(--font-mono);
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 6px;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
   color: var(--text);
+  text-align: left;
 }
 
-.day-item:hover {
-  border-color: var(--panel-border);
-}
+.day-item .pts { color: var(--muted); }
 
 .day-item.active {
-  background: var(--panel);
   border-color: var(--track-green);
   color: var(--track-green);
 }
 
-.muted {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.map-wrap {
-  flex: 1;
-  position: relative;
-}
-
-#map {
-  width: 100%;
-  height: 100%;
-}
-
 .photo-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border-radius: 4px;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  width: 96px;
   cursor: pointer;
+  border-radius: 6px;
   border: 1px solid transparent;
-}
-
-.photo-item:hover {
-  border-color: var(--panel-border);
+  background: none;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
 }
 
 .photo-item img {
-  width: 44px;
-  height: 44px;
+  width: 96px;
+  height: 96px;
   object-fit: cover;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.photo-item-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.photo-item-time {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--text);
-}
-
-.photo-item.approximate img {
-  outline: 2px dashed var(--muted);
-  outline-offset: -2px;
-}
-
-.photo-item-approx {
-  font-size: 0.7rem;
-  color: var(--muted);
-  font-style: italic;
-}
-
-.photo-infowindow {
-  font-family: var(--font-body);
-  color: #14181a;
-  max-width: 200px;
-}
-
-.photo-infowindow img {
-  width: 100%;
-  border-radius: 4px;
+  border-radius: 6px;
   display: block;
-  margin-bottom: 6px;
 }
 
-.photo-infowindow .photo-time {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-}
+.photo-item-meta { padding: 4px 2px; }
 
-.photo-infowindow .photo-approx-note {
-  font-size: 0.75rem;
-  font-style: italic;
-  color: #6b7478;
-  margin-top: 4px;
-}
+.photo-item-time { font: 0.75rem var(--font-mono); }
 
-.trip-select {
-  width: 100%;
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
-  color: var(--text);
-  padding: 8px 10px;
-  border-radius: 4px;
-  font-size: 0.85rem;
-}
+.photo-item.approximate img { outline: 2px dashed var(--muted); outline-offset: -2px; }
 
-.trip-select:disabled {
-  opacity: 1;
-  cursor: default;
-}
+.photo-item-approx { font-size: 0.7rem; color: var(--muted); font-style: italic; }
 
-.trip-note:empty {
-  display: none;
-}
+.muted { color: var(--muted); font-size: 0.85rem; margin: 0; }
 
-.trip-note {
-  margin: 8px 0 0;
+.legend { color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 0; }
+.lg { white-space: nowrap; }
+.sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.sw-main { background: var(--route-main); }
+.sw-alt { background: var(--route-alt); }
+.sw-track { background: var(--track-gray); }
+.sw-day { background: var(--track-green); }
+
+/* Google Maps info window content (light background) */
+.photo-infowindow { font-family: var(--font-body); color: #14181a; max-width: 220px; }
+.photo-infowindow img { width: 100%; border-radius: 4px; display: block; margin-bottom: 6px; }
+.photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
+.photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }
+
+/* Desktop: sidebar left, map fills the rest */
+@media (min-width: 900px) {
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .layout { flex: 1; flex-direction: row-reverse; min-height: 0; }
+  .map-wrap { flex: 1; height: auto; }
+  .sidebar { width: 300px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--panel-border); }
+  .day-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
+  .day-item { min-height: 38px; padding: 7px 9px; font-size: 0.78rem; }
+  .day-item .pts { display: block; }
+  .photo-list > .muted { grid-column: 1 / -1; }
+  .photo-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
+  .photo-item, .photo-item img { width: 100%; }
+  .photo-item img { height: 110px; }
 }

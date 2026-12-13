@@ -1,89 +1,182 @@
 /**
  * map-init.js
  *
- * Reads data/trips.json, picks a trip (?trip=<id> or the default), loads
- * its planned route and GPS track, and renders them on the map. Exposes
- * shared state on window.tracker so day-view.js, zoom-controls.js, and
- * photos.js can build on top of it.
+ * Loads the list of rides, picks one (?ride=<id>, else the live ride, else
+ * the next planned one, else the most recent), and draws its routes and
+ * GPS track. Live rides refresh every few minutes.
  *
- * A trip's route/track each come from one of:
- *   { "file": "trips/<id>/track.geojson" }   static archive in /data
- *   { "live": true }                         track via the feed proxy
- *   { "myMapsId": "<mid>" }                  route via the feed proxy
- * The feed proxy (worker/worker.js) asks Garmin for the whole trip's
- * history on every page load, so no ping is ever missed.
+ * Rides come from the backend Worker (data/trips.json → "feedProxy"). If
+ * that isn't set yet, the old static trips in data/trips.json are shown.
+ *
+ * Shared state lives on window.tracker for day-view.js, zoom-controls.js
+ * and photos.js.
  */
 
 window.tracker = {
-  config: null,         // parsed data/trips.json
-  trip: null,           // the trip being shown
+  config: null,
+  rides: [],            // ride summaries for the picker
+  ride: null,           // the ride being shown (normalised, see loadRide)
   map: null,
-  routeData: null,      // raw GeoJSON for the planned route
-  trackData: null,      // raw GeoJSON for the full track log
-  routePolylines: [],   // rendered route Polyline objects
-  trackPolylines: [],   // full-trip track Polylines (gray), one per segment
-  dayPolylines: [],     // highlighted single-day segment Polylines (green), one per segment
-  latestMarker: null,   // marker at the most recent track point
+  routeData: null,      // GeoJSON of all visible routes (for bounds)
+  trackData: null,      // GeoJSON of GPS pings, each with properties.tz
+  routePolylines: [],
+  trackPolylines: [],
+  dayPolylines: [],
+  latestMarker: null,
 };
 
-const DATA_BASE_PATH = "../data"; // adjust if index.html moves relative to /data
+const DATA_BASE_PATH = "../data";
+const LIVE_REFRESH_MS = 5 * 60 * 1000;
 
-// Gaps longer than this split the track into separate segments instead of
-// drawing a connecting line through them. The primary split signal is
-// Garmin's "Tracking turned off from device." event (see
-// splitIntoTrackSegments); this time gap catches breaks with no clean
-// "off" event, e.g. a dead battery or a long stretch without sky view.
+// Gaps longer than this split the track into separate segments. The main
+// split signal is Garmin's "Tracking turned off from device." event; the
+// time gap catches breaks without one (dead battery, no sky view).
 const TRACK_GAP_THRESHOLD_MINUTES = 75;
 
-async function loadJSON(path) {
-  const res = await fetch(path, { cache: "no-store" });
+const ROUTE_STYLE = {
+  main: { strokeColor: "#3b82c4", strokeOpacity: 0.9, strokeWeight: 4, zIndex: 2 },
+  alt: { strokeColor: "#9cc3e6", strokeOpacity: 0.85, strokeWeight: 3, zIndex: 1 },
+};
+
+async function loadJSON(url) {
+  const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
-    throw new Error(`Failed to load ${path}: ${res.status}`);
+    let msg = `${res.status}`;
+    try { msg = (await res.json()).error || msg; } catch (e) { /* not JSON */ }
+    throw new Error(`Couldn't load data (${msg})`);
   }
   return res.json();
 }
 
-function setStatus(text) {
+function setStatus(text, live) {
   const el = document.getElementById("status-line");
-  if (el) el.textContent = text;
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("live", !!live);
 }
 
-function renderRoute(map, geojson) {
-  const polylines = [];
+function apiBase() {
+  return (window.tracker.config?.feedProxy || "").replace(/\/$/, "");
+}
 
-  geojson.features.forEach((feature) => {
-    const { type, coordinates } = feature.geometry;
+// ---------- rides ----------
 
-    const toLatLng = (pair) => ({ lat: pair[1], lng: pair[0] });
+async function loadRideList(config) {
+  const api = apiBase();
+  if (api) {
+    const list = await loadJSON(`${api}/rides`);
+    return list.map((r) => ({ ...r, source: "api", status: statusOf(r) }));
+  }
+  // Legacy static trips (before the backend is deployed).
+  return (config.trips || []).map((t) => ({
+    id: t.id,
+    name: t.name,
+    startUtc: new Date(t.start).toISOString(),
+    endUtc: t.end ? new Date(t.end).toISOString() : null,
+    archived: true,
+    status: "archived",
+    source: "legacy",
+    legacy: t,
+  }));
+}
 
-    if (type === "LineString") {
-      const path = coordinates.map(toLatLng);
-      const line = new google.maps.Polyline({
-        path,
-        strokeColor: "#3b82c4",
-        strokeOpacity: 0.9,
-        strokeWeight: 3,
-      });
-      line.setMap(map);
-      polylines.push(line);
-    } else if (type === "MultiLineString") {
-      coordinates.forEach((lineCoords) => {
-        const path = lineCoords.map(toLatLng);
-        const line = new google.maps.Polyline({
-          path,
-          strokeColor: "#3b82c4",
-          strokeOpacity: 0.9,
-          strokeWeight: 3,
-        });
-        line.setMap(map);
-        polylines.push(line);
-      });
-    }
-    // Point-type route features (e.g. waypoints) could be added here
-    // as markers later if useful.
+function statusOf(r) {
+  if (r.archived) return "archived";
+  if (r.startUtc && Date.parse(r.startUtc) <= Date.now()) return "live";
+  return "planned";
+}
+
+function pickRide(rides) {
+  const params = new URLSearchParams(location.search);
+  const wanted = params.get("ride") || params.get("trip");
+  const byId = rides.find((r) => r.id === wanted);
+  if (byId) return byId;
+  const live = rides.find((r) => r.status === "live");
+  if (live) return live;
+  const planned = rides
+    .filter((r) => r.status === "planned")
+    .sort((a, b) => String(a.startUtc).localeCompare(String(b.startUtc)))[0];
+  if (planned) return planned;
+  return rides.slice().sort((a, b) => String(b.startUtc).localeCompare(String(a.startUtc)))[0] || null;
+}
+
+// Returns { ...summary, photosFolderId, note, routes: [{name, role, data}], track }
+async function loadRide(summary) {
+  if (summary.source === "legacy") {
+    const t = summary.legacy;
+    const [route, track] = await Promise.all([
+      t.route?.file ? loadJSON(`${DATA_BASE_PATH}/${t.route.file}`) : emptyCollection(),
+      t.track?.file ? loadJSON(`${DATA_BASE_PATH}/${t.track.file}`) : emptyCollection(),
+    ]);
+    return {
+      ...summary,
+      note: t.note || "",
+      photosFolderId: t.photosFolderId || null,
+      legacyDefaultPhotos: true,
+      routes: [{ name: t.name, role: "main", data: route }],
+      track,
+    };
+  }
+
+  const api = apiBase();
+  const ride = await loadJSON(`${api}/rides/${encodeURIComponent(summary.id)}`);
+  const visible = (ride.routes || []).filter((r) => r.visible !== false);
+  const [routes, track] = await Promise.all([
+    Promise.all(
+      visible.map(async (r) => ({
+        name: r.name,
+        role: r.role,
+        data: await loadJSON(`${api}/rides/${ride.id}/routes/${r.id}?v=${r.version || ride.version}`).catch((e) => {
+          console.error(e);
+          return emptyCollection();
+        }),
+      })),
+    ),
+    ride.status === "planned" ? emptyCollection() : loadJSON(`${api}/rides/${ride.id}/track`),
+  ]);
+  return { ...summary, ...ride, source: "api", routes, track };
+}
+
+function emptyCollection() {
+  return { type: "FeatureCollection", features: [] };
+}
+
+// Timezone from each ping's own position (handles crossings and DST).
+function addTimezones(track) {
+  track.features.forEach((f) => {
+    const [lon, lat] = f.geometry.coordinates;
+    f.properties.tz = Geo.tzAt(lon, lat);
   });
+  return track;
+}
 
-  return polylines;
+// Timezone at the start of the main route; used before any ping exists.
+function routeTimezone(ride) {
+  const main = ride.routes.find((r) => r.role === "main") || ride.routes[0];
+  const line = main?.data.features.find((f) => f.geometry.type !== "Point");
+  if (!line) return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let c = line.geometry.coordinates;
+  while (typeof c[0] !== "number") c = c[0];
+  return Geo.tzAt(c[0], c[1]);
+}
+
+// ---------- drawing ----------
+
+function renderRoutes(map, routes) {
+  const lines = [];
+  routes.forEach((r) => {
+    const style = ROUTE_STYLE[r.role === "main" ? "main" : "alt"];
+    r.data.features.forEach((f) => {
+      const { type, coordinates } = f.geometry;
+      const paths = type === "LineString" ? [coordinates] : type === "MultiLineString" ? coordinates : [];
+      paths.forEach((p) => {
+        const line = new google.maps.Polyline({ path: p.map((c) => ({ lat: c[1], lng: c[0] })), ...style });
+        line.setMap(map);
+        lines.push(line);
+      });
+    });
+  });
+  return lines;
 }
 
 function sortedTrackFeatures(features) {
@@ -96,31 +189,20 @@ function featuresToPath(features) {
   return features.map((f) => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
 }
 
-// The Garmin feed's ExtendedData "Event" field, e.g. "Tracking message
-// received." vs "Tracking turned off from device.".
 function isTrackingOffEvent(feature) {
   const event = feature?.properties?.event;
   return typeof event === "string" && /turned off/i.test(event);
 }
 
-// Splits chronologically-sorted features into separate segments wherever
-// either (a) the time gap between consecutive points exceeds
-// TRACK_GAP_THRESHOLD_MINUTES, or (b) the earlier point's Event field
-// says tracking was turned off - so unrelated rides don't get a straight
-// line drawn between them. The gap heuristic alone would miss a quick
-// off/on cycle shorter than the threshold; the Event field alone would
-// miss a gap with no clean "off" (dead battery, dead zone) - using both
-// covers each other's blind spot.
+// Splits sorted pings into segments at long gaps or "tracking off" events,
+// so separate rides aren't joined by a straight line.
 function splitIntoTrackSegments(sortedFeatures) {
   const segments = [];
   let current = [];
-
   sortedFeatures.forEach((f, i) => {
     if (i > 0) {
       const prev = sortedFeatures[i - 1];
-      const prevMs = new Date(prev.properties.timestamp).getTime();
-      const thisMs = new Date(f.properties.timestamp).getTime();
-      const gapMinutes = (thisMs - prevMs) / 60000;
+      const gapMinutes = (Date.parse(f.properties.timestamp) - Date.parse(prev.properties.timestamp)) / 60000;
       if (gapMinutes > TRACK_GAP_THRESHOLD_MINUTES || isTrackingOffEvent(prev)) {
         segments.push(current);
         current = [];
@@ -128,50 +210,40 @@ function splitIntoTrackSegments(sortedFeatures) {
     }
     current.push(f);
   });
-
   if (current.length) segments.push(current);
   return segments;
 }
 
-function renderFullTrack(map, geojson) {
-  const segments = splitIntoTrackSegments(sortedTrackFeatures(geojson.features));
+function renderTrack(map, trackData) {
+  window.tracker.trackPolylines.forEach((l) => l.setMap(null));
+  if (window.tracker.latestMarker) window.tracker.latestMarker.setMap(null);
 
-  return segments.map((segmentFeatures) => {
-    const polyline = new google.maps.Polyline({
-      path: featuresToPath(segmentFeatures),
-      strokeColor: "#6b7478", // gray - matches --track-gray
-      strokeOpacity: 0.8,
+  const sorted = sortedTrackFeatures(trackData.features);
+  window.tracker.trackPolylines = splitIntoTrackSegments(sorted).map((seg) => {
+    const line = new google.maps.Polyline({
+      path: featuresToPath(seg),
+      strokeColor: "#6b7478",
+      strokeOpacity: 0.9,
       strokeWeight: 3,
+      zIndex: 3,
     });
-    polyline.setMap(map);
-    return polyline;
+    line.setMap(map);
+    return line;
   });
-}
 
-function renderLatestMarker(map, geojson) {
-  if (!geojson.features.length) return null;
-
-  const sorted = sortedTrackFeatures(geojson.features);
   const last = sorted[sorted.length - 1];
-
-  return new google.maps.Marker({
-    position: { lat: last.geometry.coordinates[1], lng: last.geometry.coordinates[0] },
-    map,
-    title: `Last update: ${last.properties.timestamp}`,
-    icon: {
-      path: google.maps.SymbolPath.CIRCLE,
-      scale: 7,
-      fillColor: "#c76b3e",
-      fillOpacity: 1,
-      strokeColor: "#ffffff",
-      strokeWeight: 2,
-    },
-  });
+  window.tracker.latestMarker = last
+    ? new google.maps.Marker({
+        position: { lat: last.geometry.coordinates[1], lng: last.geometry.coordinates[0] },
+        map,
+        title: `Last ping ${Geo.dateKey(Date.parse(last.properties.timestamp), last.properties.tz)} ${Geo.clock(Date.parse(last.properties.timestamp), last.properties.tz)}`,
+        zIndex: 10,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#c76b3e", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+      })
+    : null;
 }
 
-// fitBounds() on a single-point (zero-area) bounds zooms all the way in
-// (e.g. building-level), which looks broken for a one-point track or a
-// single-day segment. Clamp to a sane max zoom after the fit resolves.
+// fitBounds() on a single point zooms to building level; clamp it.
 function fitBoundsClamped(map, bounds, maxZoom) {
   const listener = google.maps.event.addListenerOnce(map, "bounds_changed", () => {
     if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
@@ -183,27 +255,14 @@ function fitBoundsClamped(map, bounds, maxZoom) {
 function boundsFromRouteAndTrack(routeData, trackData) {
   const bounds = new google.maps.LatLngBounds();
   let hasPoints = false;
-
-  const extend = (lat, lng) => {
-    bounds.extend({ lat, lng });
-    hasPoints = true;
+  const extend = (c) => {
+    if (typeof c[0] === "number") {
+      bounds.extend({ lat: c[1], lng: c[0] });
+      hasPoints = true;
+    } else c.forEach(extend);
   };
-
-  (routeData?.features || []).forEach((f) => {
-    const { type, coordinates } = f.geometry;
-    if (type === "LineString") {
-      coordinates.forEach((c) => extend(c[1], c[0]));
-    } else if (type === "MultiLineString") {
-      coordinates.forEach((line) => line.forEach((c) => extend(c[1], c[0])));
-    } else if (type === "Point") {
-      extend(coordinates[1], coordinates[0]);
-    }
-  });
-
-  (trackData?.features || []).forEach((f) => {
-    extend(f.geometry.coordinates[1], f.geometry.coordinates[0]);
-  });
-
+  (routeData?.features || []).forEach((f) => extend(f.geometry.coordinates));
+  (trackData?.features || []).forEach((f) => extend(f.geometry.coordinates));
   return { bounds, hasPoints };
 }
 
@@ -212,122 +271,115 @@ function fitToAllData(map, routeData, trackData) {
   if (hasPoints) fitBoundsClamped(map, bounds, 15);
 }
 
-async function initMap() {
-  const map = new google.maps.Map(document.getElementById("map"), {
-    center: { lat: 20, lng: 0 }, // placeholder until data loads and fitBounds runs
-    zoom: 2,
-    mapTypeId: "terrain",
-  });
-  window.tracker.map = map;
+// ---------- status + picker ----------
 
-  setStatus("Loading trip…");
-
-  try {
-    const config = await loadJSON(`${DATA_BASE_PATH}/trips.json`);
-    const trip = pickTrip(config);
-    window.tracker.config = config;
-    window.tracker.trip = trip;
-    renderTripPicker(config, trip);
-
-    // Route problems shouldn't hide the track (or vice versa).
-    const [routeResult, trackResult] = await Promise.allSettled([
-      loadSource(trip.route, "route", config, trip),
-      loadSource(trip.track, "track", config, trip),
-    ]);
-    if (routeResult.status === "rejected") console.error(routeResult.reason);
-    if (trackResult.status === "rejected") throw trackResult.reason;
-
-    const routeData = routeResult.status === "fulfilled" ? routeResult.value : emptyCollection();
-    const trackData = trackResult.value;
-
-    window.tracker.routeData = routeData;
-    window.tracker.trackData = trackData;
-
-    window.tracker.routePolylines = renderRoute(map, routeData);
-    window.tracker.trackPolylines = renderFullTrack(map, trackData);
-    window.tracker.latestMarker = renderLatestMarker(map, trackData);
-
-    fitToAllData(map, routeData, trackData);
-    setStatus(statusText(trip, trackData));
-
-    // Let other scripts (day-view.js) know the base data is ready
-    document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
-  } catch (err) {
-    console.error(err);
-    setStatus(`Error loading data — ${err.message}`);
+function statusText(ride, trackData) {
+  if (ride.status === "planned") {
+    if (!ride.startUtc) return "Planned";
+    const tz = routeTimezone(ride);
+    const d = new Date(ride.startUtc);
+    const label = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(d);
+    return `Starts ${label}`;
   }
-}
+  const n = trackData.features.length;
+  if (ride.status === "archived") return n ? `${n} GPS points` : "No GPS points";
+  if (!n) return "Live · waiting for the first ping";
 
-function emptyCollection() {
-  return { type: "FeatureCollection", features: [] };
-}
-
-function pickTrip(config) {
-  const requested = new URLSearchParams(location.search).get("trip");
-  const trip =
-    config.trips.find((t) => t.id === requested) ||
-    config.trips.find((t) => t.id === config.defaultTrip) ||
-    config.trips[config.trips.length - 1];
-  if (!trip) throw new Error("trips.json has no trips");
-  return trip;
-}
-
-// source: { file } | { live: true } | { myMapsId } — see header comment.
-async function loadSource(source, kind, config, trip) {
-  if (!source) return emptyCollection();
-  if (source.file) return loadJSON(`${DATA_BASE_PATH}/${source.file}`);
-
-  const proxy = (config.feedProxy || "").replace(/\/$/, "");
-  if (!proxy) throw new Error("feedProxy is not set in trips.json");
-
-  if (kind === "track" && source.live) {
-    const params = new URLSearchParams({ d1: trip.start });
-    if (trip.end) params.set("d2", trip.end);
-    return loadJSON(`${proxy}/track?${params}`);
-  }
-  if (kind === "route" && source.myMapsId) {
-    return loadJSON(`${proxy}/route?mid=${encodeURIComponent(source.myMapsId)}`);
-  }
-  throw new Error(`Unrecognised ${kind} source in trips.json`);
-}
-
-function statusText(trip, trackData) {
-  const features = trackData.features;
-  if (!features.length) return trip.track?.live ? "Waiting for the first ping…" : "No track points";
-
-  const last = sortedTrackFeatures(features).at(-1);
-  if (!trip.track?.live) return `${features.length} points · archived trip`;
-
-  const minutes = Math.round((Date.now() - new Date(last.properties.timestamp)) / 60000);
-  const age =
-    minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+  const last = sortedTrackFeatures(trackData.features).at(-1);
+  const t = Date.parse(last.properties.timestamp);
+  const minutes = Math.round((Date.now() - t) / 60000);
+  const age = minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
   const off = isTrackingOffEvent(last) ? " · tracking paused" : "";
   return `Live · last ping ${age} ago${off}`;
 }
 
-function renderTripPicker(config, trip) {
-  const select = document.getElementById("trip-select");
-  const note = document.getElementById("trip-note");
-  if (note) note.textContent = trip.note || "";
+function renderRidePicker(rides, current) {
+  const select = document.getElementById("ride-select");
   if (!select) return;
-
+  const tag = { live: " (live)", planned: " (upcoming)", archived: "" };
   select.innerHTML = "";
-  config.trips
+  rides
     .slice()
-    .sort((a, b) => b.start.localeCompare(a.start)) // newest first
-    .forEach((t) => {
+    .sort((a, b) => String(b.startUtc).localeCompare(String(a.startUtc)))
+    .forEach((r) => {
       const opt = document.createElement("option");
-      opt.value = t.id;
-      opt.textContent = t.name;
-      opt.selected = t.id === trip.id;
+      opt.value = r.id;
+      opt.textContent = r.name + tag[r.status];
+      opt.selected = r.id === current.id;
       select.appendChild(opt);
     });
-  select.disabled = config.trips.length < 2;
+  select.disabled = rides.length < 2;
   select.onchange = () => {
     const params = new URLSearchParams(location.search);
-    params.set("trip", select.value);
+    params.delete("trip");
+    params.set("ride", select.value);
     location.search = params.toString();
   };
+  document.title = `${current.name} · Ride Tracker`;
+}
+
+// ---------- boot ----------
+
+async function initMap() {
+  const map = new google.maps.Map(document.getElementById("map"), {
+    center: { lat: 43, lng: -115 },
+    zoom: 5,
+    mapTypeId: "terrain",
+    clickableIcons: true, // hotels, shops etc. open Google's info card
+    fullscreenControl: true,
+    streetViewControl: false,
+    gestureHandling: "greedy", // one-finger panning on phones
+  });
+  window.tracker.map = map;
+  setStatus("Loading ride…");
+
+  try {
+    const config = await loadJSON(`${DATA_BASE_PATH}/trips.json`);
+    window.tracker.config = config;
+    const rides = await loadRideList(config);
+    window.tracker.rides = rides;
+    const summary = pickRide(rides);
+    if (!summary) {
+      setStatus("No rides yet");
+      return;
+    }
+    renderRidePicker(rides, summary);
+
+    const ride = await loadRide(summary);
+    window.tracker.ride = ride;
+    document.getElementById("ride-note").textContent = ride.note || "";
+
+    const trackData = addTimezones(ride.track);
+    window.tracker.trackData = trackData;
+    window.tracker.routeData = { type: "FeatureCollection", features: ride.routes.flatMap((r) => r.data.features) };
+    window.tracker.routePolylines = renderRoutes(map, ride.routes);
+    renderTrack(map, trackData);
+    fitToAllData(map, window.tracker.routeData, trackData);
+    setStatus(statusText(ride, trackData), ride.status === "live");
+
+    document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
+    if (ride.status === "live") setInterval(refreshLive, LIVE_REFRESH_MS);
+  } catch (err) {
+    console.error(err);
+    setStatus(err.message || "Error loading ride");
+  }
+}
+
+async function refreshLive() {
+  const { ride, map } = window.tracker;
+  try {
+    const track = addTimezones(await loadJSON(`${apiBase()}/rides/${ride.id}/track`));
+    if (track.features.length === window.tracker.trackData.features.length) {
+      setStatus(statusText(ride, window.tracker.trackData), true);
+      return;
+    }
+    window.tracker.trackData = track;
+    renderTrack(map, track);
+    setStatus(statusText(ride, track), true);
+    document.dispatchEvent(new CustomEvent("tracker:track-updated"));
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 // Exposed globally for the Google Maps API callback in index.html

@@ -1,98 +1,377 @@
 /**
- * bikepacking-feed — Cloudflare Worker
+ * bikepacking-feed — Cloudflare Worker (backend for the ride tracker)
  *
- * Read-only proxy between the tracker website and Garmin / Google.
- * Browsers can't fetch Garmin's MapShare feed directly (no CORS header),
- * so the site asks this Worker instead. Nothing is stored here: Garmin
- * keeps the full ping history, and every request asks Garmin for the
- * whole date range again (cached for a few minutes).
+ * Stores rides and their GPX routes in Workers KV, serves them to the
+ * public site, and proxies Garmin's MapShare feed (browsers can't read it
+ * directly: no CORS header). Garmin keeps the full ping history, so a live
+ * ride asks Garmin for everything since the ride's start on each request
+ * (cached for 5 minutes); nothing polls.
  *
- * Endpoints (GET only):
- *   /track?d1=2026-07-04T00:00Z[&d2=2026-08-16T00:00Z]
- *       All inReach events in [d1, d2) as GeoJSON Point features.
- *       d2 defaults to "now". Long ranges are split into 7-day requests.
- *   /route?mid=<Google My Maps map id>
- *       The My Maps layer as GeoJSON (LineString / Point features).
+ * Bindings (Worker → Settings):
+ *   RIDES           KV namespace binding
+ *   ADMIN_PASSWORD  secret; required for every /admin/* request
  *
- * Deploy: Cloudflare dashboard → Workers & Pages → Create → Worker →
- * paste this file → Deploy. No settings or secrets needed.
+ * Public (GET):
+ *   /rides                          ride summaries, newest first
+ *   /rides/<id>                     one ride, incl. route list
+ *   /rides/<id>/routes/<rid>        a route as GeoJSON
+ *   /rides/<id>/track               GPS pings as GeoJSON (live or archived)
+ *
+ * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
+ *   GET    /admin/check
+ *   POST   /admin/rides                       create  {name, startDate, startUtc, photosFolderId, note}
+ *   PUT    /admin/rides/<id>                  update  any of the above, endUtc, routes (order/name/role/visible)
+ *   DELETE /admin/rides/<id>
+ *   PUT    /admin/rides/<id>/routes/<rid>     upload route GeoJSON  (?name=&role=main|alt)
+ *   DELETE /admin/rides/<id>/routes/<rid>
+ *   POST   /admin/rides/<id>/archive          freeze Garmin's pings into KV  {endUtc?}
+ *   POST   /admin/rides/<id>/unarchive        back to live
+ *   PUT    /admin/rides/<id>/track            upload track GeoJSON (?mode=merge|replace), e.g. a device GPX
  */
 
 // Only this MapShare page can be read through the proxy.
 const MAPSHARE_ID = "EBsMap";
 
-const LIVE_CACHE_SECONDS = 300;      // range still open (trip in progress)
-const ARCHIVE_CACHE_SECONDS = 86400; // range fully in the past
+const LIVE_CACHE_SECONDS = 300;
 const CHUNK_DAYS = 7;
 const MAX_RANGE_DAYS = 120;
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
-    if (request.method !== "GET") return json({ error: "GET only" }, 405);
-
     const url = new URL(request.url);
+    const parts = url.pathname.split("/").filter(Boolean);
     try {
-      if (url.pathname === "/track") return await cached(request, ctx, () => handleTrack(url));
-      if (url.pathname === "/route") return await cached(request, ctx, () => handleRoute(url));
-      return json({ error: "Use /track or /route" }, 404);
+      if (parts[0] === "admin") return await handleAdmin(request, env, url, parts.slice(1));
+      if (request.method !== "GET") throw httpError(405, "GET only");
+      if (parts[0] === "rides") return await handlePublic(request, env, ctx, url, parts.slice(1));
+      throw httpError(404, "Not found");
     } catch (err) {
-      return json({ error: String(err.message || err) }, err.status || 502);
+      return json({ error: String(err.message || err) }, err.status || 500);
     }
   },
 };
 
-// ---------- handlers ----------
+// ---------- public ----------
 
-async function handleTrack(url) {
-  const d1 = parseDate(url.searchParams.get("d1"), "d1");
-  const d2 = url.searchParams.get("d2") ? parseDate(url.searchParams.get("d2"), "d2") : new Date();
-  if (d2 <= d1) throw httpError(400, "d2 must be after d1");
-  if ((d2 - d1) / 86400000 > MAX_RANGE_DAYS) throw httpError(400, `Range over ${MAX_RANGE_DAYS} days`);
+async function handlePublic(request, env, ctx, url, p) {
+  requireKv(env);
+  if (p.length === 0) return json(await getIndex(env), 200, { "Cache-Control": "public, max-age=30" });
 
-  const chunks = [];
-  for (let start = d1.getTime(); start < d2.getTime(); start += CHUNK_DAYS * 86400000) {
-    chunks.push([new Date(start), new Date(Math.min(start + CHUNK_DAYS * 86400000, d2.getTime()))]);
+  const ride = await getRide(env, p[0]);
+  if (p.length === 1) return json(publicRide(ride), 200, { "Cache-Control": "public, max-age=30" });
+
+  if (p[1] === "routes" && p[2] && p.length === 3) {
+    const data = await env.RIDES.get(`route:${ride.id}:${p[2]}`);
+    if (!data) throw httpError(404, "No such route");
+    return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=86400" } });
   }
 
-  const results = await Promise.all(chunks.map(([a, b]) => fetchGarmin(a, b)));
-
-  const seen = new Set();
-  const features = [];
-  for (const kml of results) {
-    for (const f of parseGarminKml(kml)) {
-      const key = f.properties.id || f.properties.timestamp;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      features.push(f);
+  if (p[1] === "track" && p.length === 2) {
+    if (ride.archived) {
+      const data = (await env.RIDES.get(`track:${ride.id}`)) || JSON.stringify(emptyCollection());
+      return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=3600" } });
     }
+    if (!ride.startUtc || Date.parse(ride.startUtc) > Date.now()) return json(emptyCollection());
+    // Cache per ride version so an admin edit (e.g. new start date) shows at once.
+    const cacheKey = new Request(`https://cache.local/track/${ride.id}/${ride.version}`);
+    return cached(cacheKey, ctx, async () => ({
+      body: await garminTrack(new Date(ride.startUtc), ride.endUtc ? new Date(ride.endUtc) : new Date()),
+      maxAge: LIVE_CACHE_SECONDS,
+    }));
   }
-  features.sort((a, b) => a.properties.timestamp.localeCompare(b.properties.timestamp));
-
-  const isClosed = d2.getTime() < Date.now() - 3600000;
-  return {
-    body: {
-      type: "FeatureCollection",
-      features,
-      meta: { source: "garmin", d1: d1.toISOString(), d2: d2.toISOString(), fetched: new Date().toISOString() },
-    },
-    maxAge: isClosed ? ARCHIVE_CACHE_SECONDS : LIVE_CACHE_SECONDS,
-  };
+  throw httpError(404, "Not found");
 }
 
-async function handleRoute(url) {
-  const mid = url.searchParams.get("mid") || "";
-  if (!/^[A-Za-z0-9_-]{10,80}$/.test(mid)) throw httpError(400, "Bad mid");
-  const res = await fetch(`https://www.google.com/maps/d/kml?mid=${mid}&forcekml=1`, {
-    headers: { "User-Agent": "bikepacking-feed" },
+function publicRide(ride) {
+  return { ...ride, status: rideStatus(ride) };
+}
+
+function rideStatus(ride) {
+  if (ride.archived) return "archived";
+  if (ride.startUtc && Date.parse(ride.startUtc) <= Date.now()) return "live";
+  return "planned";
+}
+
+// ---------- admin ----------
+
+async function handleAdmin(request, env, url, p) {
+  await requireAdmin(request, env);
+  requireKv(env);
+  const m = request.method;
+
+  if (p[0] === "check" && m === "GET") return json({ ok: true });
+  if (p[0] !== "rides") throw httpError(404, "Not found");
+
+  if (p.length === 1 && m === "POST") {
+    const body = await readJson(request);
+    const name = cleanText(body.name, 80);
+    if (!name) throw httpError(400, "Name is required");
+    const ride = {
+      id: `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      routes: [],
+      archived: false,
+      created: new Date().toISOString(),
+    };
+    applyRideFields(ride, body);
+    await saveRide(env, ride);
+    return json(publicRide(ride), 201);
+  }
+
+  const ride = await getRide(env, p[1]);
+
+  if (p.length === 2) {
+    if (m === "PUT") {
+      const body = await readJson(request);
+      applyRideFields(ride, body);
+      if (Array.isArray(body.routes)) ride.routes = mergeRouteMeta(ride.routes, body.routes);
+      await saveRide(env, ride);
+      return json(publicRide(ride));
+    }
+    if (m === "DELETE") {
+      await Promise.all([
+        ...ride.routes.map((r) => env.RIDES.delete(`route:${ride.id}:${r.id}`)),
+        env.RIDES.delete(`track:${ride.id}`),
+        env.RIDES.delete(`ride:${ride.id}`),
+      ]);
+      await writeIndex(env, (await getIndex(env)).filter((r) => r.id !== ride.id));
+      return json({ ok: true });
+    }
+  }
+
+  if (p[2] === "routes" && p[3] && p.length === 4) {
+    const rid = p[3];
+    if (!/^[a-z0-9-]{1,60}$/.test(rid)) throw httpError(400, "Bad route id");
+    if (m === "PUT") {
+      const geo = validateLines(await readJson(request));
+      await env.RIDES.put(`route:${ride.id}:${rid}`, JSON.stringify(geo));
+      const existing = ride.routes.find((r) => r.id === rid);
+      const role = url.searchParams.get("role") === "main" ? "main" : "alt";
+      const meta = existing || { id: rid, visible: true };
+      meta.name = cleanText(url.searchParams.get("name"), 80) || meta.name || rid;
+      meta.role = url.searchParams.get("role") ? role : meta.role || role;
+      meta.points = countPoints(geo);
+      meta.firstPoint = firstPoint(geo);
+      meta.version = Date.now();
+      if (!existing) ride.routes.push(meta);
+      if (meta.role === "main") ride.routes.forEach((r) => r !== meta && r.role === "main" && (r.role = "alt"));
+      await saveRide(env, ride);
+      return json(publicRide(ride));
+    }
+    if (m === "DELETE") {
+      await env.RIDES.delete(`route:${ride.id}:${rid}`);
+      ride.routes = ride.routes.filter((r) => r.id !== rid);
+      await saveRide(env, ride);
+      return json(publicRide(ride));
+    }
+  }
+
+  if (p[2] === "archive" && m === "POST") {
+    const body = await readJson(request, true);
+    if (!ride.startUtc) throw httpError(400, "Set a start date first");
+    const end = body.endUtc ? parseDate(body.endUtc, "endUtc") : new Date();
+    const garmin = await garminTrack(new Date(ride.startUtc), end);
+    const stored = JSON.parse((await env.RIDES.get(`track:${ride.id}`)) || "null");
+    const track = stored ? mergeTracks(stored, garmin) : garmin; // keep any uploaded GPX points
+    await env.RIDES.put(`track:${ride.id}`, JSON.stringify(track));
+    ride.archived = true;
+    ride.endUtc = end.toISOString();
+    ride.trackPoints = track.features.length;
+    await saveRide(env, ride);
+    return json(publicRide(ride));
+  }
+
+  if (p[2] === "unarchive" && m === "POST") {
+    ride.archived = false;
+    await saveRide(env, ride);
+    return json(publicRide(ride));
+  }
+
+  if (p[2] === "track" && m === "PUT") {
+    const upload = validatePoints(await readJson(request));
+    const stored = JSON.parse((await env.RIDES.get(`track:${ride.id}`)) || "null");
+    const track = stored && url.searchParams.get("mode") !== "replace" ? mergeTracks(stored, upload) : upload;
+    await env.RIDES.put(`track:${ride.id}`, JSON.stringify(track));
+    ride.trackPoints = track.features.length;
+    await saveRide(env, ride);
+    return json(publicRide(ride));
+  }
+
+  throw httpError(404, "Not found");
+}
+
+function applyRideFields(ride, body) {
+  if ("name" in body) ride.name = cleanText(body.name, 80) || ride.name;
+  if ("note" in body) ride.note = cleanText(body.note, 300);
+  if ("startDate" in body) ride.startDate = /^\d{4}-\d{2}-\d{2}$/.test(body.startDate || "") ? body.startDate : null;
+  if ("startUtc" in body) ride.startUtc = body.startUtc ? parseDate(body.startUtc, "startUtc").toISOString() : null;
+  if ("endUtc" in body) ride.endUtc = body.endUtc ? parseDate(body.endUtc, "endUtc").toISOString() : null;
+  if ("photosFolderId" in body) {
+    const id = String(body.photosFolderId || "");
+    if (id && !/^[A-Za-z0-9_-]{10,80}$/.test(id)) throw httpError(400, "Bad Drive folder id");
+    ride.photosFolderId = id || null;
+  }
+}
+
+// Only lets the admin page reorder, rename, re-role or hide existing routes.
+function mergeRouteMeta(current, incoming) {
+  const byId = new Map(current.map((r) => [r.id, r]));
+  const out = [];
+  incoming.forEach((r) => {
+    const cur = byId.get(r.id);
+    if (!cur) return;
+    cur.name = cleanText(r.name, 80) || cur.name;
+    cur.role = r.role === "main" ? "main" : "alt";
+    cur.visible = r.visible !== false;
+    out.push(cur);
+    byId.delete(r.id);
   });
-  if (!res.ok) throw httpError(502, `My Maps returned ${res.status}`);
-  const features = parseRouteKml(await res.text());
-  if (!features.length) throw httpError(502, "My Maps KML had no features (is the map public?)");
-  return { body: { type: "FeatureCollection", features }, maxAge: 3600 };
+  byId.forEach((r) => out.push(r));
+  let seenMain = false;
+  out.forEach((r) => {
+    if (r.role === "main") seenMain ? (r.role = "alt") : (seenMain = true);
+  });
+  return out;
+}
+
+async function requireAdmin(request, env) {
+  if (!env.ADMIN_PASSWORD) throw httpError(500, "ADMIN_PASSWORD secret is not set on the Worker");
+  const given = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(env.ADMIN_PASSWORD)),
+  ]);
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  if (diff !== 0 || !given) throw httpError(401, "Wrong password");
+}
+
+// ---------- storage ----------
+
+function requireKv(env) {
+  if (!env.RIDES) throw httpError(500, "KV binding RIDES is not set on the Worker");
+}
+
+async function getIndex(env) {
+  return JSON.parse((await env.RIDES.get("rides")) || "[]");
+}
+
+async function writeIndex(env, list) {
+  list.sort((a, b) => String(b.startUtc || b.created).localeCompare(String(a.startUtc || a.created)));
+  await env.RIDES.put("rides", JSON.stringify(list));
+}
+
+async function getRide(env, id) {
+  if (!id || !/^[a-z0-9-]{1,100}$/.test(id)) throw httpError(404, "No such ride");
+  const ride = JSON.parse((await env.RIDES.get(`ride:${id}`)) || "null");
+  if (!ride) throw httpError(404, "No such ride");
+  return ride;
+}
+
+async function saveRide(env, ride) {
+  ride.version = Date.now();
+  await env.RIDES.put(`ride:${ride.id}`, JSON.stringify(ride));
+  const summary = {
+    id: ride.id,
+    name: ride.name,
+    startDate: ride.startDate || null,
+    startUtc: ride.startUtc || null,
+    endUtc: ride.endUtc || null,
+    archived: !!ride.archived,
+    created: ride.created,
+  };
+  const list = (await getIndex(env)).filter((r) => r.id !== ride.id);
+  list.push(summary);
+  await writeIndex(env, list);
+}
+
+// ---------- GeoJSON validation ----------
+
+function validateLines(geo) {
+  const features = (geo?.features || []).filter((f) =>
+    ["LineString", "MultiLineString", "Point"].includes(f?.geometry?.type),
+  );
+  if (!features.some((f) => f.geometry.type !== "Point")) throw httpError(400, "Route has no lines");
+  features.forEach((f) => checkCoords(f.geometry.coordinates));
+  return { type: "FeatureCollection", features: features.map((f) => ({ type: "Feature", properties: { name: f.properties?.name || null }, geometry: f.geometry })) };
+}
+
+function validatePoints(geo) {
+  const features = (geo?.features || []).filter(
+    (f) => f?.geometry?.type === "Point" && !Number.isNaN(Date.parse(f.properties?.timestamp)),
+  );
+  if (!features.length) throw httpError(400, "Track has no timestamped points");
+  features.forEach((f) => checkCoords(f.geometry.coordinates));
+  return { type: "FeatureCollection", features };
+}
+
+function checkCoords(c) {
+  if (typeof c[0] === "number") {
+    if (!(Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90)) throw httpError(400, "Coordinates out of range");
+    return;
+  }
+  c.forEach(checkCoords);
+}
+
+function countPoints(geo) {
+  const n = (c) => (typeof c[0] === "number" ? 1 : c.reduce((s, x) => s + n(x), 0));
+  return geo.features.reduce((s, f) => s + n(f.geometry.coordinates), 0);
+}
+
+function firstPoint(geo) {
+  const line = geo.features.find((f) => f.geometry.type !== "Point");
+  let c = line.geometry.coordinates;
+  while (typeof c[0] !== "number") c = c[0];
+  return [c[0], c[1]];
+}
+
+// Garmin can log two events in the same second, so key on its event id;
+// uploaded GPX points have no id and key on time + position instead.
+function pointKey(f) {
+  return f.properties.id || `${f.properties.timestamp}|${f.geometry.coordinates.join(",")}`;
+}
+
+function mergeTracks(a, b) {
+  const seen = new Map();
+  [...a.features, ...b.features].forEach((f) => seen.set(pointKey(f), f)); // later wins
+  const features = [...seen.values()].sort((x, y) => x.properties.timestamp.localeCompare(y.properties.timestamp));
+  return { type: "FeatureCollection", features };
+}
+
+function emptyCollection() {
+  return { type: "FeatureCollection", features: [] };
 }
 
 // ---------- Garmin ----------
+
+async function garminTrack(d1, d2) {
+  if (d2 <= d1) return emptyCollection();
+  // A ride is capped at its first MAX_RANGE_DAYS (keeps Garmin requests
+  // well under the Workers subrequest limit). Archive rides when done.
+  const end = Math.min(d2.getTime(), d1.getTime() + MAX_RANGE_DAYS * 86400000);
+  const chunks = [];
+  for (let s = d1.getTime(); s < end; s += CHUNK_DAYS * 86400000) {
+    chunks.push([new Date(s), new Date(Math.min(s + CHUNK_DAYS * 86400000, end))]);
+  }
+  const results = await Promise.all(chunks.map(([a, b]) => fetchGarmin(a, b)));
+  const seen = new Set();
+  const features = [];
+  results.forEach((kml) =>
+    parseGarminKml(kml).forEach((f) => {
+      const key = f.properties.id || f.properties.timestamp;
+      if (!seen.has(key)) {
+        seen.add(key);
+        features.push(f);
+      }
+    }),
+  );
+  features.sort((a, b) => a.properties.timestamp.localeCompare(b.properties.timestamp));
+  return { type: "FeatureCollection", features };
+}
 
 function garminDate(d) {
   return d.toISOString().slice(0, 16) + "z"; // 2026-07-04T00:00z
@@ -105,8 +384,7 @@ async function fetchGarmin(d1, d2) {
   return res.text();
 }
 
-// Garmin field name → output property name. Everything else is dropped
-// (name, IMEI, etc. stay private).
+// Garmin field → output property. Everything else (name, IMEI…) stays private.
 const GARMIN_FIELDS = {
   Id: "id",
   Event: "event",
@@ -117,7 +395,6 @@ const GARMIN_FIELDS = {
   "Valid GPS Fix": "validFix",
   "Device Type": "device",
 };
-
 const NUMERIC_FIELDS = new Set(["elevation", "velocity", "course"]); // metres, km/h, degrees
 
 export function parseGarminKml(kml) {
@@ -128,7 +405,6 @@ export function parseGarminKml(kml) {
     if (!when || !coords) continue;
     const [lon, lat] = coords.trim().split(",").map(Number);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-
     const props = { timestamp: normalizeTimestamp(when.trim()) };
     const re = /<Data\s+name="([^"]+)"\s*>\s*<value>([\s\S]*?)<\/value>/g;
     let m;
@@ -136,7 +412,6 @@ export function parseGarminKml(kml) {
       const key = GARMIN_FIELDS[m[1]];
       const value = decodeXml(m[2]).trim();
       if (!key || !value) continue;
-      // "1523.91 m from MSL" → 1523.91, "21.9 km/h" → 21.9, "292.50 ° True" → 292.5
       props[key] = NUMERIC_FIELDS.has(key) ? parseFloat(value) : value;
     }
     out.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [lon, lat] } });
@@ -144,37 +419,7 @@ export function parseGarminKml(kml) {
   return out;
 }
 
-// ---------- My Maps ----------
-
-export function parseRouteKml(kml) {
-  const out = [];
-  for (const pm of blocks(kml, "Placemark")) {
-    const name = decodeXml(inner(pm, "name") || "").trim() || null;
-    const lines = blocks(pm, "LineString").map((ls) => coordList(inner(ls, "coordinates")));
-    const points = blocks(pm, "Point").map((p) => coordList(inner(p, "coordinates"))[0]);
-    for (const line of lines) {
-      if (line.length > 1) out.push(feature(name, { type: "LineString", coordinates: line }));
-    }
-    for (const pt of points) {
-      if (pt) out.push(feature(name, { type: "Point", coordinates: pt }));
-    }
-  }
-  return out;
-}
-
-function feature(name, geometry) {
-  return { type: "Feature", properties: { name }, geometry };
-}
-
-function coordList(text) {
-  return (text || "")
-    .trim()
-    .split(/\s+/)
-    .map((c) => c.split(",").slice(0, 2).map(Number))
-    .filter((c) => c.length === 2 && c.every(Number.isFinite));
-}
-
-// ---------- tiny XML helpers (Workers have no DOMParser) ----------
+// ---------- helpers ----------
 
 function blocks(xml, tag) {
   const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "g");
@@ -205,29 +450,49 @@ function normalizeTimestamp(t) {
   return Number.isNaN(d.getTime()) ? t : d.toISOString().replace(".000Z", "Z");
 }
 
-// ---------- plumbing ----------
+function slug(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "ride";
+}
+
+function cleanText(v, max) {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
 
 function parseDate(value, name) {
-  if (!value) throw httpError(400, `${name} is required`);
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) throw httpError(400, `${name} is not a valid date`);
+  if (!value || Number.isNaN(d.getTime())) throw httpError(400, `${name} is not a valid date`);
   return d;
 }
 
-async function cached(request, ctx, produce) {
+async function readJson(request, optional = false) {
+  const len = Number(request.headers.get("Content-Length") || 0);
+  if (len > MAX_UPLOAD_BYTES) throw httpError(413, "Upload too large");
+  const text = await request.text();
+  if (text.length > MAX_UPLOAD_BYTES) throw httpError(413, "Upload too large");
+  if (!text && optional) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw httpError(400, "Body must be JSON");
+  }
+}
+
+async function cached(cacheKey, ctx, produce) {
   const cache = caches.default;
-  const hit = await cache.match(request);
+  const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const { body, maxAge } = await produce();
   const res = json(body, 200, { "Cache-Control": `public, max-age=${maxAge}` });
-  ctx.waitUntil(cache.put(request, res.clone()));
+  ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
 }
 
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
   };
 }
 

@@ -2,35 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Bikepacking Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Ride Tracker</title>
 <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
 
   <header class="topbar">
-    <h1>Ride Tracker</h1>
+    <select id="ride-select" class="ride-select" aria-label="Ride"></select>
     <div id="status-line" class="status-line">Loading…</div>
   </header>
 
   <div class="layout">
+    <main class="map-wrap">
+      <div id="map"></div>
+      <div class="map-buttons">
+        <button id="btn-fit-route" class="btn" type="button">Whole route</button>
+        <button id="btn-fit-today" class="btn" type="button">Latest position</button>
+      </div>
+    </main>
+
     <aside class="sidebar">
-      <section class="panel">
-        <h2>Trip</h2>
-        <select id="trip-select" class="trip-select" aria-label="Trip"></select>
-        <p id="trip-note" class="muted trip-note"></p>
-      </section>
+      <p id="ride-note" class="ride-note"></p>
 
       <section class="panel">
-        <h2>View</h2>
-        <div class="button-row">
-          <button id="btn-fit-route" class="btn">Whole route</button>
-          <button id="btn-fit-today" class="btn">Latest position</button>
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Day</h2>
+        <h2>Days</h2>
         <div id="day-list" class="day-list">
           <!-- populated by day-view.js -->
         </div>
@@ -42,23 +38,27 @@
           <!-- populated by photos.js -->
         </div>
       </section>
-    </aside>
 
-    <main class="map-wrap">
-      <div id="map"></div>
-    </main>
+      <p class="legend">
+        <span class="lg"><span class="sw sw-main"></span>Planned route</span>
+        <span class="lg"><span class="sw sw-alt"></span>Alternate</span>
+        <span class="lg"><span class="sw sw-track"></span>Ridden</span>
+        <span class="lg"><span class="sw sw-day"></span>Selected day</span>
+      </p>
+    </aside>
   </div>
 
-  <!-- Data + rendering logic -->
+  <!-- Timezone lookup from position (offline table, ~70 KB) -->
+  <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
+  <script src="js/geo.js"></script>
   <script src="js/map-init.js"></script>
   <script src="js/day-view.js"></script>
   <script src="js/zoom-controls.js"></script>
   <script src="js/photos.js"></script>
 
-  <!-- Google Maps JS API - replace YOUR_API_KEY_HERE once you've
-       generated a restricted key in Google Cloud Console -->
+  <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script
-    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initMap"
+    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initMap&loading=async"
     async defer>
   </script>
 </body>

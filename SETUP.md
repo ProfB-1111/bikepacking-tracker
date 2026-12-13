@@ -1,63 +1,84 @@
 # Setup
 
-## 1. Deploy the feed proxy (once, ~5 min)
+Public map: `https://profb-1111.github.io/bikepacking-tracker/site/`
+Admin page: `https://profb-1111.github.io/bikepacking-tracker/site/admin.html`
+
+## 1. Deploy the backend Worker (once, ~10 min)
+
+Cloudflare's dashboard wording shifts now and then; the pieces are the same.
 
 1. Sign up / log in at <https://dash.cloudflare.com> (free plan is enough).
-2. **Workers & Pages → Create → Create Worker.** Name it
-   `bikepacking-feed` → **Deploy** (deploys a placeholder).
-3. **Edit code**, delete the placeholder, paste all of `worker/worker.js`,
+2. **Storage & Databases → KV → Create namespace**, name it `bikepacking-rides`.
+3. **Workers & Pages → Create → Create Worker**, name it `bikepacking-feed`,
+   **Deploy** (deploys a placeholder).
+4. **Edit code**: delete the placeholder, paste all of `worker/worker.js`,
    **Deploy**.
-4. Copy the Worker's URL (`https://bikepacking-feed.<account>.workers.dev`)
-   into `"feedProxy"` in `data/trips.json`.
-5. Test in a browser — both should return JSON:
-   - `<worker-url>/track?d1=2026-07-04T00:00Z&d2=2026-07-22T00:00Z`
-     (expect ~664 features)
-   - `<worker-url>/route?mid=1hEtjfG36Mllh9n_YwuIv_vZprvA6zLQ`
+5. Worker → **Settings → Bindings → Add → KV namespace**:
+   variable name `RIDES`, namespace `bikepacking-rides`. Save / deploy.
+6. Worker → **Settings → Variables and Secrets → Add**: type **Secret**,
+   name `ADMIN_PASSWORD`, value = the password you'll use on the admin page.
+   Save / deploy.
+7. Copy the Worker's URL (`https://bikepacking-feed.<account>.workers.dev`)
+   into `"feedProxy"` in `data/trips.json` and commit.
+8. Open the admin page, sign in with that URL and password, and tap
+   **Import ride** to move the July 2026 ride over.
 
-Free-plan limit is 100,000 requests/day; with the 5-minute cache, family
-traffic uses a tiny fraction.
+Check: `<worker-url>/rides` in a browser should return `[]` (before the
+import) or a list of rides.
 
-## 2. Before each ride
+Free-plan limits (100,000 Worker requests/day, 100,000 KV reads/day,
+1,000 KV writes/day) are far above what a family-followed ride uses.
 
-**Garmin (most failures happen here, not on the website):**
+## 2. Plan a ride (admin page, phone or computer)
+
+1. **New ride** → name it.
+2. **Add route file**: GPX or KML from My Maps, Ride with GPS, Komoot,
+   Garmin, etc. The first route becomes the **main** route (blue); later
+   ones are **alternates** (light blue). Switch roles, rename, hide or
+   remove any route at any time; route changes save immediately.
+3. **Start date**: pick it from the calendar. GPS pings count from local
+   midnight that day, in the timezone of the main route's start.
+4. **Google Drive photo folder**: paste the folder's share link. The page
+   checks it can see the photos; the folder must be shared "Anyone with
+   the link: Viewer".
+5. **Save**.
+
+The ride goes **live** automatically on the start date: the public map
+shows it by default, pulls the whole ride from Garmin on each visit, and
+refreshes every 5 minutes.
+
+## 3. Before each ride: Garmin checklist
+
+Most failures happen here, not on the website.
 - [ ] Device is on the Garmin Explore account that owns MapShare `EBsMap`,
       with an active subscription.
 - [ ] MapShare is **on** and has **no password** (Explore → Social).
 - [ ] Tracking interval set (10 min recommended; 0 sends nothing).
-- [ ] Satellite tracking is turned **on** in the device menu when riding —
+- [ ] Satellite tracking turned **on** in the device menu when riding —
       being powered on is not enough.
-- [ ] After setup, send one tracking point and confirm it appears at
-      `https://share.garmin.com/EBsMap`.
+- [ ] Send one tracking point and check the admin page's ride banner says
+      "Live: … pings, last one … ago".
 
-**Website:**
-- [ ] Draw the route in a **public** Google My Maps map; note its `mid`
-      (from the share link).
-- [ ] Add the trip to `data/trips.json` (see README) with
-      `"track": { "live": true }`, `"route": { "myMapsId": "…" }`, the start
-      date, and the timezone(s) you'll ride in. Set `defaultTrip` to it.
-- [ ] Commit, wait ~1 min for Pages, open the site and check the status
-      line says "Live".
+## 4. After the ride
 
-## 3. After the ride — archive it
+Admin page → ride → **Archive ride**. Garmin's pings are copied into
+storage and the ride moves to past rides. **Add GPS points from a file**
+merges a device GPX (or a MapShare KML export) into an archived ride, for
+stretches Garmin missed. **Reopen as live** undoes an archive.
 
-1. Save Garmin's export for the trip dates (open in a browser, save file):
-   `https://share.garmin.com/Feed/Share/EBsMap?d1=<start>z&d2=<end>z`
-   e.g. `d1=2027-03-01T00:00z&d2=2027-03-20T00:00z`
-2. Save the route: `<worker-url>/route?mid=<mid>` → `route.geojson`
-3. Run: `node scripts/archive_trip.mjs <trip-id> <export.kml> route.geojson`
-4. In `data/trips.json`, switch that trip's `route`/`track` to
-   `{ "file": "trips/<trip-id>/…" }` and add an `end` date.
-5. Commit.
+A live ride shows at most its first 120 days; archive rides when done.
 
-## API keys
+## Google Maps billing
 
-The Google Maps key (`site/index.html`) and Drive key (`site/js/photos.js`)
-are browser keys and are necessarily public. Keep both restricted in
-Google Cloud Console to `profb-1111.github.io/*` and to their single API.
+The map uses a Google Maps key with billing on. Normal traffic stays in
+Google's free monthly allowance (10,000 map loads). A $5 budget alert and
+a daily quota on "Map loads per day" guard against surprises. The Drive
+key (photos) needs no billing. Both keys are browser keys, so they're
+public by nature; keep them restricted in Google Cloud Console to
+`profb-1111.github.io/*` and to their single API.
 
 ## Local testing
 
-Serve the **repo root** (not `site/`), e.g. `python -m http.server`, then
-open `http://localhost:8000/site/`. The Maps key only works on the Pages
-domain, so a local Maps view needs a temporary key with `localhost`
-allowed.
+Serve the **repo root** (`python -m http.server`), open
+`http://localhost:8000/site/`. The Maps key only works on the Pages
+domain, so a local map needs a temporary key with `localhost` allowed.

@@ -1,0 +1,227 @@
+/**
+ * geo.js — shared by the public site and the admin page.
+ *
+ *   Geo.parseRoute(text, fileName)  GPX / KML / GeoJSON → GeoJSON lines (simplified)
+ *   Geo.parseTrack(text, fileName)  GPX / Garmin KML / GeoJSON → timestamped points
+ *   Geo.tzAt(lon, lat)              IANA timezone at a position (needs tz-lookup)
+ *   Geo.dateKey(utcMs, tz)          "YYYY-MM-DD" in that timezone
+ *   Geo.clock(utcMs, tz)            "HH:MM" in that timezone
+ *   Geo.tzLabel(utcMs, tz)          "MDT", "PDT", …
+ *   Geo.zonedToUtc(fields, tz)      wall-clock time in tz → UTC ms
+ *
+ * Timezones come from position, so day grouping and photo times follow the
+ * rider across timezone lines and daylight-saving changes automatically.
+ */
+(function () {
+  const SIMPLIFY_METRES = 5;
+
+  // ---------- parsing ----------
+
+  function parseXml(text) {
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length) throw new Error("File is not valid XML");
+    return doc;
+  }
+
+  const byTag = (el, tag) => Array.from(el.getElementsByTagNameNS("*", tag));
+  const text1 = (el, tag) => byTag(el, tag)[0]?.textContent.trim() || "";
+
+  function kind(text, fileName) {
+    const t = text.trimStart();
+    if (t.startsWith("{")) return "geojson";
+    if (/<gpx[\s>]/i.test(t.slice(0, 2000)) || /\.gpx$/i.test(fileName || "")) return "gpx";
+    if (/<kml[\s>]/i.test(t.slice(0, 2000)) || /\.kml$/i.test(fileName || "")) return "kml";
+    throw new Error("Unrecognised file: use GPX, KML or GeoJSON");
+  }
+
+  function kmlCoords(s) {
+    return s
+      .trim()
+      .split(/\s+/)
+      .map((c) => c.split(",").slice(0, 2).map(Number))
+      .filter((c) => c.length === 2 && c.every(Number.isFinite));
+  }
+
+  function parseRoute(text, fileName) {
+    const k = kind(text, fileName);
+    const lines = [];
+    const points = [];
+
+    if (k === "geojson") {
+      const g = JSON.parse(text);
+      (g.features || (g.type === "Feature" ? [g] : [])).forEach((f) => {
+        const { type, coordinates } = f.geometry || {};
+        if (type === "LineString") lines.push(coordinates.map((c) => c.slice(0, 2)));
+        if (type === "MultiLineString") coordinates.forEach((l) => lines.push(l.map((c) => c.slice(0, 2))));
+        if (type === "Point") points.push({ name: f.properties?.name || null, c: coordinates.slice(0, 2) });
+      });
+    } else if (k === "gpx") {
+      const doc = parseXml(text);
+      byTag(doc, "trkseg").forEach((seg) => lines.push(byTag(seg, "trkpt").map(gpxLonLat)));
+      byTag(doc, "rte").forEach((rte) => lines.push(byTag(rte, "rtept").map(gpxLonLat)));
+      byTag(doc, "wpt").forEach((w) => points.push({ name: text1(w, "name") || null, c: gpxLonLat(w) }));
+    } else {
+      const doc = parseXml(text);
+      byTag(doc, "LineString").forEach((ls) => lines.push(kmlCoords(text1(ls, "coordinates"))));
+      byTag(doc, "Track").forEach((tr) =>
+        lines.push(byTag(tr, "coord").map((c) => c.textContent.trim().split(/\s+/).slice(0, 2).map(Number))),
+      );
+      byTag(doc, "Placemark").forEach((pm) => {
+        const pt = byTag(pm, "Point")[0];
+        if (pt && !byTag(pm, "when").length) {
+          const c = kmlCoords(text1(pt, "coordinates"))[0];
+          if (c) points.push({ name: text1(pm, "name") || null, c });
+        }
+      });
+    }
+
+    const good = lines.map((l) => simplify(l.filter(validLonLat), SIMPLIFY_METRES)).filter((l) => l.length > 1);
+    if (!good.length) throw new Error("No route lines found in this file");
+    const features = good.map((l) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: round(l) } }));
+    points
+      .filter((p) => validLonLat(p.c))
+      .forEach((p) => features.push({ type: "Feature", properties: { name: p.name }, geometry: { type: "Point", coordinates: round(p.c) } }));
+    return { type: "FeatureCollection", features };
+  }
+
+  function parseTrack(text, fileName) {
+    const k = kind(text, fileName);
+    const out = [];
+    if (k === "geojson") {
+      (JSON.parse(text).features || []).forEach((f) => {
+        if (f.geometry?.type === "Point" && f.properties?.timestamp) out.push(f);
+      });
+    } else if (k === "gpx") {
+      byTag(parseXml(text), "trkpt").forEach((p) => {
+        const t = text1(p, "time");
+        const c = gpxLonLat(p);
+        if (t && validLonLat(c)) out.push(point(c, { timestamp: isoZ(t), source: "gpx" }));
+      });
+    } else {
+      // Garmin MapShare export: Placemark with <when>, <Point> and ExtendedData.
+      byTag(parseXml(text), "Placemark").forEach((pm) => {
+        const t = text1(pm, "when");
+        const pt = byTag(pm, "Point")[0];
+        if (!t || !pt) return;
+        const c = kmlCoords(text1(pt, "coordinates"))[0];
+        if (!c || !validLonLat(c)) return;
+        const props = { timestamp: isoZ(t) };
+        byTag(pm, "Data").forEach((d) => {
+          const v = text1(d, "value");
+          const n = d.getAttribute("name");
+          if (n === "Id" && v) props.id = v;
+          if (n === "Event" && v) props.event = v;
+          if (n === "Text" && v) props.text = v;
+        });
+        out.push(point(c, props));
+      });
+    }
+    if (!out.length) throw new Error("No timestamped points found in this file");
+    out.sort((a, b) => a.properties.timestamp.localeCompare(b.properties.timestamp));
+    return { type: "FeatureCollection", features: out };
+  }
+
+  function gpxLonLat(el) {
+    return [Number(el.getAttribute("lon")), Number(el.getAttribute("lat"))];
+  }
+  function validLonLat(c) {
+    return c && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+  }
+  function point(c, props) {
+    return { type: "Feature", properties: props, geometry: { type: "Point", coordinates: round(c) } };
+  }
+  function isoZ(t) {
+    const d = new Date(t);
+    return Number.isNaN(d.getTime()) ? t : d.toISOString().replace(".000Z", "Z");
+  }
+  function round(c) {
+    return typeof c[0] === "number" ? [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5] : c.map(round);
+  }
+
+  // Douglas–Peucker on a local flat projection (metres). Iterative, so
+  // 100k-point GPX files don't blow the stack.
+  function simplify(pts, tol) {
+    if (pts.length < 3) return pts;
+    const lat0 = (pts[0][1] * Math.PI) / 180;
+    const kx = 111320 * Math.cos(lat0), ky = 110540;
+    const xy = pts.map((p) => [p[0] * kx, p[1] * ky]);
+    const keep = new Uint8Array(pts.length);
+    keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      let maxD = 0, idx = -1;
+      const [ax, ay] = xy[a], [bx, by] = xy[b];
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      for (let i = a + 1; i < b; i++) {
+        const [px, py] = xy[i];
+        let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const ex = ax + t * dx - px, ey = ay + t * dy - py;
+        const d = ex * ex + ey * ey;
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (idx > 0 && maxD > tol * tol) {
+        keep[idx] = 1;
+        stack.push([a, idx], [idx, b]);
+      }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+
+  // ---------- time zones ----------
+
+  const tzCache = new Map();
+  function tzAt(lon, lat) {
+    const key = `${lon.toFixed(2)},${lat.toFixed(2)}`;
+    if (!tzCache.has(key)) {
+      let tz = null;
+      try { tz = typeof tzlookup === "function" ? tzlookup(lat, lon) : null; } catch (e) { tz = null; }
+      tzCache.set(key, tz || Intl.DateTimeFormat().resolvedOptions().timeZone);
+    }
+    return tzCache.get(key);
+  }
+
+  const fmtCache = new Map();
+  function fmt(tz, opts) {
+    const key = tz + JSON.stringify(opts);
+    if (!fmtCache.has(key)) fmtCache.set(key, new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...opts }));
+    return fmtCache.get(key);
+  }
+  function parts(utcMs, tz) {
+    const o = {};
+    fmt(tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+      .formatToParts(utcMs)
+      .forEach((p) => (o[p.type] = p.value));
+    return o;
+  }
+  function dateKey(utcMs, tz) {
+    const p = parts(utcMs, tz);
+    return `${p.year}-${p.month}-${p.day}`;
+  }
+  function clock(utcMs, tz) {
+    const p = parts(utcMs, tz);
+    return `${p.hour}:${p.minute}`;
+  }
+  function tzLabel(utcMs, tz) {
+    try {
+      return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" })
+        .formatToParts(utcMs)
+        .find((p) => p.type === "timeZoneName").value;
+    } catch (e) { return tz; }
+  }
+  function offsetMs(utcMs, tz) {
+    const p = parts(utcMs, tz);
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(utcMs / 1000) * 1000;
+  }
+  // fields: [year, month(1-12), day, hour, minute, second]
+  function zonedToUtc(fields, tz) {
+    const [y, mo, d, h = 0, mi = 0, s = 0] = fields;
+    const guess = Date.UTC(y, mo - 1, d, h, mi, s);
+    let utc = guess - offsetMs(guess, tz);
+    utc = guess - offsetMs(utc, tz); // second pass settles DST edges
+    return utc;
+  }
+
+  window.Geo = { parseRoute, parseTrack, simplify, tzAt, dateKey, clock, tzLabel, zonedToUtc };
+})();
