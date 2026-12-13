@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Ride Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=202612131252" />
+<link rel="stylesheet" href="css/style.css?v=202612131257" />
 </head>
 <body>
 
@@ -43,6 +43,7 @@
       <section class="profile" id="profile" hidden>
         <div class="profile-head">
           <span id="profile-title" class="profile-title">Elevation</span>
+          <span class="profile-clear-wrap"><button id="profile-clear" class="profile-clear" type="button" hidden>✕ Show all days</button></span>
           <span id="profile-stats" class="profile-stats"></span>
         </div>
         <div class="profile-fig"><svg id="profile-svg" role="img" aria-label="Elevation profile"></svg></div>
@@ -79,16 +80,16 @@
 
   <!-- Timezone lookup from position (offline table, ~70 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-  <script src="js/units.js?v=202612131252"></script>
-  <script src="js/geo.js?v=202612131252"></script>
-  <script src="js/progress.js?v=202612131252"></script>
-  <script src="js/map-init.js?v=202612131252"></script>
-  <script src="js/day-view.js?v=202612131252"></script>
-  <script src="js/zoom-controls.js?v=202612131252"></script>
-  <script src="js/photos.js?v=202612131252"></script>
-  <script src="js/details.js?v=202612131252"></script>
-  <script src="js/weather.js?v=202612131252"></script>
-  <script src="js/profile.js?v=202612131252"></script>
+  <script src="js/units.js?v=202612131257"></script>
+  <script src="js/geo.js?v=202612131257"></script>
+  <script src="js/progress.js?v=202612131257"></script>
+  <script src="js/map-init.js?v=202612131257"></script>
+  <script src="js/day-view.js?v=202612131257"></script>
+  <script src="js/zoom-controls.js?v=202612131257"></script>
+  <script src="js/photos.js?v=202612131257"></script>
+  <script src="js/details.js?v=202612131257"></script>
+  <script src="js/weather.js?v=202612131257"></script>
+  <script src="js/profile.js?v=202612131257"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script

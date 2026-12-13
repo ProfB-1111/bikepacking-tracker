@@ -573,4 +573,15 @@
   document.addEventListener("tracker:days-drawn", build);
   document.addEventListener("tracker:day-selected", () => { P.cross = null; if (P.crossMarker) P.crossMarker.setMap(null); draw(); });
   document.addEventListener("tracker:units-changed", draw);
+
+  // "✕ Show all days" above the profile while a day is selected.
+  const syncClear = () => {
+    const b = $("profile-clear");
+    if (b) b.hidden = !window.tracker.currentDayKey;
+  };
+  document.addEventListener("tracker:day-selected", syncClear);
+  document.addEventListener("tracker:days-drawn", syncClear);
+  document.addEventListener("DOMContentLoaded", () => {
+    $("profile-clear")?.addEventListener("click", () => window.tracker.clearDaySelection?.());
+  });
 }

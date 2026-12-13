@@ -216,7 +216,9 @@ html, body {
 /* Elevation profile under the map */
 .main-col { display: flex; flex-direction: column; min-width: 0; }
 .profile { border-top: 1px solid var(--panel-border); padding: 8px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px)); background: var(--bg); }
-.profile-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; align-items: baseline; }
+.profile-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; align-items: center; }
+.profile-clear-wrap { flex: 1; display: flex; justify-content: center; }
+.profile-clear { font: 600 0.75rem var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--panel-border); border-radius: 999px; padding: 4px 12px; min-height: 30px; cursor: pointer; }
 .profile-title { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .profile-stats { font-size: 0.78rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .profile-fig { position: relative; height: 140px; margin-top: 4px; }
