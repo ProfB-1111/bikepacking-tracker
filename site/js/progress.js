@@ -188,6 +188,7 @@
         e: Number.isFinite(e) ? e : null,
         c: p.geometry.coordinates,
         key: dayOf(p),
+        t: Date.parse(p.properties.timestamp),
         f: trailPt ? null : p,
         brk: i === 0,
       });
