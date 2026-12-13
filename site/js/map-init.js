@@ -1,13 +1,22 @@
 /**
  * map-init.js
  *
- * Loads route.geojson (planned route) and track.geojson (accumulating
- * GPS breadcrumb trail) and renders them on the map. Exposes shared
- * state on window.tracker so day-view.js, zoom-controls.js, and
+ * Reads data/trips.json, picks a trip (?trip=<id> or the default), loads
+ * its planned route and GPS track, and renders them on the map. Exposes
+ * shared state on window.tracker so day-view.js, zoom-controls.js, and
  * photos.js can build on top of it.
+ *
+ * A trip's route/track each come from one of:
+ *   { "file": "trips/<id>/track.geojson" }   static archive in /data
+ *   { "live": true }                         track via the feed proxy
+ *   { "myMapsId": "<mid>" }                  route via the feed proxy
+ * The feed proxy (worker/worker.js) asks Garmin for the whole trip's
+ * history on every page load, so no ping is ever missed.
  */
 
 window.tracker = {
+  config: null,         // parsed data/trips.json
+  trip: null,           // the trip being shown
   map: null,
   routeData: null,      // raw GeoJSON for the planned route
   trackData: null,      // raw GeoJSON for the full track log
@@ -20,11 +29,10 @@ window.tracker = {
 const DATA_BASE_PATH = "../data"; // adjust if index.html moves relative to /data
 
 // Gaps longer than this split the track into separate segments instead of
-// drawing a connecting line through them - e.g. driving between
-// trailheads, or tracking manually turned off/on between rides. Garmin's
-// feed doesn't expose a reliable "tracking off" event we could key off
-// instead (it only ever surfaces the device's current status, not a
-// history - see SETUP.md), so this time-gap heuristic is the fallback.
+// drawing a connecting line through them. The primary split signal is
+// Garmin's "Tracking turned off from device." event (see
+// splitIntoTrackSegments); this time gap catches breaks with no clean
+// "off" event, e.g. a dead battery or a long stretch without sky view.
 const TRACK_GAP_THRESHOLD_MINUTES = 75;
 
 async function loadJSON(path) {
@@ -88,10 +96,8 @@ function featuresToPath(features) {
   return features.map((f) => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
 }
 
-// fetch_track.py stores the Garmin feed's ExtendedData "Event" field when
-// present (e.g. "Tracking message received." vs "Tracking turned off from
-// device."). Older points fetched before this was added won't have it -
-// that's fine, it's only ever an extra reason to split, never required.
+// The Garmin feed's ExtendedData "Event" field, e.g. "Tracking message
+// received." vs "Tracking turned off from device.".
 function isTrackingOffEvent(feature) {
   const event = feature?.properties?.event;
   return typeof event === "string" && /turned off/i.test(event);
@@ -214,13 +220,25 @@ async function initMap() {
   });
   window.tracker.map = map;
 
-  setStatus("Loading route and track data…");
+  setStatus("Loading trip…");
 
   try {
-    const [routeData, trackData] = await Promise.all([
-      loadJSON(`${DATA_BASE_PATH}/route.geojson`),
-      loadJSON(`${DATA_BASE_PATH}/track.geojson`),
+    const config = await loadJSON(`${DATA_BASE_PATH}/trips.json`);
+    const trip = pickTrip(config);
+    window.tracker.config = config;
+    window.tracker.trip = trip;
+    renderTripPicker(config, trip);
+
+    // Route problems shouldn't hide the track (or vice versa).
+    const [routeResult, trackResult] = await Promise.allSettled([
+      loadSource(trip.route, "route", config, trip),
+      loadSource(trip.track, "track", config, trip),
     ]);
+    if (routeResult.status === "rejected") console.error(routeResult.reason);
+    if (trackResult.status === "rejected") throw trackResult.reason;
+
+    const routeData = routeResult.status === "fulfilled" ? routeResult.value : emptyCollection();
+    const trackData = trackResult.value;
 
     window.tracker.routeData = routeData;
     window.tracker.trackData = trackData;
@@ -230,16 +248,86 @@ async function initMap() {
     window.tracker.latestMarker = renderLatestMarker(map, trackData);
 
     fitToAllData(map, routeData, trackData);
-
-    const pointCount = trackData.features.length;
-    setStatus(pointCount ? `${pointCount} track point(s) logged` : "No track points yet");
+    setStatus(statusText(trip, trackData));
 
     // Let other scripts (day-view.js) know the base data is ready
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
   } catch (err) {
     console.error(err);
-    setStatus("Error loading data — check console");
+    setStatus(`Error loading data — ${err.message}`);
   }
+}
+
+function emptyCollection() {
+  return { type: "FeatureCollection", features: [] };
+}
+
+function pickTrip(config) {
+  const requested = new URLSearchParams(location.search).get("trip");
+  const trip =
+    config.trips.find((t) => t.id === requested) ||
+    config.trips.find((t) => t.id === config.defaultTrip) ||
+    config.trips[config.trips.length - 1];
+  if (!trip) throw new Error("trips.json has no trips");
+  return trip;
+}
+
+// source: { file } | { live: true } | { myMapsId } — see header comment.
+async function loadSource(source, kind, config, trip) {
+  if (!source) return emptyCollection();
+  if (source.file) return loadJSON(`${DATA_BASE_PATH}/${source.file}`);
+
+  const proxy = (config.feedProxy || "").replace(/\/$/, "");
+  if (!proxy) throw new Error("feedProxy is not set in trips.json");
+
+  if (kind === "track" && source.live) {
+    const params = new URLSearchParams({ d1: trip.start });
+    if (trip.end) params.set("d2", trip.end);
+    return loadJSON(`${proxy}/track?${params}`);
+  }
+  if (kind === "route" && source.myMapsId) {
+    return loadJSON(`${proxy}/route?mid=${encodeURIComponent(source.myMapsId)}`);
+  }
+  throw new Error(`Unrecognised ${kind} source in trips.json`);
+}
+
+function statusText(trip, trackData) {
+  const features = trackData.features;
+  if (!features.length) return trip.track?.live ? "Waiting for the first ping…" : "No track points";
+
+  const last = sortedTrackFeatures(features).at(-1);
+  if (!trip.track?.live) return `${features.length} points · archived trip`;
+
+  const minutes = Math.round((Date.now() - new Date(last.properties.timestamp)) / 60000);
+  const age =
+    minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+  const off = isTrackingOffEvent(last) ? " · tracking paused" : "";
+  return `Live · last ping ${age} ago${off}`;
+}
+
+function renderTripPicker(config, trip) {
+  const select = document.getElementById("trip-select");
+  const note = document.getElementById("trip-note");
+  if (note) note.textContent = trip.note || "";
+  if (!select) return;
+
+  select.innerHTML = "";
+  config.trips
+    .slice()
+    .sort((a, b) => b.start.localeCompare(a.start)) // newest first
+    .forEach((t) => {
+      const opt = document.createElement("option");
+      opt.value = t.id;
+      opt.textContent = t.name;
+      opt.selected = t.id === trip.id;
+      select.appendChild(opt);
+    });
+  select.disabled = config.trips.length < 2;
+  select.onchange = () => {
+    const params = new URLSearchParams(location.search);
+    params.set("trip", select.value);
+    location.search = params.toString();
+  };
 }
 
 // Exposed globally for the Google Maps API callback in index.html

@@ -1,69 +1,63 @@
-# Setup Steps (do these at a computer)
+# Setup
 
-## 1. Already done
-- Maps JS API key, Drive API key, and `TIMEZONE_OFFSET_HOURS` (`-6`,
-  Mountain Daylight Time) are already filled in in the code.
-- `route.geojson`/`track.geojson` parsing has been checked against the
-  real My Maps KML export and the real Garmin feed — both match the
-  parser's assumptions.
-- Photos are wired up: `site/js/photos.js` fetches the Drive folder,
-  matches each photo to a track point by EXIF capture time, and renders
-  markers + a sidebar list filtered to the selected day.
+## 1. Deploy the feed proxy (once, ~5 min)
 
-## 2. Enable GitHub Pages
-Repo Settings → Pages → Source: **Deploy from a branch** → branch:
-`main`, folder: **/ (root)**.
+1. Sign up / log in at <https://dash.cloudflare.com> (free plan is enough).
+2. **Workers & Pages → Create → Create Worker.** Name it
+   `bikepacking-feed` → **Deploy** (deploys a placeholder).
+3. **Edit code**, delete the placeholder, paste all of `worker/worker.js`,
+   **Deploy**.
+4. Copy the Worker's URL (`https://bikepacking-feed.<account>.workers.dev`)
+   into `"feedProxy"` in `data/trips.json`.
+5. Test in a browser — both should return JSON:
+   - `<worker-url>/track?d1=2026-07-04T00:00Z&d2=2026-07-22T00:00Z`
+     (expect ~664 features)
+   - `<worker-url>/route?mid=1hEtjfG36Mllh9n_YwuIv_vZprvA6zLQ`
 
-`site/` and `data/` stay as siblings at the repo root, so the site's
-relative `../data/*.geojson` fetches keep working — no file moves
-needed. The live site will be at:
-`https://profb-1111.github.io/bikepacking-tracker/site/`
-(the trailing `/site/` is expected with this setup).
+Free-plan limit is 100,000 requests/day; with the 5-minute cache, family
+traffic uses a tiny fraction.
 
-## 3. Test the Actions manually
-Repo → Actions tab → select "Fetch Route" or "Fetch Track" → "Run workflow"
-button → confirm it runs green and commits an updated `.geojson` file.
-This is much faster than waiting for the schedule to test that
-everything's wired up correctly.
+## 2. Before each ride
 
-## 4. Verify data flow end to end
-- Confirm `data/route.geojson` has real coordinates after "Fetch Route" runs.
-- Once your inReach has reported a position, run "Fetch Track" manually
-  and confirm `data/track.geojson` gets a point added.
-- Open the Pages URL and confirm the map loads, route draws, the
-  latest-position marker appears, day-grouping/green highlight works,
-  and photo markers show up for days that have matching track data.
+**Garmin (most failures happen here, not on the website):**
+- [ ] Device is on the Garmin Explore account that owns MapShare `EBsMap`,
+      with an active subscription.
+- [ ] MapShare is **on** and has **no password** (Explore → Social).
+- [ ] Tracking interval set (10 min recommended; 0 sends nothing).
+- [ ] Satellite tracking is turned **on** in the device menu when riding —
+      being powered on is not enough.
+- [ ] After setup, send one tracking point and confirm it appears at
+      `https://share.garmin.com/EBsMap`.
 
-## Notes
-- Photos taken before the Fetch Track Action has been running a while
-  (e.g. before the trip/repo was set up) won't have nearby track points
-  to match against yet — they'll show up flagged "approximate" rather
-  than disappearing or mis-placing. This resolves itself as track
-  history accumulates.
-- **Known limitation: `track.geojson` will be sparser than the device's
-  own point log.** Garmin's `Feed/Share/{ID}` endpoint only ever exposes
-  the device's *current* position — confirmed by repeatedly polling it
-  during and after a real ride — not a history of every ping. We only
-  capture whatever is "current" at the exact moment `fetch-track.yml`
-  happens to run, so any ping superseded by a newer one between polls is
-  lost for good, not recoverable after the fact. `fetch-track.yml` polls
-  every 5 minutes (GitHub Actions' minimum cron interval), and GitHub's
-  scheduler can itself lag past that on busy periods, so on an active
-  ride the captured trail will have real gaps. This has been accepted
-  as a best-effort tradeoff rather than adding an external cron service
-  to poll tighter than GitHub allows — over a multi-week trip the
-  overall route shape still comes through fine, just not every ping.
-- **Track/day rendering splits into separate segments across gaps**
-  instead of drawing a straight connecting line between unrelated rides
-  (e.g. driving between trailheads). `fetch_track.py` captures the
-  feed's ExtendedData `Event` field per point (e.g. "Tracking turned off
-  from device."), and `site/js/map-init.js`'s `splitIntoTrackSegments()`
-  splits wherever either the time gap exceeds `TRACK_GAP_THRESHOLD_MINUTES`
-  (75 min) or the earlier point's event says tracking was turned off —
-  the two catch each other's blind spot (a quick off/on cycle shorter
-  than the threshold vs. a gap with no clean "off", like a dead battery
-  or dead zone). Points captured before this was added won't have an
-  `event` property; that's fine, it only ever adds a reason to split,
-  never removes the gap-based one.
-- Phase 2 items (audio notes, messaging terminal) are intentionally not
-  built yet — see README.md.
+**Website:**
+- [ ] Draw the route in a **public** Google My Maps map; note its `mid`
+      (from the share link).
+- [ ] Add the trip to `data/trips.json` (see README) with
+      `"track": { "live": true }`, `"route": { "myMapsId": "…" }`, the start
+      date, and the timezone(s) you'll ride in. Set `defaultTrip` to it.
+- [ ] Commit, wait ~1 min for Pages, open the site and check the status
+      line says "Live".
+
+## 3. After the ride — archive it
+
+1. Save Garmin's export for the trip dates (open in a browser, save file):
+   `https://share.garmin.com/Feed/Share/EBsMap?d1=<start>z&d2=<end>z`
+   e.g. `d1=2027-03-01T00:00z&d2=2027-03-20T00:00z`
+2. Save the route: `<worker-url>/route?mid=<mid>` → `route.geojson`
+3. Run: `node scripts/archive_trip.mjs <trip-id> <export.kml> route.geojson`
+4. In `data/trips.json`, switch that trip's `route`/`track` to
+   `{ "file": "trips/<trip-id>/…" }` and add an `end` date.
+5. Commit.
+
+## API keys
+
+The Google Maps key (`site/index.html`) and Drive key (`site/js/photos.js`)
+are browser keys and are necessarily public. Keep both restricted in
+Google Cloud Console to `profb-1111.github.io/*` and to their single API.
+
+## Local testing
+
+Serve the **repo root** (not `site/`), e.g. `python -m http.server`, then
+open `http://localhost:8000/site/`. The Maps key only works on the Pages
+domain, so a local Maps view needs a temporary key with `localhost`
+allowed.

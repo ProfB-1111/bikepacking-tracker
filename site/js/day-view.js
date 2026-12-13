@@ -4,22 +4,40 @@
  * Groups track points by local calendar day and lets the user click a
  * day to highlight that day's segment in green on the map.
  *
- * IMPORTANT: track.geojson timestamps are UTC (from the Garmin feed).
- * Set TIMEZONE_OFFSET_HOURS below to your trip's local offset so days
- * group correctly (e.g. -7 for Mountain Standard Time). If you cross
- * timezones mid-trip, this simple single-offset approach will need to
- * be revisited later (a per-date-range offset table would be the fix).
+ * Track timestamps are UTC (from the Garmin feed). Each trip in
+ * data/trips.json lists its local offsets, so a trip that crosses a
+ * timezone still groups points by the rider's local day:
+ *   "timezones": [ { "from": "2026-07-04T00:00Z", "offsetHours": -6 },
+ *                  { "from": "2026-07-11T12:00Z", "offsetHours": -7 } ]
+ * Each offset applies from its "from" instant until the next entry.
  */
 
-const TIMEZONE_OFFSET_HOURS = -6; // Mountain Daylight Time — cross-checked against EXIF vs. Pixel filename UTC timestamps
+const DEFAULT_OFFSET_HOURS = 0; // only used if a trip lists no timezones
+
+function tripTimezones() {
+  return (window.tracker.trip?.timezones || [])
+    .map((z) => ({ from: new Date(z.from).getTime(), offsetHours: z.offsetHours }))
+    .sort((a, b) => a.from - b.from);
+}
+
+// Rider's local UTC offset (hours) at a given UTC instant.
+function offsetHoursAt(utcMs) {
+  const zones = tripTimezones();
+  if (!zones.length) return DEFAULT_OFFSET_HOURS;
+  let offset = zones[0].offsetHours; // instants before the first entry use the first offset
+  zones.forEach((z) => {
+    if (utcMs >= z.from) offset = z.offsetHours;
+  });
+  return offset;
+}
 
 // Uses getUTC*/setTime (not getHours/setHours) so the "local day" a
-// timestamp falls on depends only on TIMEZONE_OFFSET_HOURS, not on the
+// timestamp falls on depends only on the trip's offsets, not on the
 // viewer's own browser timezone. Without this, two people watching the
 // same trip from different timezones would see different day groupings.
 function toLocalDate(utcTimestamp) {
-  const d = new Date(utcTimestamp);
-  return new Date(d.getTime() + TIMEZONE_OFFSET_HOURS * 3600000);
+  const ms = new Date(utcTimestamp).getTime();
+  return new Date(ms + offsetHoursAt(ms) * 3600000);
 }
 
 function localDateKey(utcTimestamp) {
@@ -116,8 +134,8 @@ document.addEventListener("tracker:data-loaded", () => {
 });
 
 // Called by photos.js once photos are matched - folds in any day that has
-// photos but no track points yet (e.g. days before the Fetch Track Action
-// started polling) so those days are still visible and selectable.
+// photos but no track points (e.g. days the tracker was off or out of
+// satellite view) so those days are still visible and selectable.
 window.tracker.addPhotoOnlyDays = function (dayKeys) {
   const groups = window.tracker.dayGroups || {};
   let changed = false;

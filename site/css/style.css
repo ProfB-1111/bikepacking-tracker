@@ -199,3 +199,26 @@ html, body {
   color: #6b7478;
   margin-top: 4px;
 }
+
+.trip-select {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.trip-select:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.trip-note:empty {
+  display: none;
+}
+
+.trip-note {
+  margin: 8px 0 0;
+}

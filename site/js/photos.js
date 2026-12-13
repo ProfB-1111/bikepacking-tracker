@@ -7,11 +7,26 @@
  * currently selected day.
  *
  * Relies on globals from day-view.js (loaded first in index.html):
- * TIMEZONE_OFFSET_HOURS, toLocalDate(), localDateKey().
+ * offsetHoursAt(), toLocalDate(), localDateKey().
+ *
+ * Only photos taken between the trip's start and end are shown. A trip
+ * can use its own Drive folder via "photosFolderId" in trips.json;
+ * otherwise DEFAULT_DRIVE_FOLDER_ID below is used.
  */
 
 const DRIVE_API_KEY = "AIzaSyCOU64_AaprtMZFe5j8HQ-tC6I5l0wVYk8";
-const DRIVE_FOLDER_ID = "1NMc7sxZqDqDuoXaF3DTgRtlBxaQuodTe";
+const DEFAULT_DRIVE_FOLDER_ID = "1NMc7sxZqDqDuoXaF3DTgRtlBxaQuodTe";
+
+function tripPhotoFolderId() {
+  return window.tracker.trip?.photosFolderId || DEFAULT_DRIVE_FOLDER_ID;
+}
+
+function inTripWindow(utcMs) {
+  const trip = window.tracker.trip || {};
+  const start = trip.start ? new Date(trip.start).getTime() : -Infinity;
+  const end = trip.end ? new Date(trip.end).getTime() : Infinity;
+  return utcMs >= start && utcMs < end;
+}
 
 // If the nearest track point is further than this from a photo's capture
 // time, the photo's location is "approximate" rather than confidently
@@ -30,7 +45,7 @@ async function fetchAllPhotoFiles() {
 
   do {
     const params = new URLSearchParams({
-      q: `'${DRIVE_FOLDER_ID}' in parents and mimeType contains 'image/' and trashed = false`,
+      q: `'${tripPhotoFolderId()}' in parents and mimeType contains 'image/' and trashed = false`,
       fields: "nextPageToken,files(id,name,thumbnailLink,imageMediaMetadata)",
       key: DRIVE_API_KEY,
       pageSize: "1000",
@@ -52,16 +67,22 @@ async function fetchAllPhotoFiles() {
 // Drive's imageMediaMetadata.time is the EXIF capture time, formatted
 // like "2026:07:04 14:32:10" with no timezone. It's local time at the
 // point of capture. We treat those clock digits as if they were UTC
-// (Date.UTC), then subtract TIMEZONE_OFFSET_HOURS to get the true UTC
-// instant - the same fixed single-offset simplification day-view.js
-// uses, so photo-day-grouping and track-day-grouping agree. This would
-// need a per-date-range offset table if the trip crosses timezones.
+// (Date.UTC), then subtract the trip's offset to get the true UTC
+// instant. The offset depends on the instant we're solving for, so try
+// each offset the trip uses and keep the one that is self-consistent;
+// this way photo-day-grouping and track-day-grouping agree.
 function exifTimeToUTCMillis(exifTime) {
   const m = /^(\d{4}):(\d{2}):(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/.exec(exifTime || "");
   if (!m) return null;
   const [, y, mo, d, h, mi, s] = m;
   const localAsUTC = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
-  return localAsUTC - TIMEZONE_OFFSET_HOURS * 3600000;
+
+  const offsets = [...new Set((window.tracker.trip?.timezones || []).map((z) => z.offsetHours))];
+  for (const off of offsets) {
+    const utc = localAsUTC - off * 3600000;
+    if (offsetHoursAt(utc) === off) return utc;
+  }
+  return localAsUTC - offsetHoursAt(localAsUTC) * 3600000;
 }
 
 function buildSortedTrack(trackData) {
@@ -234,8 +255,8 @@ function renderPhotosForDay(dayKey) {
   renderPhotoMarkers(dayPhotos);
   renderPhotoList(dayPhotos);
 
-  // Days with photos but no track points (e.g. before Fetch Track started
-  // polling) get no green segment from day-view.js to fit to - fit to the
+  // Days with photos but no track points (e.g. tracker switched off
+  // that day) get no green segment from day-view.js to fit to - fit to the
   // photo locations instead so selecting the day actually moves the map.
   const trackPointsForDay = (window.tracker.dayGroups && window.tracker.dayGroups[dayKey]) || [];
   if (dayPhotos.length && trackPointsForDay.length === 0) {
@@ -265,7 +286,7 @@ async function initPhotos() {
       if (!exifTime) return;
 
       const timeUTCms = exifTimeToUTCMillis(exifTime);
-      if (timeUTCms === null) return;
+      if (timeUTCms === null || !inTripWindow(timeUTCms)) return;
 
       const location = matchPhotoLocation(timeUTCms, sortedTrack);
       if (!location) return; // no track data at all yet - can't place this photo
