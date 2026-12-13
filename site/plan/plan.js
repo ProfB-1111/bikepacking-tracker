@@ -8,8 +8,10 @@
  *
  * Offline: the service worker (sw.js) keeps the app itself; this file keeps
  * the ride list, rides and routes in Cache Storage ("plan-data") every time
- * they load, and "Download for offline" stores the ride's map extract
- * (a .pmtiles file built by the Offline map workflow) there too.
+ * they load. Each route file has its own map extract (a .pmtiles file built
+ * by the Offline map workflow); ticking a route's "Offline" box stores its
+ * map there too. The map shows every stored extract (and, with signal, the
+ * rest straight from the server) as one basemap.
  */
 (function () {
   const API_FALLBACK = "https://bikepacking-feed.benej435.workers.dev";
@@ -22,7 +24,7 @@
   const PREF_KEY = "ridePlanner.v1";
 
   const $ = (id) => document.getElementById(id);
-  const S = { api: API_FALLBACK, rides: [], ride: null, routes: [], routeIdx: 0, a: null, b: null, me: null, map: null, tiles: null, markers: {} };
+  const S = { metaBy: {}, archives: [], api: API_FALLBACK, rides: [], ride: null, routes: [], routeIdx: 0, a: null, b: null, me: null, map: null, tiles: null, markers: {} };
 
   // ---------- small helpers ----------
 
@@ -163,13 +165,12 @@
   }
 
   function initMap() {
-    const protocol = new pmtiles.Protocol();
-    maplibregl.addProtocol("pmtiles", protocol.tile);
-    S.protocol = protocol;
+    maplibregl.addProtocol("ridemap", rideMapProtocol);
     S.map = new maplibregl.Map({ container: "map", style: baseStyle(null), center: [-120.5, 44], zoom: 6, attributionControl: { compact: true } });
     S.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     S.map.addControl(new maplibregl.ScaleControl({ unit: Units.metric ? "metric" : "imperial" }), "bottom-left");
     S.map.on("click", onMapClick);
+    S.map.on("moveend", viewFromMap);
     S.map.on("style.load", addOverlays);
   }
 
@@ -212,29 +213,63 @@
     S.map.getSource("sel")?.setData(selGeoJson());
   }
 
+  // Every route's map extract, stored ones from the phone, others online.
   async function setBasemap() {
-    const id = S.ride?.id;
-    let url = null;
-    const stored = id && (await storedTiles(id));
-    if (stored) {
-      const file = new File([await stored.blob()], `${id}.pmtiles`);
-      const p = new pmtiles.PMTiles(new pmtiles.FileSource(file));
-      S.protocol.add(p);
-      url = `pmtiles://${p.source.getKey()}`;
-      S.mapSource = "offline";
-    } else if (id && navigator.onLine && S.meta) {
-      url = `pmtiles://${S.api}/tiles/${id}.pmtiles`;
-      S.mapSource = "online";
-    } else {
-      S.mapSource = null;
+    const archives = [];
+    let stored = 0;
+    for (const r of fileRoutes()) {
+      const hit = await storedTiles(r.rid);
+      if (hit) {
+        archives.push(new pmtiles.PMTiles(new pmtiles.FileSource(new File([await hit.blob()], `${S.ride.id}--${r.rid}.pmtiles`))));
+        stored++;
+      } else if (navigator.onLine && S.metaBy[r.rid]) {
+        archives.push(new pmtiles.PMTiles(tilesUrl(r.rid)));
+      }
     }
-    S.map.setStyle(baseStyle(url), { diff: false }); // full reload, so our layers are re-added on style.load
+    // A whole-ride map downloaded by an earlier version of the planner.
+    const legacy = await (await caches.open(DATA_CACHE)).match(`${S.api}/tiles/${S.ride.id}.pmtiles`);
+    if (legacy) archives.push(new pmtiles.PMTiles(new pmtiles.FileSource(new File([await legacy.blob()], `${S.ride.id}.pmtiles`))));
+    S.archives = archives;
+    S.mapGen = (S.mapGen || 0) + 1;
+    S.map.setStyle(baseStyle(archives.length ? `ridemap://g${S.mapGen}` : null), { diff: false }); // full reload, so our layers are re-added on style.load
     const note = $("map-note");
-    note.hidden = !!url;
+    note.hidden = !!archives.length && (stored > 0 || navigator.onLine);
     note.onclick = () => (note.hidden = true);
     note.textContent = navigator.onLine
-      ? "No offline map for this ride yet. It's built automatically within a day after its routes are added."
-      : "Map not downloaded for this ride: only the routes are shown. Download it next time you have signal.";
+      ? "No offline map built for this ride yet. It's made automatically within a day after its routes are added."
+      : "No map saved on this phone for this ride: only the routes are shown. Tick routes under Offline next time you have signal.";
+  }
+
+  // "ridemap://g<n>" → a TileJSON for all archives together; "ridemap://g<n>/z/x/y"
+  // → the tile from the first archive that has it (neighbouring extracts
+  // overlap, and an extract holds whole tiles, so any copy is complete).
+  async function rideMapProtocol(params, abort) {
+    const m = /^ridemap:\/\/g(\d+)(?:\/(\d+)\/(\d+)\/(\d+))?/.exec(params.url);
+    const archives = S.archives || [];
+    if (!m || !archives.length) throw new Error("No map");
+    if (m[2] === undefined) {
+      const headers = await Promise.all(archives.map((a) => a.getHeader()));
+      const tj = await archives[0].getTileJson(`ridemap://g${m[1]}`);
+      return {
+        data: {
+          ...tj,
+          tiles: [`ridemap://g${m[1]}/{z}/{x}/{y}`],
+          minzoom: Math.min(...headers.map((h) => h.minZoom)),
+          maxzoom: Math.max(...headers.map((h) => h.maxZoom)),
+          bounds: [Math.min(...headers.map((h) => h.minLon)), Math.min(...headers.map((h) => h.minLat)), Math.max(...headers.map((h) => h.maxLon)), Math.max(...headers.map((h) => h.maxLat))],
+        },
+      };
+    }
+    const [z, x, y] = [m[2], m[3], m[4]].map(Number);
+    for (const a of archives) {
+      try {
+        const r = await a.getZxy(z, x, y, abort.signal);
+        if (r && r.data) return { data: new Uint8Array(r.data) };
+      } catch (e) {
+        if (abort.signal.aborted) throw e;
+      }
+    }
+    return { data: new Uint8Array() };
   }
 
   function onMapClick(e) {
@@ -295,10 +330,61 @@
       const [m0, m1] = [Math.min(S.a, S.b), Math.max(S.a, S.b)];
       pts = [pointAt(r, m0), ...r.pts.filter((p) => p.m > m0 && p.m < m1), pointAt(r, m1)];
     }
+    fitPoints(pts);
+  }
+
+  function fitPoints(pts, hold) {
     if (!pts.length) return;
     const b = new maplibregl.LngLatBounds([pts[0].lon, pts[0].lat], [pts[0].lon, pts[0].lat]);
     pts.forEach((p) => b.extend([p.lon, p.lat]));
-    S.map.fitBounds(b, { padding: 40, maxZoom: 14, duration: 600 });
+    if (hold) S.holdMap = Date.now(); // the profile already shows this stretch
+    S.map.fitBounds(b, { padding: 40, maxZoom: 15, duration: 500 });
+  }
+
+  // ---------- profile view (which stretch of the route it shows) ----------
+
+  const MIN_VIEW_M = 500;
+
+  function viewOf(r) {
+    if (!S.view) return [0, r.totalM];
+    return [Math.max(0, S.view[0]), Math.min(r.totalM, S.view[1])];
+  }
+
+  function setView(r, v0, v1) {
+    const span = Math.min(r.totalM, Math.max(MIN_VIEW_M, v1 - v0));
+    let mid = (v0 + v1) / 2;
+    mid = Math.max(span / 2, Math.min(r.totalM - span / 2, mid));
+    S.view = span >= r.totalM - 1 ? null : [mid - span / 2, mid + span / 2];
+    drawProfile();
+  }
+
+  // Map moved by hand → the profile shows the part of the route in view.
+  function viewFromMap() {
+    if (S.holdMap && Date.now() - S.holdMap < 2000) { S.holdMap = 0; return; }
+    const r = S.routes[S.routeIdx];
+    const bounds = S.map.getBounds?.();
+    if (!r || !bounds) return;
+    let lo = Infinity, hi = -Infinity;
+    r.pts.forEach((p) => { if (bounds.contains([p.lon, p.lat])) { lo = Math.min(lo, p.m); hi = Math.max(hi, p.m); } });
+    if (!(hi > lo)) return;
+    const pad = (hi - lo) * 0.03;
+    setView(r, lo - pad, hi + pad);
+  }
+
+  // Profile zoomed or panned → the map shows that stretch.
+  function mapFromView() {
+    const r = S.routes[S.routeIdx];
+    if (!r) return;
+    const [v0, v1] = viewOf(r);
+    fitPoints([pointAt(r, v0), ...r.pts.filter((p) => p.m > v0 && p.m < v1), pointAt(r, v1)], true);
+  }
+
+  function zoomProfile(factor, centreM) {
+    const r = S.routes[S.routeIdx];
+    if (!r) return;
+    const [v0, v1] = viewOf(r);
+    const c = centreM ?? (v0 + v1) / 2;
+    setView(r, c - (c - v0) * factor, c + (v1 - c) * factor);
   }
 
   // ---------- stats + profile ----------
@@ -340,51 +426,66 @@
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     if (!r || !r.hasEle) {
       svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="pf-axis">${r ? "No elevation for this route (add it on the admin page)" : ""}</text>`;
+      $("pf-range").textContent = "";
       return;
     }
-    const pts = r.pts.filter((p) => p.e != null);
-    let e0 = Math.min(...pts.map((p) => p.e)), e1 = Math.max(...pts.map((p) => p.e));
-    const pad = Math.max(20, (e1 - e0) * 0.1);
+    const [v0, v1] = viewOf(r);
+    const all = r.pts.filter((p) => p.e != null);
+    // The stretch in view, with one point either side so lines reach the edges.
+    const i0 = Math.max(0, all.findIndex((p) => p.m >= v0) - 1);
+    let i1 = all.findIndex((p) => p.m > v1);
+    i1 = i1 < 0 ? all.length - 1 : i1;
+    const pts = all.slice(i0, i1 + 1);
+    const inView = pts.filter((p) => p.m >= v0 && p.m <= v1);
+    const es = (inView.length ? inView : pts).map((p) => p.e);
+    let e0 = Math.min(...es), e1 = Math.max(...es);
+    const pad = Math.max(10, (e1 - e0) * 0.12);
     e0 -= pad; e1 += pad;
-    const X = (m) => PM.l + (m / r.totalM) * (W - PM.l - PM.r);
+    const X = (m) => PM.l + ((m - v0) / (v1 - v0)) * (W - PM.l - PM.r);
     const Y = (e) => PM.t + (1 - (e - e0) / (e1 - e0)) * (H - PM.t - PM.b);
     const step = Math.max(1, Math.floor(pts.length / (W * 1.5)));
     const thin = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
     const line = thin.map((p, i) => `${i ? "L" : "M"}${X(p.m).toFixed(1)},${Y(p.e).toFixed(1)}`).join("");
     const base = H - PM.b;
-    let out = "";
+    let out = `<clipPath id="pf-clip"><rect x="${PM.l}" y="0" width="${W - PM.l - PM.r}" height="${H}"/></clipPath>`;
     const eStep = niceStep(Units.elev(e1) - Units.elev(e0), 3);
     for (let v = Math.ceil(Units.elev(e0) / eStep) * eStep; v <= Units.elev(e1); v += eStep) {
       const y = Y(Units.metric ? v : v / 3.28084);
       out += `<line x1="${PM.l}" x2="${W - PM.r}" y1="${y}" y2="${y}" class="pf-grid"/><text x="${PM.l - 5}" y="${y + 3}" text-anchor="end" class="pf-axis">${Math.round(v).toLocaleString("en-US")}</text>`;
     }
-    const dTot = Units.dist(r.totalM), dStep = niceStep(dTot, Math.max(3, Math.floor(W / 90)));
-    for (let v = 0; v <= dTot; v += dStep) {
+    const d0 = Units.dist(v0), d1 = Units.dist(v1), dStep = niceStep(d1 - d0, Math.max(3, Math.floor(W / 90)));
+    const dec = dStep < 1 ? (dStep < 0.1 ? 2 : 1) : 0;
+    for (let v = Math.ceil(d0 / dStep) * dStep; v <= d1 + 1e-9; v += dStep) {
       const m = Units.metric ? v * 1000 : v * 1609.344;
-      out += `<text x="${X(m)}" y="${H - 4}" text-anchor="middle" class="pf-axis">${Math.round(v).toLocaleString("en-US")}</text>`;
+      out += `<text x="${X(m)}" y="${H - 4}" text-anchor="middle" class="pf-axis">${v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}</text>`;
     }
-    out += `<path d="${line}L${X(r.totalM)},${base}L${X(0)},${base}Z" fill="#1e4fb4" fill-opacity="0.25"/><path d="${line}" fill="none" stroke="#4a90e2" stroke-width="1.5"/>`;
+    out += `<g clip-path="url(#pf-clip)">`;
+    if (thin.length > 1) out += `<path d="${line}L${X(thin[thin.length - 1].m)},${base}L${X(thin[0].m)},${base}Z" fill="#1e4fb4" fill-opacity="0.25"/><path d="${line}" fill="none" stroke="#4a90e2" stroke-width="1.5"/>`;
     if (S.a != null && S.b != null) {
-      const [m0, m1] = [Math.min(S.a, S.b), Math.max(S.a, S.b)];
-      const sel = [pointAt(r, m0), ...pts.filter((p) => p.m > m0 && p.m < m1), pointAt(r, m1)].filter((p) => p.e != null);
-      if (sel.length > 1) {
-        const sl = sel.map((p, i) => `${i ? "L" : "M"}${X(p.m).toFixed(1)},${Y(p.e).toFixed(1)}`).join("");
-        out += `<path d="${sl}L${X(m1)},${base}L${X(m0)},${base}Z" fill="#ff6a00" fill-opacity="0.25"/><path d="${sl}" fill="none" stroke="#ff6a00" stroke-width="2.5"/>`;
+      const [m0, m1] = [Math.max(Math.min(S.a, S.b), v0), Math.min(Math.max(S.a, S.b), v1)];
+      if (m1 > m0) {
+        const sel = [pointAt(r, m0), ...pts.filter((p) => p.m > m0 && p.m < m1), pointAt(r, m1)].filter((p) => p.e != null);
+        const st = Math.max(1, Math.floor(sel.length / (W * 1.5)));
+        const sl = sel.filter((_, i) => i % st === 0 || i === sel.length - 1).map((p, i) => `${i ? "L" : "M"}${X(p.m).toFixed(1)},${Y(p.e).toFixed(1)}`).join("");
+        if (sel.length > 1) out += `<path d="${sl}L${X(m1)},${base}L${X(m0)},${base}Z" fill="#ff6a00" fill-opacity="0.25"/><path d="${sl}" fill="none" stroke="#ff6a00" stroke-width="2.5"/>`;
       }
     }
     [["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
-      if (S[k] == null) return;
+      if (S[k] == null || S[k] < v0 || S[k] > v1) return;
       const x = X(S[k]);
       out += `<line x1="${x}" x2="${x}" y1="${PM.t}" y2="${base}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2"/><text x="${x + 3}" y="${PM.t + 9}" class="pf-axis" style="fill:${col};font-weight:700">${label}</text>`;
     });
-    if (S.me && S.me.route === S.routeIdx) {
+    if (S.me && S.me.route === S.routeIdx && S.me.m >= v0 && S.me.m <= v1) {
       const p = pointAt(r, S.me.m);
       if (p.e != null) out += `<circle cx="${X(p.m)}" cy="${Y(p.e)}" r="4.5" fill="#2f7bf6" stroke="#fff" stroke-width="1.5"/>`;
     }
+    out += "</g>";
     svg.innerHTML = out;
+    const fine = (m) => `${Units.dist(m).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+    $("pf-range").textContent = S.view ? `Profile: ${fine(v0)} – ${fine(v1)} ${Units.distUnit()} (${fmtDist(v1 - v0)} shown)` : `Profile: whole route (${fmtDist(r.totalM)})`;
     S.profileX = (clientX) => {
       const rect = svg.getBoundingClientRect();
-      return Math.max(0, Math.min(r.totalM, ((clientX - rect.left - PM.l) / (W - PM.l - PM.r)) * r.totalM));
+      return Math.max(0, Math.min(r.totalM, v0 + ((clientX - rect.left - PM.l) / (W - PM.l - PM.r)) * (v1 - v0)));
     };
   }
 
@@ -394,16 +495,40 @@
     return [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) || 10 * mag;
   }
 
-  // Drag across the profile to select a stretch; a tap places a point.
+  // One finger: drag across the profile to select a stretch, or tap to place
+  // a point. Two fingers: pinch to zoom (and slide to pan). Mouse wheel /
+  // trackpad: zoom (sideways swipe pans). The map follows when you let go.
   function profileGestures() {
     const svg = $("profile");
-    let start = null;
+    const pts = new Map();
+    let start = null, pinch = null, wheelTimer = 0;
+    const spread = () => { const xs = [...pts.values()]; return Math.max(10, Math.abs(xs[0] - xs[1])); };
+    const midX = () => { const xs = [...pts.values()]; return (xs[0] + xs[1]) / 2; };
     svg.addEventListener("pointerdown", (e) => {
       if (!S.profileX || !S.routes[S.routeIdx]) return;
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
-      start = { x: e.clientX, y: e.clientY, m: S.profileX(e.clientX), moved: false };
+      pts.set(e.pointerId, e.clientX);
+      if (pts.size === 1) {
+        start = { x: e.clientX, m: S.profileX(e.clientX), moved: false, a: S.a, b: S.b };
+      } else if (pts.size === 2) {
+        if (start && start.moved) { S.a = start.a; S.b = start.b; update(); } // a pinch, not a selection
+        start = null;
+        const r = S.routes[S.routeIdx];
+        pinch = { d: spread(), view: viewOf(r), m: S.profileX(midX()), x: midX() };
+      }
     });
     svg.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, e.clientX);
+      const r = S.routes[S.routeIdx];
+      if (pinch && pts.size >= 2) {
+        const [a, b] = pinch.view;
+        const span = (b - a) * (pinch.d / spread());
+        const rect = svg.getBoundingClientRect();
+        const frac = (midX() - rect.left - PM.l) / (rect.width - PM.l - PM.r);
+        setView(r, pinch.m - frac * span, pinch.m + (1 - frac) * span);
+        return;
+      }
       if (!start) return;
       if (!start.moved && Math.abs(e.clientX - start.x) < 6) return;
       start.moved = true;
@@ -412,13 +537,40 @@
       update();
     });
     const end = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (pinch) {
+        if (pts.size === 0) { pinch = null; mapFromView(); }
+        return;
+      }
       if (!start) return;
       if (!start.moved && e.type === "pointerup") placePoint(start.m);
-      else if (start.moved) fitSelection();
       start = null;
     };
     svg.addEventListener("pointerup", end);
     svg.addEventListener("pointercancel", end);
+    svg.addEventListener("wheel", (e) => {
+      const r = S.routes[S.routeIdx];
+      if (!r || !S.profileX) return;
+      e.preventDefault();
+      const [v0, v1] = viewOf(r);
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const rect = svg.getBoundingClientRect();
+        const dm = (e.deltaX / (rect.width - PM.l - PM.r)) * (v1 - v0);
+        setView(r, v0 + dm, v1 + dm);
+      } else {
+        zoomProfile(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002)), S.profileX(e.clientX));
+      }
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(mapFromView, 300);
+    }, { passive: false });
+    $("pf-in").addEventListener("click", () => {
+      const r = S.routes[S.routeIdx];
+      const c = S.a != null && S.b != null ? (S.a + S.b) / 2 : S.a ?? undefined;
+      zoomProfile(0.4, r && c != null && c >= viewOf(r)[0] && c <= viewOf(r)[1] ? c : undefined);
+      mapFromView();
+    });
+    $("pf-out").addEventListener("click", () => { zoomProfile(2.5); mapFromView(); });
   }
 
   // ---------- my location (GPS works without signal) ----------
@@ -453,100 +605,93 @@
     );
   }
 
-  // ---------- offline map ----------
+  // ---------- offline maps, one per route file ----------
 
-  const tilesUrl = (id) => `${S.api}/tiles/${id}.pmtiles`;
-  // (Cache Storage ignores #fragments, so the stored map's details need their own URL.)
-  const metaKey = (id) => `${S.api}/tiles/${id}.stored-meta.json`;
+  const tilesUrl = (rid) => `${S.api}/tiles/${S.ride.id}--${rid}.pmtiles`;
+  const metaUrl = (rid) => `${S.api}/tiles/${S.ride.id}--${rid}.json`;
+  // (Cache Storage ignores #fragments, so a stored map's details need their own URL.)
+  const storedMetaKey = (rid) => `${S.api}/tiles/${S.ride.id}--${rid}.stored-meta.json`;
+  const fileRoutes = () => S.routes.filter((r) => r.rid);
 
-  async function storedTiles(id) {
-    const cache = await caches.open(DATA_CACHE);
-    return cache.match(tilesUrl(id));
+  async function storedTiles(rid) {
+    return (await caches.open(DATA_CACHE)).match(tilesUrl(rid));
   }
 
-  async function storedMeta(id) {
-    const cache = await caches.open(DATA_CACHE);
-    const hit = await cache.match(metaKey(id));
+  async function storedMeta(rid) {
+    const hit = await (await caches.open(DATA_CACHE)).match(storedMetaKey(rid));
     return hit ? hit.json() : null;
   }
 
   const mb = (bytes) => `${Math.max(1, Math.round(bytes / 1048576)).toLocaleString("en-US")} MB`;
   const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-  async function renderOffline() {
-    const id = S.ride?.id;
-    const status = $("off-status");
-    const dl = $("btn-download"), rm = $("btn-remove");
-    if (!id) return;
-    const have = await storedMeta(id);
-    const routesNow = routesKey(S.ride);
-    let text;
-    if (have) {
-      text = `Downloaded ✓ ${mb(have.bytes)} · map built ${day(have.built)}.`;
-      if (S.meta && S.meta.built !== have.built) text += ` A newer map (${mb(S.meta.bytes)}, built ${day(S.meta.built)}) is available.`;
-      else if (have.routesKey && have.routesKey !== routesNow) text += " The routes changed since; the map will be rebuilt within a day.";
-    } else if (S.meta) {
-      text = `Not downloaded. Map ready: ${mb(S.meta.bytes)}, built ${day(S.meta.built)}${S.meta.places?.length ? ` (includes ${S.meta.places.length} towns/cities)` : ""}.`;
+  // The latest built map details for each route (online only).
+  async function loadMetas() {
+    S.metaBy = {};
+    if (!navigator.onLine) return;
+    await Promise.all(fileRoutes().map(async (r) => {
+      try {
+        const res = await fetch(metaUrl(r.rid), { cache: "no-store" });
+        if (res.ok) S.metaBy[r.rid] = await res.json();
+      } catch (e) { /* not built yet */ }
+    }));
+  }
+
+  // Ticked → download that route's map; unticked → remove it from the phone.
+  async function setOffline(r, on, row) {
+    const cache = await caches.open(DATA_CACHE);
+    if (!on) {
+      await cache.delete(tilesUrl(r.rid));
+      await cache.delete(storedMetaKey(r.rid));
+      toast(`${r.label}: removed from the phone`);
     } else {
-      text = navigator.onLine ? "No offline map built for this ride yet; it's made automatically within a day after routes are added." : "Not downloaded. Connect to download.";
+      const meta = S.metaBy[r.rid];
+      if (!navigator.onLine) return toast("Connect to download maps"), renderRouteList();
+      if (!meta) return toast("This route's map isn't built yet; it's made within a day after upload"), renderRouteList();
+      const status = row.querySelector(".r-status");
+      try {
+        try { await navigator.storage?.persist?.(); } catch (e) { /* ignore */ }
+        const res = await fetch(tilesUrl(r.rid), { cache: "no-store" });
+        if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
+        const total = Number(res.headers.get("Content-Length")) || meta.bytes || 0;
+        let got = 0;
+        const counted = res.body.pipeThrough(new TransformStream({
+          transform(chunk, ctl) {
+            got += chunk.byteLength;
+            status.textContent = total ? `${Math.floor((got / total) * 100)}% of ${mb(total)}` : mb(got);
+            ctl.enqueue(chunk);
+          },
+        }));
+        await cache.put(tilesUrl(r.rid), new Response(counted, { headers: { "Content-Type": "application/octet-stream" } }));
+        await cache.put(storedMetaKey(r.rid), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+        await cache.delete(`${S.api}/tiles/${S.ride.id}.pmtiles`); // older whole-ride download, now covered per route
+        await cachedJson(`${S.api}/rides`).catch(() => {});
+        toast(`${r.label}: saved for offline`);
+      } catch (err) {
+        toast(err.name === "QuotaExceededError" ? "Not enough space on the phone for this map" : err.message, 6000);
+      }
     }
+    await setBasemap();
+    renderRouteList();
+  }
+
+  async function renderOfflineSummary() {
+    const files = fileRoutes();
+    let n = 0, bytes = 0, updates = 0;
+    for (const r of files) {
+      const have = await storedMeta(r.rid);
+      if (!have) continue;
+      n++;
+      bytes += have.bytes || 0;
+      if (S.metaBy[r.rid] && S.metaBy[r.rid].built !== have.built) updates++;
+    }
+    let text = `Saved on this phone: ${n} of ${files.length} route maps${n ? ` (${mb(bytes)})` : ""}.`;
+    if (updates) text += ` ${updates} newer map${updates > 1 ? "s" : ""} available: tap ↻ to update.`;
     try {
       const est = await navigator.storage?.estimate?.();
-      if (est?.quota) text += ` Phone space for this app: ${mb(est.quota - (est.usage || 0))} free.`;
+      if (est?.quota) text += ` Free space for this app: ${mb(est.quota - (est.usage || 0))}.`;
     } catch (e) { /* ignore */ }
-    status.textContent = text;
-    dl.hidden = !(navigator.onLine && S.meta && (!have || S.meta.built !== have.built));
-    dl.textContent = have ? "Update offline map" : "Download for offline";
-    rm.hidden = !have;
-  }
-
-  function routesKey(ride) {
-    return (ride.routes || []).filter((r) => r.visible !== false).map((r) => `${r.id}:${r.version || 0}`).sort().join(",");
-  }
-
-  async function download() {
-    const id = S.ride.id, meta = S.meta;
-    const bar = $("off-bar"), prog = $("off-progress"), btn = $("btn-download");
-    btn.disabled = true;
-    prog.hidden = false;
-    try {
-      try { await navigator.storage?.persist?.(); } catch (e) { /* ignore */ }
-      const res = await fetch(tilesUrl(id), { cache: "no-store" });
-      if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
-      const total = Number(res.headers.get("Content-Length")) || meta.bytes || 0;
-      let got = 0;
-      const counted = res.body.pipeThrough(new TransformStream({
-        transform(chunk, ctl) {
-          got += chunk.byteLength;
-          if (total) bar.style.width = `${Math.min(100, (got / total) * 100).toFixed(1)}%`;
-          $("off-status").textContent = `Downloading… ${mb(got)}${total ? ` of ${mb(total)}` : ""}`;
-          ctl.enqueue(chunk);
-        },
-      }));
-      const cache = await caches.open(DATA_CACHE);
-      await cache.put(tilesUrl(id), new Response(counted, { headers: { "Content-Type": "application/octet-stream" } }));
-      await cache.put(metaKey(id), new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
-      // Routes for every view of this ride are already cached by loading them; keep the ride list too.
-      await cachedJson(`${S.api}/rides`).catch(() => {});
-      toast("Offline map saved");
-      await setBasemap();
-    } catch (err) {
-      toast(err.name === "QuotaExceededError" ? "Not enough space on the phone for this map" : err.message, 6000);
-    } finally {
-      btn.disabled = false;
-      prog.hidden = true;
-      bar.style.width = "0";
-      renderOffline();
-    }
-  }
-
-  async function removeDownload() {
-    const cache = await caches.open(DATA_CACHE);
-    await cache.delete(tilesUrl(S.ride.id));
-    await cache.delete(metaKey(S.ride.id));
-    toast("Offline map removed");
-    await setBasemap();
-    renderOffline();
+    $("off-status").textContent = text;
   }
 
   // ---------- rides ----------
@@ -571,25 +716,29 @@
     const ok = loaded.filter(Boolean);
     const mains = ok.filter((x) => x.meta.role !== "alt");
     S.routes = [];
-    if (mains.length) S.routes.push(chainRoute(mains.flatMap((x) => x.geo.features), mains.length > 1 ? "Whole main route" : mains[0].meta.name || "Main route", "main"));
+    const labelOf = (meta) => meta.fileName || meta.name || meta.id;
+    if (mains.length === 1) S.routes.push(Object.assign(chainRoute(mains[0].geo.features, labelOf(mains[0].meta), "main"), { rid: mains[0].meta.id, label: labelOf(mains[0].meta) }));
+    if (mains.length > 1) S.routes.push(Object.assign(chainRoute(mains.flatMap((x) => x.geo.features), "Whole main route", "main"), { rid: null, label: "Whole main route" }));
     if (mains.length > 1) {
       // Each main route file on its own, in route order (by where it starts along the whole route).
       const whole = S.routes[0];
       mains
         .map((x) => {
-          let part = chainRoute(x.geo.features, x.meta.name || "Main route file", "part");
+          let part = chainRoute(x.geo.features, labelOf(x.meta), "part");
           const at = (p) => (p ? snap(whole, p.lon, p.lat)?.m ?? 0 : 0);
           // Ride it in the same direction as the whole route (climbs stay climbs).
           if (at(part.pts[0]) > at(part.pts[part.pts.length - 1])) {
             part = chainRoute(reversed(x.geo.features), part.name, "part");
           }
+          part.rid = x.meta.id;
+          part.label = labelOf(x.meta);
           part.startM = at(part.pts[0]);
           return part;
         })
         .sort((a, b) => a.startM - b.startM)
         .forEach((part) => S.routes.push(part));
     }
-    ok.filter((x) => x.meta.role === "alt").forEach((x) => S.routes.push(chainRoute(x.geo.features, x.meta.name || "Alternate", "alt")));
+    ok.filter((x) => x.meta.role === "alt").forEach((x) => S.routes.push(Object.assign(chainRoute(x.geo.features, labelOf(x.meta), "alt"), { rid: x.meta.id, label: labelOf(x.meta) })));
     S.routes = S.routes.filter((r) => r.lines.length);
     if (ok.length < visible.length) toast("Some routes aren't stored on this phone yet");
 
@@ -600,46 +749,62 @@
     S.b = sel.b ?? null;
     S.me = null;
     S.byRoute = {};
-    renderTabs();
-
-    S.meta = null;
-    if (navigator.onLine) {
-      try {
-        const res = await fetch(`${S.api}/tiles/${id}.json`, { cache: "no-store" });
-        if (res.ok) S.meta = await res.json();
-      } catch (e) { /* offline or not built */ }
-    }
+    S.view = null;
+    await loadMetas();
+    renderRouteList();
     await setBasemap();
-    renderOffline();
     update();
     S.map.once("idle", fitSelection);
   }
 
-  // Route picker: the whole main route, each main route file on its own
-  // (for a day's section), and each alternate.
-  function renderTabs() {
+  // Route list: tap a name to plan on it; tick "Offline" to keep its map on
+  // the phone. Names are the original GPX file names.
+  async function renderRouteList() {
     const box = $("route-tabs");
-    box.textContent = "";
-    const sel = document.createElement("select");
-    sel.id = "route-pick";
-    sel.setAttribute("aria-label", "Route to plan on");
-    const groups = [["main", null], ["part", "Main route, one file"], ["alt", "Alternates"]];
-    groups.forEach(([role, label]) => {
-      const items = S.routes.map((r, i) => [r, i]).filter(([r]) => r.role === role);
-      if (!items.length) return;
-      const parent = label ? document.createElement("optgroup") : sel;
-      if (label) parent.label = label;
-      items.forEach(([r, i]) => {
-        const o = document.createElement("option");
-        o.value = String(i);
-        o.textContent = `${r.name} · ${fmtDist(r.totalM)}`;
-        parent.appendChild(o);
-      });
-      if (label) sel.appendChild(parent);
-    });
-    sel.value = String(S.routeIdx);
-    sel.addEventListener("change", () => selectRoute(Number(sel.value)));
-    box.appendChild(sel);
+    const rows = [];
+    for (const [i, r] of S.routes.entries()) {
+      const row = document.createElement("div");
+      row.className = `rt ${r.role}${i === S.routeIdx ? " active" : ""}`;
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "r-pick";
+      const name = document.createElement("span");
+      name.className = "r-name";
+      name.textContent = r.label || r.name;
+      const sub = document.createElement("span");
+      sub.className = "r-sub";
+      sub.textContent = `${fmtDist(r.totalM)}${r.role === "alt" ? " · alternate" : r.rid ? "" : " · all main files"}`;
+      pick.append(name, sub);
+      pick.addEventListener("click", () => selectRoute(i));
+      row.appendChild(pick);
+      if (r.rid) {
+        const meta = S.metaBy[r.rid], have = await storedMeta(r.rid);
+        const label = document.createElement("label");
+        label.className = "r-off";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !!have;
+        cb.setAttribute("aria-label", `Keep ${r.label} offline`);
+        const status = document.createElement("span");
+        status.className = "r-status";
+        status.textContent = have ? `✓ ${mb(have.bytes)}` : meta ? mb(meta.bytes) : navigator.onLine ? "not built" : "";
+        cb.addEventListener("change", () => { cb.disabled = true; setOffline(r, cb.checked, row); });
+        label.append(cb, status);
+        row.appendChild(label);
+        if (have && meta && meta.built !== have.built && navigator.onLine) {
+          const up = document.createElement("button");
+          up.type = "button";
+          up.className = "r-update";
+          up.title = `Update to the map built ${day(meta.built)}`;
+          up.textContent = "↻";
+          up.addEventListener("click", () => setOffline(r, true, row));
+          row.appendChild(up);
+        }
+      }
+      rows.push(row);
+    }
+    box.replaceChildren(...rows);
+    renderOfflineSummary();
   }
 
   function selectRoute(i) {
@@ -666,7 +831,8 @@
       if (S.a != null && S.b != null && Math.abs(S.a - S.b) < 50) S.b = null;
     }
     S.routeIdx = i;
-    renderTabs();
+    S.view = null;
+    renderRouteList();
     update();
     fitSelection();
   }
@@ -674,7 +840,7 @@
   async function start() {
     setNet();
     window.addEventListener("online", () => { setNet(); if (S.ride) loadRide(S.ride.id); });
-    window.addEventListener("offline", () => { setNet(); renderOffline(); });
+    window.addEventListener("offline", () => { setNet(); if (S.ride) renderRouteList(); });
     try {
       const cfg = await cachedJson("../../data/trips.json");
       if (cfg.feedProxy) S.api = cfg.feedProxy.replace(/\/$/, "");
@@ -686,9 +852,8 @@
     $("btn-swap").addEventListener("click", () => { [S.a, S.b] = [S.b, S.a]; update(); });
     $("btn-clear").addEventListener("click", () => { S.a = S.b = null; update(); });
     $("btn-fit").addEventListener("click", fitSelection);
-    $("btn-download").addEventListener("click", download);
-    $("btn-remove").addEventListener("click", removeDownload);
-    document.addEventListener("tracker:units-changed", () => { renderTabs(); update(); });
+    $("btn-whole").addEventListener("click", () => { S.view = null; S.holdMap = Date.now(); drawProfile(); fitPoints(S.routes[S.routeIdx]?.pts || [], true); });
+    document.addEventListener("tracker:units-changed", () => { renderRouteList(); update(); });
     new ResizeObserver(() => drawProfile()).observe($("profile"));
 
     try {

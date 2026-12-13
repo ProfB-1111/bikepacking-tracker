@@ -502,7 +502,7 @@
         }
         const rid = `r-${Date.now().toString(36)}${i}`;
         const name = file.name.replace(/\.(gpx|kml|geojson|json)$/i, "").replace(/[_-]+/g, " ").trim() || "Route";
-        state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${rid}`, geo, { name, role: "main" });
+        state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${rid}`, geo, { name, role: "main", file: file.name });
         routeCache.set(rid, geo);
         added.push(name);
       }

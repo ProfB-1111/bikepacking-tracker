@@ -1,9 +1,10 @@
-# Builds the offline map for the ride planner (site/plan/): an extract of the
-# Protomaps OpenStreetMap basemap covering a corridor around each ride's routes
-# (5 km either side; 10 km around towns, 15 km around cities), uploaded as
-# assets of the "offline-maps" release. The Worker serves them to the planner.
+# Builds the offline maps for the ride planner (site/plan/): for each route
+# file, an extract of the Protomaps OpenStreetMap basemap covering a corridor
+# around it (5 km either side; 10 km around towns, 15 km around cities),
+# uploaded as "<rideId>--<routeId>.pmtiles" (+ .json) to the "offline-maps"
+# release. The Worker serves them to the planner.
 #
-# Runs daily for rides that aren't archived and whose routes changed, or on
+# Runs daily for new or changed routes of rides that aren't archived, or on
 # demand: Actions → Offline map → Run workflow (ride id, several, or "all").
 name: Offline map
 
@@ -56,7 +57,7 @@ jobs:
           fi
           RIDES=$(node scripts/offline-map.mjs which "$API" $ASK)
           echo "rides=$RIDES" >> "$GITHUB_OUTPUT"
-          echo "Rides to build: ${RIDES:-none}"
+          echo "Routes to build: ${RIDES:-none}"
 
       - name: Tools and data
         if: steps.which.outputs.rides != ''
@@ -80,9 +81,10 @@ jobs:
             --title "Offline planner maps" \
             --notes "Map extracts for the offline ride planner. Built by the Offline map workflow. Map data © OpenStreetMap contributors (ODbL), via Protomaps."
           mkdir -p out
-          for id in ${{ steps.which.outputs.rides }}; do
+          for job in ${{ steps.which.outputs.rides }}; do
+            ride="${job%%:*}"; route="${job##*:}"; id="$ride--$route"
             echo "::group::$id"
-            node scripts/offline-map.mjs corridor "$API" "$id" cities1000.txt "out/$id"
+            node scripts/offline-map.mjs corridor "$API" "$ride" "$route" cities1000.txt "out/$id"
             ./pmtiles extract "https://build.protomaps.com/$BUILD.pmtiles" "out/$id.pmtiles" \
               --region="out/$id/region.geojson" --maxzoom="$MAXZOOM" --download-threads=8
             BYTES=$(stat -c %s "out/$id.pmtiles")
@@ -97,3 +99,5 @@ jobs:
             gh release upload offline-maps "out/$id.pmtiles" "out/$id.json" --clobber
             echo "::endgroup::"
           done
+          # Whole-ride maps from the first version (now one map per route).
+          gh release view offline-maps --json assets -q '.assets[].name' | grep -v -- '--' | xargs -r -n1 gh release delete-asset offline-maps -y || true

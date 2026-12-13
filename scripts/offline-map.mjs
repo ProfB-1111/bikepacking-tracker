@@ -1,15 +1,17 @@
 // offline-map.mjs — helpers for the "Offline map" GitHub workflow.
 //
+// One map per route file, so the planner can keep just the sections needed.
+//
 //   node scripts/offline-map.mjs which  <api> [all|<rideId>…]
-//       prints the ride ids whose offline map needs (re)building: every ride
-//       that isn't archived and whose routes changed since the last build
-//       (or the given rides / all rides when asked explicitly)
-//   node scripts/offline-map.mjs corridor <api> <rideId> <cities1000.txt> <outDir>
+//       prints "<rideId>:<routeId>" for every route whose map needs (re)building:
+//       visible routes of rides that aren't archived, new or changed since their
+//       last build (or every route of the given rides / all rides when asked)
+//   node scripts/offline-map.mjs corridor <api> <rideId> <routeId> <cities1000.txt> <outDir>
 //       writes <outDir>/region.geojson (area to extract) and <outDir>/meta.json
 //
-// The corridor: 5 km either side of every visible route of the ride, widened
-// to a 10 km circle around towns (GeoNames population ≥ 1,000) and a 15 km
-// circle around cities (≥ 50,000) that lie that close to a route.
+// The corridor: 5 km either side of the route, widened to a 10 km circle
+// around towns (GeoNames population ≥ 1,000) and a 15 km circle around
+// cities (≥ 50,000) that lie that close to it.
 import fs from "node:fs";
 import * as turf from "@turf/turf";
 
@@ -26,14 +28,6 @@ async function getJson(url) {
   return res.json();
 }
 
-// Changes whenever a route is added, removed, replaced, renamed or hidden.
-function routesKey(ride) {
-  return (ride.routes || [])
-    .filter((r) => r.visible !== false)
-    .map((r) => `${r.id}:${r.version || 0}`)
-    .sort()
-    .join(",");
-}
 
 async function which() {
   const asked = rest.filter(Boolean);
@@ -43,12 +37,13 @@ async function which() {
     const wanted = asked.includes("all") || asked.includes(summary.id);
     if (!wanted && summary.archived) continue;
     const ride = await getJson(`${api}/rides/${summary.id}`);
-    if (!(ride.routes || []).some((r) => r.visible !== false)) continue;
-    if (!wanted) {
-      const prev = await fetch(`${RELEASE}${ride.id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (prev && prev.routesKey === routesKey(ride)) continue;
+    for (const r of (ride.routes || []).filter((x) => x.visible !== false)) {
+      if (!wanted) {
+        const prev = await fetch(`${RELEASE}${ride.id}--${r.id}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (prev && prev.routeVersion === (r.version || 0)) continue;
+      }
+      out.push(`${ride.id}:${r.id}`);
     }
-    out.push(ride.id);
   }
   console.log(out.join(" "));
 }
@@ -67,12 +62,12 @@ function lineFeatures(geo) {
 }
 
 async function corridor() {
-  const [rideId, placesFile, outDir] = rest;
+  const [rideId, routeId, placesFile, outDir] = rest;
   const ride = await getJson(`${api}/rides/${rideId}`);
-  const visible = (ride.routes || []).filter((r) => r.visible !== false);
-  const lines = [];
-  for (const r of visible) lines.push(...lineFeatures(await getJson(`${api}/rides/${ride.id}/routes/${r.id}?v=${r.version || 0}`)));
-  if (!lines.length) throw new Error("Ride has no route lines");
+  const route = (ride.routes || []).find((r) => r.id === routeId);
+  if (!route) throw new Error(`No route ${routeId} in ${rideId}`);
+  const lines = lineFeatures(await getJson(`${api}/rides/${ride.id}/routes/${route.id}?v=${route.version || 0}`));
+  if (!lines.length) throw new Error("Route has no lines");
 
   const polys = lines.map((l) => turf.buffer(l, ROUTE_KM, { units: "kilometers", steps: 8 }));
 
@@ -105,14 +100,16 @@ async function corridor() {
   const meta = {
     rideId: ride.id,
     rideName: ride.name,
-    routesKey: routesKey(ride),
+    routeId: route.id,
+    routeName: route.fileName || route.name,
+    routeVersion: route.version || 0,
     bbox: turf.bbox(region).map((v) => +v.toFixed(5)),
     areaKm2: Math.round(turf.area(region) / 1e6),
     corridor: { routeKm: ROUTE_KM, townKm: TOWN_KM, cityKm: CITY_KM },
     places: places.map(({ name, kind, pop }) => ({ name, kind, pop })),
   };
   fs.writeFileSync(`${outDir}/meta.json`, JSON.stringify(meta, null, 1));
-  console.log(`${ride.name}: ${meta.areaKm2} km², ${places.filter((p) => p.kind === "town").length} towns, ${places.filter((p) => p.kind === "city").length} cities`);
+  console.log(`${ride.name} / ${meta.routeName}: ${meta.areaKm2} km², ${places.filter((p) => p.kind === "town").length} towns, ${places.filter((p) => p.kind === "city").length} cities`);
 }
 
 if (cmd === "which") await which();

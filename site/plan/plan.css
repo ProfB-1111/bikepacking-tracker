@@ -25,8 +25,22 @@ body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); d
 .fab { position: absolute; right: 10px; bottom: 30px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 20px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 
 .sheet { flex: 0 1 48%; overflow-y: auto; padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
-.route-tabs { display: flex; gap: 6px; padding-bottom: 6px; }
-.route-tabs select { flex: 1; font: 600 15px var(--font); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 42px; }
+.rt-head { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); padding: 0 4px 4px; }
+.route-list { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.rt { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px 2px 0; background: var(--panel); }
+.rt.active { border-color: var(--sel); box-shadow: inset 4px 0 0 var(--sel); }
+.r-pick { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: none; border: 0; color: var(--text); padding: 7px 10px; min-height: 46px; cursor: pointer; font: inherit; }
+.r-name { font-weight: 600; overflow-wrap: anywhere; }
+.rt.alt .r-name::before { content: ""; display: inline-block; width: 14px; border-top: 3px dashed var(--alt); vertical-align: middle; margin-right: 6px; }
+.rt:not(.alt) .r-name::before { content: ""; display: inline-block; width: 14px; border-top: 3px solid #4a7be0; vertical-align: middle; margin-right: 6px; }
+.r-sub { font-size: 0.75rem; color: var(--muted); }
+.r-off { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted); white-space: nowrap; cursor: pointer; min-height: 44px; }
+.r-off input { width: 22px; height: 22px; accent-color: var(--ok); }
+.r-update { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 6px; min-width: 34px; min-height: 34px; cursor: pointer; }
+.pf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.pf-head .hint { margin: 0; }
+.pf-zoom { display: flex; gap: 4px; }
+.pf-zoom button { width: 36px; height: 32px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 600 18px/1 var(--font); cursor: pointer; }
 .route-tabs button { flex: 0 0 auto; font: 600 13px var(--font); padding: 6px 12px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .route-tabs button.active { color: #fff; border-color: var(--main); background: var(--main); }
 .route-tabs button.alt.active { border-color: var(--alt); background: #2b5f99; }

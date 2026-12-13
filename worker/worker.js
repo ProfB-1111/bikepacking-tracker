@@ -17,9 +17,10 @@
  *   /rides/<id>/routes/<rid>        a route as GeoJSON
  *   /rides/<id>/track               GPS pings as GeoJSON (live or archived)
  *   /rides/<id>/trail               recorded device track: [[unixSec, lon, lat, ele?], …] sorted by time
- *   /tiles/<rideId>.pmtiles         offline map for the planner (built by the offline-map GitHub
- *   /tiles/<rideId>.json            workflow into the repo's "offline-maps" release; proxied here
- *                                   because GitHub's downloads have no CORS header; Range passes through)
+ *   /tiles/<rideId>--<routeId>.pmtiles   offline map around one route, for the planner (built by the
+ *   /tiles/<rideId>--<routeId>.json      offline-map GitHub workflow into the repo's "offline-maps"
+ *                                        release; proxied here because GitHub's downloads have no CORS
+ *                                        header; Range passes through)
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
@@ -29,7 +30,7 @@
  *                                             recorded-track points and photos are hidden everywhere (reversible)
  *                                             (role: "main" or "alt"; any number of each)
  *   DELETE /admin/rides/<id>
- *   PUT    /admin/rides/<id>/routes/<rid>     upload route GeoJSON  (?name=&role=main|alt)
+ *   PUT    /admin/rides/<id>/routes/<rid>     upload route GeoJSON  (?name=&role=main|alt&file=<original file name>)
  *   DELETE /admin/rides/<id>/routes/<rid>
  *   POST   /admin/rides/<id>/archive          freeze Garmin's pings into KV  {endUtc?}
  *   POST   /admin/rides/<id>/unarchive        back to live
@@ -178,6 +179,8 @@ async function handleAdmin(request, env, url, p) {
       const role = url.searchParams.get("role") === "alt" ? "alt" : "main"; // any number of main routes
       const meta = existing || { id: rid, visible: true };
       meta.name = cleanText(url.searchParams.get("name"), 80) || meta.name || rid;
+      const fileName = cleanText(url.searchParams.get("file"), 120);
+      if (fileName) meta.fileName = fileName;
       meta.role = url.searchParams.get("role") ? role : meta.role || role;
       meta.points = countPoints(geo);
       meta.firstPoint = firstPoint(geo);

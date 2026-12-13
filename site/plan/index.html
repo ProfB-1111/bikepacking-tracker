@@ -9,7 +9,7 @@
   <link rel="icon" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="plan.css?v=202612131106" />
+  <link rel="stylesheet" href="plan.css?v=202612131121" />
 </head>
 <body>
   <header class="bar">
@@ -29,7 +29,8 @@
     </div>
 
     <section class="sheet" aria-label="Planning">
-      <div class="route-tabs" id="route-tabs" role="tablist"></div>
+      <div class="rt-head"><span>Routes</span><span>Offline</span></div>
+      <div class="route-list" id="route-tabs"></div>
 
       <div class="stats" id="stats">
         <div class="stat big"><span class="k">Distance</span><span class="v" id="s-dist">–</span></div>
@@ -39,25 +40,22 @@
         <div class="stat"><span class="k">From → to</span><span class="v" id="s-pos">–</span></div>
       </div>
       <p id="hint" class="hint">Tap the route to set point A, then point B. Drag the markers to adjust, or drag across the profile.</p>
+      <div class="pf-head"><span id="pf-range" class="hint"></span><span class="pf-zoom"><button id="pf-out" type="button" aria-label="Zoom profile out">−</button><button id="pf-in" type="button" aria-label="Zoom profile in">+</button></span></div>
 
       <div class="profile"><svg id="profile" role="img" aria-label="Elevation profile of the route"></svg></div>
 
       <div class="row">
         <button id="btn-a-here" type="button">A = my location</button>
         <button id="btn-swap" type="button">Swap A/B</button>
-        <button id="btn-fit" type="button">Fit</button>
+        <button id="btn-fit" type="button">Fit A–B</button>
+        <button id="btn-whole" type="button">Whole route</button>
         <button id="btn-clear" type="button">Clear</button>
       </div>
 
       <details class="offline" id="offline" open>
         <summary>Offline map</summary>
         <p id="off-status" class="hint">Checking…</p>
-        <div class="progress" id="off-progress" hidden><div id="off-bar"></div></div>
-        <div class="row">
-          <button id="btn-download" type="button" class="primary" hidden>Download for offline</button>
-          <button id="btn-remove" type="button" hidden>Remove download</button>
-        </div>
-        <p class="hint small">Downloads this ride's routes and a map of the area around them (5 km either side; 10 km around towns, 15 km around cities) so everything works with no signal. The map is rebuilt automatically within a day after its routes change.</p>
+        <p class="hint small">Tick a route under <b>Offline</b> to keep its map on the phone: the area 5 km either side of it, 10 km around towns and 15 km around cities. Route lines and elevation for every route are kept automatically. A route's map is rebuilt within a day after the route changes; ↻ downloads the new one.</p>
       </details>
       <p class="credits">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://protomaps.com">Protomaps</a> · towns: <a href="https://www.geonames.org/">GeoNames</a></p>
     </section>
@@ -68,9 +66,9 @@
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
-  <script src="../js/units.js?v=202612131106"></script>
-  <script src="../js/geo.js?v=202612131106"></script>
-  <script src="../js/progress.js?v=202612131106"></script>
-  <script src="plan.js?v=202612131106"></script>
+  <script src="../js/units.js?v=202612131121"></script>
+  <script src="../js/geo.js?v=202612131121"></script>
+  <script src="../js/progress.js?v=202612131121"></script>
+  <script src="plan.js?v=202612131121"></script>
 </body>
 </html>
