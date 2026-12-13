@@ -64,7 +64,7 @@ async function fetchAllPhotoFiles(folderId) {
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed = false`,
-      fields: "nextPageToken,files(id,name,mimeType,thumbnailLink,modifiedTime,imageMediaMetadata(time),videoMediaMetadata(durationMillis,width,height))",
+      fields: "nextPageToken,files(id,name,mimeType,md5Checksum,thumbnailLink,modifiedTime,imageMediaMetadata(time),videoMediaMetadata(durationMillis,width,height))",
       key: DRIVE_API_KEY,
       pageSize: "1000",
     });
@@ -76,6 +76,28 @@ async function fetchAllPhotoFiles(folderId) {
     pageToken = data.nextPageToken || null;
   } while (pageToken);
   return files;
+}
+
+// The same photo or video added to the folder twice shows once: identical
+// files (same MD5 checksum), or the same name apart from a copy suffix
+// ("IMG_1234 (1).jpg", "IMG_1234 copy.jpg") with the same capture time.
+// The copy without a suffix is kept.
+function dedupeFiles(files) {
+  const base = (name) => (name || "").toLowerCase().replace(/\.[^.]+$/, "").replace(/(\s*\(\d+\)|[\s_-]*copy(\s*\d+)?)$/, "").trim();
+  const isCopy = (name) => base(name) !== (name || "").toLowerCase().replace(/\.[^.]+$/, "").trim();
+  const ordered = files.slice().sort((a, b) => isCopy(a.name) - isCopy(b.name) || (a.name || "").length - (b.name || "").length);
+  const seen = new Set();
+  const kept = [];
+  let dropped = 0;
+  ordered.forEach((f) => {
+    const time = f.imageMediaMetadata?.time || (/(PXL|VID)_\d{8}_\d{6}/.exec(f.name || "") || [])[0] || "";
+    const keys = [f.md5Checksum && `md5:${f.md5Checksum}`, time && `name:${base(f.name)}|${time}`].filter(Boolean);
+    if (keys.some((k) => seen.has(k))) { dropped++; return; }
+    keys.forEach((k) => seen.add(k));
+    kept.push(f);
+  });
+  if (dropped) console.info(`photos: ${dropped} duplicate file(s) in the Drive folder not shown`);
+  return kept;
 }
 
 // GPS pings plus any recorded device track (dense, so photos land on the
@@ -340,7 +362,7 @@ async function initPhotos() {
     if (!zones.length) zones.push(routeTimezone(window.tracker.ride));
 
     const photos = [];
-    files.forEach((file) => {
+    dedupeFiles(files).forEach((file) => {
       const video = (file.mimeType || "").startsWith("video/");
       const placed = video ? placeVideo(file, sortedTrack, zones) : placePhoto(file.imageMediaMetadata?.time, sortedTrack, zones);
       if (!placed || !inRideWindow(placed.utcMs) || isRemoved(placed.utcMs)) return;
