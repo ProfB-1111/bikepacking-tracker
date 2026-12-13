@@ -1,0 +1,518 @@
+/**
+ * routes-page.js — Route workshop (routes.html).
+ *
+ * Load several GPX / KML / GeoJSON route or track files onto a Google map to
+ * see how they join: ends that nearly meet are linked with a dashed line and
+ * the gap distance, and stretches where two files run over the same ground
+ * are shaded red (listed under Overlaps). Select a file to edit it: tap its
+ * line to set A (and B), then delete before/after A, delete or keep A–B, or
+ * split at A; reverse its direction; undo. Download the result as GPX.
+ * Files stay in this browser only (IndexedDB), nothing is uploaded.
+ */
+(function () {
+  const COLORS = ["#1e4fb4", "#e6194b", "#009e8e", "#ff9f00", "#7b2ff7", "#d6007c", "#3d8f2b", "#8a5a00"];
+  const JOIN_MAX_M = 5000;      // ends closer than this are drawn as a join
+  const OVERLAP_M = 25;         // closer than this counts as the same ground
+  const OVERLAP_MIN_M = 150;    // shorter shared stretches are ignored
+  const TAP_PX = 30;            // a tap this close to the selected line picks a point
+  const W = { files: [], sel: null, a: null, b: null, map: null, objs: [], overlays: [], seq: 1, exports: {} };
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- geometry ----------
+
+  function distM(a, b) {
+    const R = 6371008.8, rad = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * rad, dLon = (b[0] - a[0]) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  const lengthOf = (pts) => pts.reduce((s, p, i) => (i ? s + distM(pts[i - 1], p) : 0), 0);
+  const fileLength = (f) => f.parts.reduce((s, p) => s + lengthOf(p), 0);
+  const fmt = (m) => Units.fmtDist(m);
+  const fmtGap = (m) => (m < 1000 ? `${Math.round(Units.metric ? m : m * 3.28084).toLocaleString("en-US")} ${Units.metric ? "m" : "ft"}` : fmt(m));
+
+  function toast(msg, ms = 2600) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => (t.hidden = true), ms);
+  }
+
+  // ---------- storage (this browser only) ----------
+
+  function db() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("route-workshop", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function save() {
+    try {
+      const d = await db();
+      d.transaction("kv", "readwrite").objectStore("kv").put(W.files.map(({ id, name, color, visible, parts }) => ({ id, name, color, visible, parts })), "files");
+    } catch (e) { /* private mode: works for this visit only */ }
+  }
+  async function restore() {
+    try {
+      const d = await db();
+      const files = await new Promise((res) => {
+        const r = d.transaction("kv").objectStore("kv").get("files");
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => res([]);
+      });
+      W.files = files.map((f) => ({ ...f, history: [] }));
+      W.seq = Math.max(1, ...W.files.map((f) => f.id + 1));
+    } catch (e) { W.files = []; }
+  }
+
+  // ---------- loading files ----------
+
+  async function addFiles(list) {
+    for (const file of list) {
+      try {
+        const geo = Geo.parseRoute(await file.text(), file.name);
+        const parts = [];
+        geo.features.forEach((f) => {
+          const g = f.geometry || {};
+          if (g.type === "LineString") parts.push(g.coordinates);
+          if (g.type === "MultiLineString") g.coordinates.forEach((c) => parts.push(c));
+        });
+        const usable = parts.filter((p) => p.length > 1);
+        if (!usable.length) throw new Error("no route or track lines in it");
+        const id = W.seq++;
+        W.files.push({ id, name: file.name, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: usable, history: [] });
+      } catch (err) {
+        toast(`${file.name}: ${err.message}`, 5000);
+      }
+    }
+    save();
+    renderAll(true);
+  }
+
+  // ---------- drawing ----------
+
+  function clearMap() {
+    W.objs.forEach((o) => o.setMap(null));
+    W.objs = [];
+  }
+
+  function renderAll(fit) {
+    renderList();
+    if (!W.map) return;
+    clearMap();
+    const ll = (c) => ({ lat: c[1], lng: c[0] });
+    const shown = W.files.filter((f) => f.visible);
+    const overlaps = findOverlaps(shown);
+
+    // Overlapping stretches under everything, red.
+    overlaps.forEach((o) => W.objs.push(new google.maps.Polyline({ map: W.map, path: o.coords.map(ll), strokeColor: "#e0675a", strokeOpacity: 0.55, strokeWeight: 12, zIndex: 1, clickable: false })));
+
+    shown.forEach((f) => {
+      const isSel = W.sel === f.id;
+      f.parts.forEach((part, pi) => {
+        const line = new google.maps.Polyline({ map: W.map, path: part.map(ll), strokeColor: f.color, strokeOpacity: W.sel && !isSel ? 0.55 : 0.95, strokeWeight: isSel ? 5 : 3.5, zIndex: isSel ? 4 : 3 });
+        line.addListener("click", (e) => onLineClick(f, e.latLng));
+        W.objs.push(line);
+        // Start: hollow circle; end: solid.
+        [[part[0], false], [part[part.length - 1], true]].forEach(([c, end]) => W.objs.push(new google.maps.Marker({
+          map: W.map, position: ll(c), zIndex: 6, clickable: false,
+          title: `${f.name}${f.parts.length > 1 ? ` (part ${pi + 1})` : ""}: ${end ? "end" : "start"}`,
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: end ? f.color : "#ffffff", fillOpacity: 1, strokeColor: f.color, strokeWeight: 3 },
+        })));
+      });
+    });
+
+    // Joins: each end to the nearest end of another part, if close.
+    joins(shown).forEach((j) => {
+      W.objs.push(new google.maps.Polyline({
+        map: W.map, path: [ll(j.a), ll(j.b)], strokeOpacity: 0, zIndex: 5, clickable: false,
+        icons: [{ icon: { path: "M 0,-1 0,1", strokeColor: "#ffffff", strokeOpacity: 1, strokeWeight: 2, scale: 3 }, offset: "0", repeat: "10px" }],
+      }));
+      if (j.d > 15) W.objs.push(new google.maps.Marker({
+        map: W.map, position: ll([(j.a[0] + j.b[0]) / 2, (j.a[1] + j.b[1]) / 2]), zIndex: 7, clickable: false,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 0 },
+        label: { text: `gap ${fmtGap(j.d)}`, color: "#ffffff", fontSize: "12px", fontWeight: "700" },
+      }));
+    });
+
+    // A / B on the selected file, and the stretch between them.
+    const f = W.files.find((x) => x.id === W.sel);
+    if (f && W.a) {
+      if (W.b && W.b.part === W.a.part) {
+        const [i, j] = [Math.min(W.a.idx, W.b.idx), Math.max(W.a.idx, W.b.idx)];
+        W.objs.push(new google.maps.Polyline({ map: W.map, path: f.parts[W.a.part].slice(i, j + 1).map(ll), strokeColor: "#ff6a00", strokeWeight: 8, strokeOpacity: 0.9, zIndex: 8, clickable: false }));
+      }
+      [["A", W.a], ["B", W.b]].forEach(([label, p]) => p && W.objs.push(new google.maps.Marker({
+        map: W.map, position: ll(f.parts[p.part][p.idx]), zIndex: 9, clickable: false,
+        label: { text: label, color: "#ffffff", fontWeight: "700" },
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 11, fillColor: label === "A" ? "#ff6a00" : "#b4235a", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+      })));
+    }
+
+    renderOverlaps(overlaps);
+    renderEdit();
+    if (fit) fitTo(shown);
+  }
+
+  function fitTo(files) {
+    const b = new google.maps.LatLngBounds();
+    let n = 0;
+    files.forEach((f) => f.parts.forEach((p) => p.forEach((c, i) => { if (i % 10 === 0 || i === p.length - 1) { b.extend({ lat: c[1], lng: c[0] }); n++; } })));
+    if (n) W.map.fitBounds(b, 40);
+  }
+
+  // Ends within JOIN_MAX_M of another part's end (each end once, nearest).
+  function joins(files) {
+    const ends = [];
+    files.forEach((f) => f.parts.forEach((p, pi) => {
+      ends.push({ f: f.id, pi, c: p[0] });
+      ends.push({ f: f.id, pi, c: p[p.length - 1] });
+    }));
+    const out = [], seen = new Set();
+    ends.forEach((e, i) => {
+      let best = null;
+      ends.forEach((o, k) => {
+        if (k === i || (o.f === e.f && o.pi === e.pi)) return;
+        const d = distM(e.c, o.c);
+        if (d <= JOIN_MAX_M && (!best || d < best.d)) best = { d, k };
+      });
+      if (!best) return;
+      const key = [Math.min(i, best.k), Math.max(i, best.k)].join("-");
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ a: e.c, b: ends[best.k].c, d: best.d });
+    });
+    return out;
+  }
+
+  // ---------- overlaps ----------
+
+  // Every ~20 m along each part, remembering which point it came from.
+  function samples(f) {
+    const out = [];
+    f.parts.forEach((p, pi) => {
+      for (let i = 0; i < p.length - 1; i++) {
+        const n = Math.max(1, Math.ceil(distM(p[i], p[i + 1]) / 20));
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          out.push({ c: [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t], pi, seg: i, t });
+        }
+      }
+      out.push({ c: p[p.length - 1], pi, seg: p.length - 2, t: 1 });
+    });
+    return out;
+  }
+
+  // Stretches of file G lying within OVERLAP_M of file F, for every pair.
+  function findOverlaps(files) {
+    const CELL = 0.0004;
+    const grids = new Map(), samp = new Map();
+    files.forEach((f) => {
+      const s = samples(f);
+      samp.set(f.id, s);
+      const g = new Map();
+      s.forEach((q) => {
+        const k = `${Math.floor(q.c[0] / CELL)},${Math.floor(q.c[1] / CELL)}`;
+        if (!g.has(k)) g.set(k, []);
+        g.get(k).push(q.c);
+      });
+      grids.set(f.id, g);
+    });
+    const near = (g, c) => {
+      const cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        for (const o of g.get(`${cx + dx},${cy + dy}`) || []) if (distM(c, o) <= OVERLAP_M) return true;
+      }
+      return false;
+    };
+    const out = [];
+    files.forEach((G) => files.forEach((F) => {
+      if (F.id === G.id) return;
+      const s = samp.get(G.id), g = grids.get(F.id);
+      let run = null;
+      const flush = () => {
+        if (run && run.len >= OVERLAP_MIN_M) out.push(run);
+        run = null;
+      };
+      s.forEach((q, i) => {
+        if (near(g, q.c) && (!run || run.pi === q.pi)) {
+          if (!run) run = { file: G.id, other: F.id, pi: q.pi, from: q, to: q, len: 0, coords: [q.c] };
+          else { run.len += distM(run.coords[run.coords.length - 1], q.c); run.coords.push(q.c); run.to = q; }
+        } else flush();
+      });
+      flush();
+    }));
+    return out;
+  }
+
+  // ---------- list + panels ----------
+
+  function renderList() {
+    const box = $("files");
+    box.textContent = "";
+    $("intro").hidden = W.files.length > 0;
+    if (!W.files.length) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "No files yet.";
+      box.appendChild(p);
+    }
+    W.files.forEach((f) => {
+      const row = document.createElement("div");
+      row.className = "file" + (W.sel === f.id ? " sel" : "");
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.style.background = f.color;
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "pick";
+      const nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = f.name;
+      const sub = document.createElement("span");
+      sub.className = "sub";
+      const pts = f.parts.reduce((s, p) => s + p.length, 0);
+      sub.textContent = `${fmt(fileLength(f))} · ${pts.toLocaleString("en-US")} points${f.parts.length > 1 ? ` · ${f.parts.length} parts` : ""}${W.sel === f.id ? " · editing" : " · tap to edit"}`;
+      pick.append(nm, sub);
+      pick.addEventListener("click", () => select(W.sel === f.id ? null : f.id));
+      const vis = document.createElement("input");
+      vis.type = "checkbox";
+      vis.checked = f.visible;
+      vis.title = "Show on the map";
+      vis.addEventListener("change", () => { f.visible = vis.checked; save(); renderAll(false); });
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "x";
+      x.textContent = "✕";
+      x.title = "Remove from the workshop";
+      x.addEventListener("click", () => {
+        if (x.dataset.armed !== "1") { x.dataset.armed = "1"; x.textContent = "Remove?"; setTimeout(() => { x.dataset.armed = ""; x.textContent = "✕"; }, 2500); return; }
+        W.files = W.files.filter((o) => o !== f);
+        if (W.sel === f.id) select(null);
+        save();
+        renderAll(false);
+      });
+      row.append(sw, pick, vis, x);
+      box.appendChild(row);
+    });
+    $("btn-export-sel").disabled = !W.sel;
+    $("btn-export-all").disabled = !W.files.some((f) => f.visible);
+  }
+
+  function renderOverlaps(list) {
+    const box = $("overlaps");
+    box.textContent = "";
+    if (!list.length) {
+      box.innerHTML = '<p class="hint">None found.</p>';
+      return;
+    }
+    const name = (id) => W.files.find((f) => f.id === id)?.name || "?";
+    list.forEach((o) => {
+      const row = document.createElement("div");
+      row.className = "ov";
+      const t = document.createElement("span");
+      t.textContent = `${name(o.file)} runs over ${name(o.other)} for ${fmt(o.len)}`;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Select";
+      b.title = "Select this stretch of the first file (A–B), ready to delete";
+      b.addEventListener("click", () => {
+        W.sel = o.file;
+        const f = W.files.find((x) => x.id === o.file);
+        // Cut points exactly where the shared stretch starts and ends (adding a
+        // point there if needed; the line's shape doesn't change). End first,
+        // so the start's index isn't shifted.
+        const end = pointAt(f.parts[o.pi], o.to.seg, o.to.t);
+        const start = pointAt(f.parts[o.pi], o.from.seg, o.from.t);
+        let bi = end, ai = start;
+        if (end.insert) { f.parts[o.pi].splice(end.idx, 0, end.c); }
+        if (start.insert) { f.parts[o.pi].splice(start.idx, 0, start.c); if (start.idx <= end.idx) bi = { ...end, idx: end.idx + 1 }; }
+        W.a = { part: o.pi, idx: ai.idx };
+        W.b = { part: o.pi, idx: bi.idx };
+        renderAll(false);
+        const bb = new google.maps.LatLngBounds();
+        f.parts[o.pi].slice(W.a.idx, W.b.idx + 1).forEach((c) => bb.extend({ lat: c[1], lng: c[0] }));
+        W.map.fitBounds(bb, 80);
+      });
+      row.append(t, b);
+      box.appendChild(row);
+    });
+  }
+
+  // Position t (0–1) along segment seg → an existing point's index, or where
+  // a new point goes ({insert: true, idx, c}).
+  function pointAt(part, seg, t) {
+    seg = Math.max(0, Math.min(part.length - 2, seg));
+    if (t <= 0.02) return { idx: seg };
+    if (t >= 0.98) return { idx: seg + 1 };
+    const a = part[seg], b = part[seg + 1];
+    const c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    if (Number.isFinite(a[2]) && Number.isFinite(b[2])) c.push(+(a[2] + (b[2] - a[2]) * t).toFixed(1));
+    return { insert: true, idx: seg + 1, c };
+  }
+
+  function select(id) {
+    W.sel = id;
+    W.a = W.b = null;
+    renderAll(false);
+  }
+
+  // ---------- editing ----------
+
+  function onLineClick(f, latLng) {
+    if (W.sel !== f.id) return select(f.id);
+    // Nearest point of the selected file to the tap.
+    const proj = W.map.getProjection(), scale = 2 ** W.map.getZoom();
+    const px = (c) => { const p = proj.fromLatLngToPoint(new google.maps.LatLng(c[1], c[0])); return [p.x * scale, p.y * scale]; };
+    // Nearest spot on the line (not just its stored points: long straight
+    // stretches have few), adding a point there if needed.
+    const t = px([latLng.lng(), latLng.lat()]);
+    let best = null;
+    f.parts.forEach((p, pi) => {
+      for (let i = 0; i < p.length - 1; i++) {
+        const a = px(p[i]), b = px(p[i + 1]);
+        const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+        let u = len2 ? ((t[0] - a[0]) * dx + (t[1] - a[1]) * dy) / len2 : 0;
+        u = Math.max(0, Math.min(1, u));
+        const d = Math.hypot(a[0] + u * dx - t[0], a[1] + u * dy - t[1]);
+        if (!best || d < best.d) best = { d, part: pi, seg: i, u };
+      }
+    });
+    if (!best || best.d > TAP_PX * 2) return;
+    const at = pointAt(f.parts[best.part], best.seg, best.u);
+    if (at.insert) {
+      f.parts[best.part].splice(at.idx, 0, at.c);
+      // keep an existing A on the same part pointing at the same spot
+      if (W.a && !W.b && W.a.part === best.part && W.a.idx >= at.idx) W.a = { ...W.a, idx: W.a.idx + 1 };
+    }
+    const pt = { part: best.part, idx: at.idx };
+    if (!W.a || (W.a && W.b)) { W.a = pt; W.b = null; }
+    else W.b = pt;
+    renderAll(false);
+  }
+
+  function snapshot(f) {
+    f.history.push(JSON.stringify(f.parts));
+    if (f.history.length > 30) f.history.shift();
+  }
+
+  function edit(fn, msg) {
+    const f = W.files.find((x) => x.id === W.sel);
+    if (!f) return;
+    snapshot(f);
+    fn(f);
+    f.parts = f.parts.filter((p) => p.length > 1);
+    W.a = W.b = null;
+    if (!f.parts.length) {
+      W.files = W.files.filter((o) => o !== f);
+      W.sel = null;
+      toast(`${f.name}: nothing left, removed`);
+    } else toast(msg);
+    save();
+    renderAll(false);
+  }
+
+  function renderEdit() {
+    const f = W.files.find((x) => x.id === W.sel);
+    $("edit").hidden = !f;
+    if (!f) return;
+    $("edit-name").textContent = f.name;
+    $("btn-undo").disabled = !f.history.length;
+    const box = $("edit-actions");
+    box.textContent = "";
+    const add = (label, fn, msg, danger) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      if (danger) b.className = "danger";
+      b.addEventListener("click", () => edit(fn, msg));
+      box.appendChild(b);
+    };
+    const a = W.a, b = W.b;
+    const where = (p) => {
+      const part = f.parts[p.part];
+      const before = f.parts.slice(0, p.part).reduce((s, q) => s + lengthOf(q), 0) + lengthOf(part.slice(0, p.idx + 1));
+      return fmt(before);
+    };
+    if (!a) {
+      $("edit-hint").textContent = "Tap the selected file's line to set point A; tap again for B. Or use Select on an overlap below.";
+      return;
+    }
+    if (!b) {
+      $("edit-hint").textContent = `A at ${where(a)} along the file. Tap again for B, or:`;
+      add("Delete before A", (g) => { g.parts[a.part] = g.parts[a.part].slice(a.idx); g.parts.splice(0, a.part); }, "Deleted everything before A", true);
+      add("Delete after A", (g) => { g.parts[a.part] = g.parts[a.part].slice(0, a.idx + 1); g.parts.splice(a.part + 1); }, "Deleted everything after A", true);
+      add("Split at A", (g) => { const p = g.parts[a.part]; g.parts.splice(a.part, 1, p.slice(0, a.idx + 1), p.slice(a.idx)); }, "Split into two parts at A");
+      return;
+    }
+    if (a.part !== b.part) {
+      $("edit-hint").textContent = "A and B are on different parts of this file; set both on the same part.";
+      return;
+    }
+    const [i, j] = [Math.min(a.idx, b.idx), Math.max(a.idx, b.idx)];
+    const len = lengthOf(f.parts[a.part].slice(i, j + 1));
+    $("edit-hint").textContent = `A–B: ${fmt(len)} (${j - i + 1} points) selected.`;
+    add("Delete A–B", (g) => { const p = g.parts[a.part]; g.parts.splice(a.part, 1, p.slice(0, i + 1), p.slice(j)); }, "Deleted A–B", true);
+    add("Keep only A–B", (g) => { g.parts = [g.parts[a.part].slice(i, j + 1)]; }, "Kept only A–B", true);
+  }
+
+  // ---------- export ----------
+
+  const esc = (s) => String(s).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
+
+  function gpx(files) {
+    const trk = files.map((f) => `  <trk><name>${esc(f.name.replace(/\.[^.]+$/, ""))}</name>\n${f.parts.map((p) =>
+      `    <trkseg>\n${p.map((c) => `      <trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}">${Number.isFinite(c[2]) ? `<ele>${c[2].toFixed(1)}</ele>` : ""}</trkpt>`).join("\n")}\n    </trkseg>`).join("\n")}\n  </trk>`).join("\n");
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Route workshop" xmlns="http://www.topografix.com/GPX/1/1">\n${trk}\n</gpx>\n`;
+  }
+
+  function download(text, base) {
+    const n = (W.exports[base] = (W.exports[base] || 0) + 1);
+    const name = `${base.replace(/[^A-Za-z0-9 ._-]+/g, "_")}_V${n}.gpx`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/gpx+xml" }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast(`Downloaded ${name}`);
+  }
+
+  // ---------- start ----------
+
+  window.initWorkshopMap = function () {
+    W.map = new google.maps.Map($("map"), {
+      center: { lat: 44, lng: -120 }, zoom: 6, mapTypeId: "terrain",
+      streetViewControl: false, fullscreenControl: false, clickableIcons: false,
+      mapTypeControlOptions: { mapTypeIds: ["roadmap", "terrain", "hybrid"] },
+    });
+    renderAll(true);
+  };
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    $("file-in").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; addFiles(fs); });
+    $("btn-reverse").addEventListener("click", () => edit((f) => { f.parts = f.parts.reverse().map((p) => p.slice().reverse()); }, "Direction reversed"));
+    $("btn-undo").addEventListener("click", () => {
+      const f = W.files.find((x) => x.id === W.sel);
+      if (!f?.history.length) return;
+      f.parts = JSON.parse(f.history.pop());
+      W.a = W.b = null;
+      save();
+      renderAll(false);
+    });
+    $("btn-clear-ab").addEventListener("click", () => { W.a = W.b = null; renderAll(false); });
+    $("btn-export-sel").addEventListener("click", () => {
+      const f = W.files.find((x) => x.id === W.sel);
+      if (f) download(gpx([f]), `${f.name.replace(/\.[^.]+$/, "")}_edited`);
+    });
+    $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible)), "route_set"));
+    document.addEventListener("tracker:units-changed", () => renderAll(false));
+    await restore();
+    renderAll(true);
+  });
+
+  window.__workshop = W; // for debugging
+})();

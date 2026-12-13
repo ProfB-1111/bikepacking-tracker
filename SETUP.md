@@ -126,3 +126,14 @@ route, set two points (tap the route, drag the markers or the profile, or
   release; the Worker's `/tiles/<rideId>.pmtiles` serves them.
 - **Before leaving signal:** open the planner, pick the ride, tap
   *Download for offline*. Routes are stored as soon as a ride is opened.
+
+## Route workshop
+
+`site/routes.html` (linked from the admin page): load any GPX / KML / GeoJSON
+route or track files, yours or someone else's, to see how they join on a
+Google map. Ends that nearly meet show a dashed join and the gap; stretches
+where two files cover the same ground are shaded red and listed under
+*Overlaps* (*Select* marks that stretch). Tap a file to edit it: tap its line
+for A (and B), then delete before/after A, split at A, delete A–B or keep
+only A–B; reverse; undo. Download the result as GPX (versioned names) and add
+it to a ride on the admin page. Files stay in that browser only.
