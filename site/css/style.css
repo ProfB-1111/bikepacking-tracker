@@ -270,6 +270,10 @@ html, body {
 .photo-infowindow .video-still::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -60%); width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 24px; line-height: 56px; text-align: center; }
 .photo-infowindow video { width: 100%; height: auto; max-height: 62svh; object-fit: contain; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
 .photo-infowindow iframe { width: 100%; aspect-ratio: 16 / 9; max-height: 62svh; border: 0; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
+.photo-infowindow .photo-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.photo-infowindow .photo-nav span { font: 0.8rem var(--font-mono); color: #4a5257; }
+.photo-infowindow .photo-nav button { width: 52px; height: 40px; border-radius: 8px; border: 1px solid #c8cdd0; background: #f3f5f4; color: #14181a; font: 700 22px/1 var(--font-body); cursor: pointer; }
+.photo-infowindow .photo-nav button:disabled { opacity: 0.3; cursor: default; }
 .photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
 .photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }
 
