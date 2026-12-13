@@ -1,4 +1,6 @@
-/* Ride planner — phone first; map on top, planning sheet below (side by side on wide screens). */
+/* Ride planner — phone first. The first screen is the map, the elevation
+   profile and the A–B totals; the rest of the page scrolls below it.
+   Wide screens: map + profile on the left, totals and the rest on the right. */
 :root {
   --bg: #14181a; --panel: #1d2326; --line: #2f383c; --text: #e7e9e5; --muted: #9aa4a8;
   --main: #1e4fb4; --alt: #4a90e2; --sel: #ff6a00; --ok: #4caf6a; --bad: #e0675a;
@@ -6,8 +8,9 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
-html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); display: flex; flex-direction: column; overflow: hidden; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); overflow-x: hidden; }
+.screen { height: 100vh; height: 100svh; display: flex; flex-direction: column; }
 
 .bar { display: flex; align-items: center; gap: 8px; padding: 8px max(10px, env(safe-area-inset-left)) 8px max(10px, env(safe-area-inset-right)); padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
 .bar select { flex: 1; font: 600 15px var(--font); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 40px; }
@@ -18,8 +21,9 @@ body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); d
 .units button { font: 600 13px var(--font); background: none; color: var(--muted); border: 0; padding: 8px 10px; min-height: 40px; cursor: pointer; }
 .units button.on { background: var(--main); color: #fff; }
 
-.layout { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.main-col { flex: 1 1 62%; display: flex; flex-direction: column; min-height: 0; }
+.main-col { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.stats-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; padding: 6px max(12px, env(safe-area-inset-right)) 2px max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); }
+.more { text-align: center; font-size: 0.7rem; color: var(--muted); padding: 0 0 max(4px, env(safe-area-inset-bottom)); }
 .map-wrap { position: relative; flex: 1; min-height: 180px; }
 .pf-band { flex: 0 0 auto; padding: 4px max(10px, env(safe-area-inset-right)) 2px max(10px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
 .pf-band .profile { margin: 2px 0 0; height: 134px; }
@@ -27,7 +31,7 @@ body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); d
 .map-note { position: absolute; left: 10px; right: 64px; bottom: 34px; cursor: pointer; background: rgba(20, 24, 26, 0.88); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; }
 .fab { position: absolute; right: 10px; bottom: 30px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 20px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 
-.sheet { flex: 0 1 38%; overflow-y: auto; padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
+.sheet { padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
 .rt-head { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); padding: 0 4px 4px; }
 .rt-head { margin-top: 12px; }
 .route-list { display: flex; flex-direction: column; gap: 4px; }
@@ -49,12 +53,12 @@ body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); d
 .route-tabs button.active { color: #fff; border-color: var(--main); background: var(--main); }
 .route-tabs button.alt.active { border-color: var(--alt); background: #2b5f99; }
 
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; margin-top: 6px; }
+.stats { display: grid; gap: 2px; margin-top: 0; }
 .stat { display: flex; flex-direction: column; }
 .stat .k { font-size: 0.72rem; color: var(--muted); }
 .stat .v { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat.big .v { font-size: clamp(1rem, 5vw, 1.4rem); line-height: 1.15; }
-.stat:not(.big) { grid-column: span 3; flex-direction: row; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 4px; }
+.stat:not(.big) { flex-direction: row; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 4px; }
 .stat:not(.big) .k { font-size: 0.8rem; }
 .stat:not(.big) .v { font-size: 0.9rem; }
 
@@ -86,9 +90,12 @@ button:disabled { opacity: 0.5; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #30383c; color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; max-width: 90vw; z-index: 10; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 
 @media (min-width: 900px) {
-  .layout { flex-direction: row; }
-  .main-col { flex: 1 1 auto; }
+  body { height: 100vh; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto minmax(0, 1fr); }
+  .screen { display: contents; }
+  .bar { grid-column: 1 / -1; }
+  .main-col { grid-column: 1; grid-row: 2 / 4; }
+  .stats-big { grid-column: 2; grid-row: 2; border-top: 0; border-left: 1px solid var(--line); padding-top: 10px; }
+  .more { display: none; }
+  .sheet { grid-column: 2; grid-row: 3; overflow-y: auto; border-top: 0; border-left: 1px solid var(--line); }
   .pf-band .profile { height: 174px; }
-  .sheet { flex: 0 0 380px; border-top: 0; border-left: 1px solid var(--line); }
-  .profile { height: 150px; }
 }
