@@ -534,7 +534,7 @@
 
   // Floating numbers beside C's and B's dashed lines: the leg that ends there
   // (A→C, then C→B; or A→B without C), as distance from the leg's start and
-  // its climb / descent. Drawn low in the plot so the peaks stay clear.
+  // its climb / descent. Plain white text low in the plot, so the peaks stay clear.
   function legLabels(r, X, base, W, v0, v1) {
     if (S.a == null || S.b == null) return "";
     const legs = S.c != null ? [["c", "A→C", S.a, S.c, "#009e8e"], ["b", "C→B", S.c, S.b, "#b4235a"]] : [["b", "A→B", S.a, S.b, "#b4235a"]];
@@ -557,9 +557,10 @@
       while (boxes.some((b) => b.row === row && bx < b.x + b.w && bx + w > b.x)) row++;
       boxes.push({ x: bx, w, row });
       const by = base - 4 - h - row * (h + 4);
-      out += `<rect x="${bx}" y="${by}" width="${w}" height="${h}" rx="4" fill="#14181a" fill-opacity="0.82" stroke="${col}" stroke-width="1"/>` +
-        `<text x="${bx + 5}" y="${by + 12}" style="fill:#fff;font:700 11px system-ui">${l1}</text>` +
-        (l2 ? `<text x="${bx + 5}" y="${by + 25}" style="fill:#cfd5d7;font:600 10.5px system-ui">${l2}</text>` : "");
+      // Plain white text, no box, so nothing of the profile is hidden.
+      const tx = left ? bx + w - 5 : bx + 5, anchor = left ? "end" : "start";
+      out += `<text x="${tx}" y="${by + 12}" text-anchor="${anchor}" style="fill:#fff;font:700 11px system-ui">${l1}</text>` +
+        (l2 ? `<text x="${tx}" y="${by + 25}" text-anchor="${anchor}" style="fill:#fff;font:600 10.5px system-ui">${l2}</text>` : "");
     });
     return out;
   }
