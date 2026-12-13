@@ -271,6 +271,7 @@
     renderRoutes();
     renderSketch();
     renderStatusActions();
+    renderTrailDays();
   }
 
   async function renderBanner() {
@@ -791,25 +792,108 @@
     }
   }
 
-  $("track-file").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    const msg = $("track-msg");
-    msg.className = "hint";
+  // ---------- recorded tracks ----------
+
+  const TRAIL_SIMPLIFY_M = 5;    // drop points within 5 m of the line through their neighbours
+  const TRAIL_MAX_GAP_S = 300;   // but keep at least one point every 5 minutes
+
+  // GPX text → [[unixSec, lon, lat], …], thinned for storage.
+  function trailFromGpx(text, name) {
+    const pts = Geo.parseTrack(text, name)
+      .features.map((f) => [f.geometry.coordinates[0], f.geometry.coordinates[1], Math.round(Date.parse(f.properties.timestamp) / 1000)])
+      .filter((p) => Number.isFinite(p[2]))
+      .sort((a, b) => a[2] - b[2]);
+    if (!pts.length) throw new Error(`${name}: no timestamped track points (export the activity as GPX)`);
+    const kept = new Set(Geo.simplify(pts, TRAIL_SIMPLIFY_M));
+    const out = [];
+    let last = -Infinity;
+    pts.forEach((p, i) => {
+      if (kept.has(p) || p[2] - last >= TRAIL_MAX_GAP_S || i === pts.length - 1) {
+        out.push([p[2], p[0], p[1]]);
+        last = p[2];
+      }
+    });
+    return { points: out, raw: pts.length };
+  }
+
+  const dayLabel = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz });
+
+  // Which riding days have a recorded track, and which still don't.
+  async function renderTrailDays() {
+    const r = state.ride;
+    const box = $("trail-days");
+    $("btn-trail-clear").hidden = !(r.trailPoints > 0);
+    box.textContent = r.status === "planned" && !(r.trailPoints > 0) ? "Nothing to add until the ride starts." : "Checking…";
+    if (r.status === "planned" && !(r.trailPoints > 0)) return;
     try {
-      if (!state.ride.archived) throw new Error("Archive the ride first; live rides read Garmin directly.");
-      const geo = Geo.parseTrack(await file.text(), file.name);
-      msg.textContent = `Merging ${geo.features.length} points…`;
-      state.ride = await api("PUT", `/admin/rides/${state.ride.id}/track`, geo, { mode: "merge" });
-      renderRide();
+      const [track, trail] = await Promise.all([
+        r.status === "planned" ? { features: [] } : fetch(`${state.api}/rides/${r.id}/track`, { cache: "no-store" }).then((x) => x.json()),
+        r.trailPoints > 0 ? fetch(`${state.api}/rides/${r.id}/trail?v=${r.trailVersion}`).then((x) => x.json()) : [],
+      ]);
+      if (state.ride !== r) return;
+      const days = new Map(); // key → {label, pings, trail}
+      const add = (ms, lon, lat, field) => {
+        const tz = Geo.tzAt(lon, lat);
+        const key = Geo.dateKey(ms, tz);
+        if (!days.has(key)) days.set(key, { label: dayLabel(ms, tz), pings: 0, trail: 0 });
+        days.get(key)[field]++;
+      };
+      (track.features || []).forEach((f) => add(Date.parse(f.properties.timestamp), ...f.geometry.coordinates.slice(0, 2), "pings"));
+      trail.forEach((q) => add(q[0] * 1000, q[1], q[2], "trail"));
+      box.textContent = "";
+      if (!days.size) return (box.textContent = "No GPS pings yet.");
+      [...days.keys()].sort().forEach((k) => {
+        const d = days.get(k);
+        const chip = document.createElement("span");
+        chip.className = "trail-day" + (d.trail ? " ok" : "");
+        chip.textContent = `${d.label} ${d.trail ? "✓" : "–"}`;
+        chip.title = d.trail ? `${d.trail} recorded points` : "No recorded track yet: straight lines between pings";
+        box.appendChild(chip);
+      });
+      const missing = [...days.values()].filter((d) => !d.trail && d.pings > 1).length;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = missing ? `✓ = recorded track added · – = straight lines between pings (${missing} day${missing > 1 ? "s" : ""})` : "Every day has a recorded track.";
+      box.appendChild(note);
+    } catch (err) {
+      box.textContent = "Couldn't load the ride's days right now.";
+    }
+  }
+
+  $("trail-file").addEventListener("change", async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (!files.length) return;
+    const msg = $("trail-msg");
+    msg.className = "hint";
+    const done = [];
+    try {
+      for (const file of files) {
+        msg.textContent = `Reading ${file.name}…`;
+        const { points, raw } = trailFromGpx(await file.text(), file.name);
+        msg.textContent = `Uploading ${file.name} (${points.length.toLocaleString()} of ${raw.toLocaleString()} points kept)…`;
+        state.ride = await api("PUT", `/admin/rides/${state.ride.id}/trail`, { points });
+        done.push(file.name);
+      }
       msg.className = "hint ok";
-      msg.textContent = `Done: the ride now has ${state.ride.trackPoints} GPS points.`;
+      msg.textContent = `Added ${done.length} recorded track${done.length > 1 ? "s" : ""}.`;
     } catch (err) {
       msg.className = "hint bad";
-      msg.textContent = err.message;
+      msg.textContent = (done.length ? `Added ${done.join(", ")}. ` : "") + err.message;
     }
+    renderRide();
   });
+
+  $("btn-trail-clear").addEventListener("click", (e) =>
+    armThen(e.currentTarget, "Tap again to remove all", () =>
+      busy(e.currentTarget, async () => {
+        state.ride = await api("DELETE", `/admin/rides/${state.ride.id}/trail`);
+        $("trail-msg").textContent = "";
+        renderRide();
+        toast("Recorded tracks removed");
+      }),
+    ),
+  );
 
   $("btn-delete").addEventListener("click", (e) =>
     armThen(e.currentTarget, "Tap again to delete for good", () =>

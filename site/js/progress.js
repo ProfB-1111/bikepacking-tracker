@@ -1,25 +1,29 @@
 /**
  * progress.js — turns GPS pings into per-day progress along the planned route.
  *
- *   Progress.build(pings, mainRoutes, splitSegments) → days[]
+ *   Progress.build(pings, mainRoutes, splitSegments, trail) → days[]
  *     pings:         sorted GeoJSON Point features with properties.timestamp + tz
  *     mainRoutes:    GeoJSON features (LineString / MultiLineString) of main routes
- *     splitSegments: fn(sortedPings) → arrays of pings with no gap/tracking-off break
+ *     splitSegments: fn(sortedPoints) → arrays of points with no gap/tracking-off break
+ *     trail:         optional recorded device track [[unixSec, lon, lat], …]
  *
- *   day = { key, color, pings[], paths[{coords:[[lon,lat]…], onRoute}], meters,
- *           ranges[{from, to}] }   ← stretches of the planned route ridden that day,
- *                                    in metres along the whole planned route
+ *   day = { key, color, pings[], trailPoints, paths[{coords:[[lon,lat]…], recorded}],
+ *           meters, ranges[{from, to}] }   ← stretches of the planned route ridden
+ *                                            that day, in metres along the whole route
  *   days.route = { lines[{coords, cum, offset}], totalM }  main routes chained
  *                start→finish (files drawn backwards are reversed)
  *   Each ping also gets properties.rideMeters / dayMeters (distance actually
  *   ridden so far: whole ride / today) and routeMeters (position along the
  *   planned route, or null when off it).
  *
- * Each pair of consecutive pings is drawn along the planned route when both
- * pings sit on a main route (the same file, or consecutive files that join)
- * and the distance along it could have been ridden in the time between them;
- * otherwise as a straight line (detours, towns, off-route riding). Distance
- * per day comes from the same pieces, so on-route miles follow the roads.
+ * The line is drawn straight from point to point in time order. Where a
+ * recorded device track covers the time, its dense points sit between the
+ * pings, so the line follows the roads actually ridden and its distance is
+ * exact. Elsewhere consecutive pings are joined by a straight line (planned
+ * routes are often rough course lines, so lines are never drawn along them);
+ * the distance between two pings still uses the planned route when both sit
+ * on it and that distance could have been ridden in the time between them,
+ * since a straight line undercounts winding roads.
  */
 (function () {
   const ON_ROUTE_M = 500;        // ping within this of a main route's line counts as on it
@@ -36,7 +40,7 @@
   // (including the wrap from the last colour back to the first).
   const DAY_COLORS = ["#e6194b", "#7b2ff7", "#ff6d00", "#009e8e", "#d6007c", "#3d2b8f", "#ff9f00"];
 
-  function build(pings, mainRoutes, splitSegments) {
+  function build(pings, mainRoutes, splitSegments, trail) {
     let lines = prepareLines(mainRoutes);
     const proj = projection(lines, pings);
     lines.forEach((l) => (l.xy = l.coords.map(proj)));
@@ -55,43 +59,45 @@
     const byKey = new Map();
     const dayOf = (p) => Geo.dateKey(Date.parse(p.properties.timestamp), p.properties.tz);
     const getDay = (key) => {
-      if (!byKey.has(key)) byKey.set(key, { key, pings: [], pieces: [], meters: 0, ranges: [] });
+      if (!byKey.has(key)) byKey.set(key, { key, pings: [], trailPoints: 0, pieces: [], meters: 0, ranges: [] });
       return byKey.get(key);
     };
     pings.forEach((p) => getDay(dayOf(p)).pings.push(p));
+
+    // Recorded track points join the pings in time order (they are not dots).
+    const trailPts = (trail || []).map((q) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [q[1], q[2]] },
+      properties: { timestamp: new Date(q[0] * 1000).toISOString(), tz: Geo.tzAt(q[1], q[2]), trail: true },
+    }));
+    trailPts.forEach((p) => getDay(dayOf(p)).trailPoints++);
+    const all = trailPts.length ? mergeByTime(pings, trailPts) : pings;
 
     // Distance ridden so far at each ping. Nothing is added across a break
     // (gap or tracking off), so driving between rides isn't counted.
     const rideM = new Map();
     let running = 0;
-    splitSegments(pings).forEach((seg) => {
+    splitSegments(all).forEach((seg) => {
       rideM.set(seg[0], running);
       for (let i = 1; i < seg.length; i++) {
         const a = seg[i - 1], b = seg[i];
         const day = getDay(dayOf(b)); // a pair crossing midnight counts for the later day
-        const sa = snaps.get(a), sb = snaps.get(b);
+        const recorded = !!(a.properties.trail || b.properties.trail);
         const straight = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
-        const onA = sa && sa.d <= ON_ROUTE_M, onB = sb && sb.d <= ON_ROUTE_M;
-        if (onA && onB) {
+        let metres = straight;
+        const sa = snaps.get(a), sb = snaps.get(b);
+        if (!recorded && sa && sb && sa.d <= ON_ROUTE_M && sb.d <= ON_ROUTE_M) {
           const hours = Math.max(0, Date.parse(b.properties.timestamp) - Date.parse(a.properties.timestamp)) / 3.6e6;
           const limit = Math.min(hours * MAX_SPEED_KMH * 1000 + SPEED_SLACK_M, MAX_WIND_RATIO * straight + WIND_SLACK_M);
           const piece = alongRoute(lines, sa, sb);
           if (piece && piece.along <= limit) {
-            day.pieces.push({ coords: piece.coords, onRoute: true });
             piece.ranges.forEach((r) => day.ranges.push(r));
-            day.meters += piece.along;
-            running += piece.along;
-            rideM.set(b, running);
-            continue;
+            metres = Math.max(straight, piece.along);
           }
         }
-        // Off route: join the pings, using the snapped point for an on-route end
-        // so the line meets the coloured route without a gap.
-        const pa = onA ? sa.pt : a.geometry.coordinates;
-        const pb = onB ? sb.pt : b.geometry.coordinates;
-        day.pieces.push({ coords: [pa, pb], onRoute: false });
-        day.meters += straight;
-        running += straight;
+        day.pieces.push({ coords: [a.geometry.coordinates, b.geometry.coordinates], recorded });
+        day.meters += metres;
+        running += metres;
         rideM.set(b, running);
       }
     });
@@ -154,16 +160,28 @@
     return out;
   }
 
+  // Two time-sorted point lists → one.
+  function mergeByTime(a, b) {
+    const t = (p) => (p._t ??= Date.parse(p.properties.timestamp));
+    const out = [];
+    let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (j >= b.length || (i < a.length && t(a[i]) <= t(b[j]))) out.push(a[i++]);
+      else out.push(b[j++]);
+    }
+    return out;
+  }
+
   // Joins pieces that continue each other into longer polylines (fewer map objects).
   function mergePieces(pieces) {
     const paths = [];
     pieces.forEach((p) => {
       const last = paths[paths.length - 1];
       const end = last && last.coords[last.coords.length - 1];
-      if (last && last.onRoute === p.onRoute && end[0] === p.coords[0][0] && end[1] === p.coords[0][1]) {
+      if (last && last.recorded === p.recorded && end[0] === p.coords[0][0] && end[1] === p.coords[0][1]) {
         last.coords.push(...p.coords.slice(1));
       } else {
-        paths.push({ coords: p.coords.slice(), onRoute: p.onRoute });
+        paths.push({ coords: p.coords.slice(), recorded: p.recorded });
       }
     });
     return paths;

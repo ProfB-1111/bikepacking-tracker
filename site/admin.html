@@ -28,6 +28,10 @@
   input:focus, textarea:focus, select:focus { outline: 2px solid var(--main); outline-offset: 1px; }
   .hint { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
   .hint.ok { color: var(--ok); } .hint.bad { color: var(--bad); }
+  .trail-days { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+  .trail-days .hint { flex-basis: 100%; margin: 2px 0 0; }
+  .trail-day { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .trail-day.ok { color: var(--ok); border-color: var(--ok); }
   button, .btn { font: 600 16px var(--font); min-height: 46px; padding: 10px 16px; border-radius: 8px; cursor: pointer;
     border: 1px solid var(--line); background: var(--panel); color: var(--text); }
   button.primary { background: var(--main); border-color: var(--main); color: #fff; }
@@ -141,14 +145,17 @@
     <p id="route-msg" class="hint"></p>
     <p class="hint">Routes without elevation in the file get it looked up automatically (Copernicus DEM GLO-90 via <a href="https://open-meteo.com/">Open-Meteo</a>).</p>
 
+    <h2>Recorded tracks</h2>
+    <p class="hint">Optional. Export an activity as GPX from Garmin Connect or Strava (or copy it off the device) and add it here: the map then follows the roads you actually rode for those hours. Without one, the map joins your pings with straight lines. Add them any time, in any order, even after the ride; adding the same day again replaces it.</p>
+    <div id="trail-days" class="trail-days"></div>
+    <div class="row">
+      <span class="btn file-btn small">Add GPX files<input id="trail-file" type="file" multiple accept=".gpx,application/gpx+xml" /></span>
+      <button id="btn-trail-clear" class="small" type="button" hidden>Remove all</button>
+    </div>
+    <p id="trail-msg" class="hint"></p>
+
     <h2>Ride status</h2>
     <div id="status-actions" class="row"></div>
-    <details>
-      <summary>Add GPS points from a file</summary>
-      <p class="hint">For gaps Garmin missed: a GPX from the device, or a Garmin MapShare KML export. Points are merged into the ride's track (archived rides only).</p>
-      <span class="btn file-btn small">Choose track file<input id="track-file" type="file" accept=".gpx,.kml,.geojson,.json" /></span>
-      <p id="track-msg" class="hint"></p>
-    </details>
     <details>
       <summary>Delete this ride</summary>
       <p class="hint">Removes the ride, its routes and its stored GPS track. Photos in Drive are not touched.</p>
@@ -166,7 +173,7 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-<script src="js/geo.js?v=202612130822"></script>
-<script src="js/admin.js?v=202612130822"></script>
+<script src="js/geo.js?v=202612130837"></script>
+<script src="js/admin.js?v=202612130837"></script>
 </body>
 </html>

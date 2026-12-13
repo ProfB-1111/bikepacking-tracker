@@ -33,7 +33,7 @@ function mainRouteFeatures() {
 
 function buildDays() {
   const pings = sortedTrackFeatures(window.tracker.trackData.features);
-  const days = Progress.build(pings, mainRouteFeatures(), splitIntoTrackSegments);
+  const days = Progress.build(pings, mainRouteFeatures(), splitIntoTrackSegments, window.tracker.trail);
   // Days that only have photos (tracker off) still get a list entry.
   (window.tracker.photoDayKeys || []).forEach((k) => {
     if (!days.some((d) => d.key === k)) days.push({ key: k, color: "#888888", pings: [], paths: [], meters: 0 });
@@ -60,24 +60,24 @@ function drawDays() {
       const casing = new google.maps.Polyline({ path, ...CASING, zIndex: 3, map });
       const line = new google.maps.Polyline({ path, strokeColor: day.color, strokeOpacity: 1, strokeWeight: 4.5, zIndex: 4, map });
       [casing, line].forEach((l) => l.addListener("click", () => selectDay(day.key, true)));
-      window.tracker.dayLines.push({ line: casing, day: day.key, casing: true, onRoute: p.onRoute });
-      window.tracker.dayLines.push({ line, day: day.key, casing: false, onRoute: p.onRoute });
+      window.tracker.dayLines.push({ line: casing, day: day.key, casing: true, recorded: p.recorded });
+      window.tracker.dayLines.push({ line, day: day.key, casing: false, recorded: p.recorded });
     });
   });
   applyFocus();
 }
 
 // Fades other days. In a focused day the actual GPS pings are shown as dots;
-// off-route stretches keep their straight dot-to-dot lines, drawn thinner.
+// straight dot-to-dot lines are drawn thinner, a recorded device track full width.
 function applyFocus() {
   const focus = window.tracker.currentDayKey;
   const map = window.tracker.map;
   (window.tracker.dayDots || []).forEach((m) => m.setMap(null));
   window.tracker.dayDots = [];
 
-  window.tracker.dayLines.forEach(({ line, day, casing, onRoute }) => {
+  window.tracker.dayLines.forEach(({ line, day, casing, recorded }) => {
     const isFocus = day === focus;
-    const thin = isFocus && !onRoute;
+    const thin = isFocus && !recorded;
     line.setOptions({
       strokeOpacity: !focus || isFocus ? (casing ? 0.85 : 1) : casing ? 0.2 : FADED_OPACITY,
       strokeWeight: casing ? (thin ? 6 : isFocus ? 10 : 8) : thin ? 3 : isFocus ? 6 : 4.5,
@@ -130,7 +130,7 @@ function renderDayList() {
 
   // Riding days = days with GPS pings (photo-only days don't count).
   const totalMeters = days.reduce((s, d) => s + d.meters, 0);
-  const ridingDays = days.filter((d) => d.pings.length).length;
+  const ridingDays = days.filter((d) => d.pings.length || d.trailPoints).length;
   const parts = [];
   if (ridingDays) parts.push(`${ridingDays} day${ridingDays === 1 ? "" : "s"}`);
   if (totalMeters) parts.push(`≈ ${fmtDist(totalMeters)}`);

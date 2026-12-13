@@ -78,9 +78,14 @@ Most failures happen here, not on the website.
 ## 4. After the ride
 
 Admin page → ride → **Archive ride**. Garmin's pings are copied into
-storage and the ride moves to past rides. **Add GPS points from a file**
-merges a device GPX (or a MapShare KML export) into an archived ride, for
-stretches Garmin missed. **Reopen as live** undoes an archive.
+storage and the ride moves to past rides. **Reopen as live** undoes an archive.
+
+**Recorded tracks** (any time, live or archived): export each activity as
+GPX from Garmin Connect or Strava and add it on the admin page. The map then
+follows the roads actually ridden for those hours, and miles become exact.
+Days without one show straight lines between pings. The day chips show
+which days have a recorded track (✓) and which don't (–). Files can be
+added in any order, several at once, and re-adding a day replaces it.
 
 A live ride shows at most its first 120 days; archive rides when done.
 

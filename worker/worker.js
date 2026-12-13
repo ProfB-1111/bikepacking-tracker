@@ -16,6 +16,7 @@
  *   /rides/<id>                     one ride, incl. route list
  *   /rides/<id>/routes/<rid>        a route as GeoJSON
  *   /rides/<id>/track               GPS pings as GeoJSON (live or archived)
+ *   /rides/<id>/trail               recorded device track: [[unixSec, lon, lat], …] sorted by time
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
@@ -28,6 +29,9 @@
  *   POST   /admin/rides/<id>/archive          freeze Garmin's pings into KV  {endUtc?}
  *   POST   /admin/rides/<id>/unarchive        back to live
  *   PUT    /admin/rides/<id>/track            upload track GeoJSON (?mode=merge|replace), e.g. a device GPX
+ *   PUT    /admin/rides/<id>/trail            add a recorded track {points: [[unixSec, lon, lat], …]};
+ *                                             replaces stored points inside the upload's time span
+ *   DELETE /admin/rides/<id>/trail            remove all recorded tracks
  */
 
 // Only this MapShare page can be read through the proxy.
@@ -39,6 +43,7 @@ const LIVE_CACHE_SECONDS = 60;
 const CHUNK_DAYS = 7;
 const MAX_RANGE_DAYS = 120;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_TRAIL_POINTS = 400000; // ~12 MB in KV; far above a month of thinned riding
 
 export default {
   async fetch(request, env, ctx) {
@@ -68,6 +73,12 @@ async function handlePublic(request, env, ctx, url, p) {
   if (p[1] === "routes" && p[2] && p.length === 3) {
     const data = await env.RIDES.get(`route:${ride.id}:${p[2]}`);
     if (!data) throw httpError(404, "No such route");
+    return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=86400" } });
+  }
+
+  // The site asks for ?v=<trailVersion>, so a long browser cache is safe.
+  if (p[1] === "trail" && p.length === 2) {
+    const data = (await env.RIDES.get(`trail:${ride.id}`)) || "[]";
     return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=86400" } });
   }
 
@@ -138,6 +149,7 @@ async function handleAdmin(request, env, url, p) {
       await Promise.all([
         ...ride.routes.map((r) => env.RIDES.delete(`route:${ride.id}:${r.id}`)),
         env.RIDES.delete(`track:${ride.id}`),
+        env.RIDES.delete(`trail:${ride.id}`),
         env.RIDES.delete(`ride:${ride.id}`),
       ]);
       await writeIndex(env, (await getIndex(env)).filter((r) => r.id !== ride.id));
@@ -199,6 +211,29 @@ async function handleAdmin(request, env, url, p) {
     const track = stored && url.searchParams.get("mode") !== "replace" ? mergeTracks(stored, upload) : upload;
     await env.RIDES.put(`track:${ride.id}`, JSON.stringify(track));
     ride.trackPoints = track.features.length;
+    await saveRide(env, ride);
+    return json(publicRide(ride));
+  }
+
+  if (p[2] === "trail" && p.length === 3 && m === "PUT") {
+    const upload = validateTrail(await readJson(request));
+    const lo = upload[0][0], hi = upload[upload.length - 1][0];
+    const stored = JSON.parse((await env.RIDES.get(`trail:${ride.id}`)) || "[]");
+    // A re-upload of the same day (or the same ride from Strava and Garmin)
+    // replaces what was there instead of interleaving two versions.
+    const trail = stored.filter((q) => q[0] < lo || q[0] > hi).concat(upload).sort((x, y) => x[0] - y[0]);
+    if (trail.length > MAX_TRAIL_POINTS) throw httpError(413, "Too many recorded-track points for one ride");
+    await env.RIDES.put(`trail:${ride.id}`, JSON.stringify(trail));
+    ride.trailPoints = trail.length;
+    ride.trailVersion = Date.now();
+    await saveRide(env, ride);
+    return json(publicRide(ride));
+  }
+
+  if (p[2] === "trail" && p.length === 3 && m === "DELETE") {
+    await env.RIDES.delete(`trail:${ride.id}`);
+    ride.trailPoints = 0;
+    ride.trailVersion = Date.now();
     await saveRide(env, ride);
     return json(publicRide(ride));
   }
@@ -312,6 +347,20 @@ function validatePoints(geo) {
   if (!features.length) throw httpError(400, "Track has no timestamped points");
   features.forEach((f) => checkCoords(f.geometry.coordinates));
   return { type: "FeatureCollection", features };
+}
+
+// [[unixSec, lon, lat], …] → validated, rounded, sorted, one point per second.
+function validateTrail(body) {
+  const pts = Array.isArray(body?.points) ? body.points : [];
+  const out = new Map();
+  pts.forEach((q) => {
+    if (!Array.isArray(q)) return;
+    const [t, lon, lat] = q.map(Number);
+    if (!(Number.isInteger(t) && t > 946684800 && Math.abs(lon) <= 180 && Math.abs(lat) <= 90)) return;
+    out.set(t, [t, Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
+  });
+  if (!out.size) throw httpError(400, "Recorded track has no timestamped points");
+  return [...out.values()].sort((x, y) => x[0] - y[0]);
 }
 
 function checkCoords(c) {

@@ -19,6 +19,7 @@ window.tracker = {
   map: null,
   routeData: null,      // GeoJSON of all visible routes (for bounds)
   trackData: null,      // GeoJSON of GPS pings, each with properties.tz
+  trail: [],            // recorded device track [[unixSec, lon, lat], …] (uploaded on the admin page)
   routePolylines: [],
   dayPolylines: [],
   latestMarker: null,
@@ -152,7 +153,13 @@ async function loadRide(summary) {
     ),
     ride.status === "planned" ? emptyCollection() : loadJSON(`${api}/rides/${ride.id}/track`),
   ]);
-  return { ...summary, ...ride, source: "api", routes, track };
+  const trail = ride.trailPoints > 0
+    ? await loadJSON(`${api}/rides/${ride.id}/trail?v=${ride.trailVersion || ride.version}`).catch((e) => {
+        console.error(e);
+        return [];
+      })
+    : [];
+  return { ...summary, ...ride, source: "api", routes, track, trail };
 }
 
 function emptyCollection() {
@@ -395,6 +402,7 @@ async function initMap() {
 
     const trackData = addTimezones(ride.track);
     window.tracker.trackData = trackData;
+    window.tracker.trail = Array.isArray(ride.trail) ? ride.trail : [];
     window.tracker.routeData = { type: "FeatureCollection", features: ride.routes.flatMap((r) => r.data.features) };
     window.tracker.routePolylines = renderRoutes(map, ride.routes);
     renderTrack(map, trackData);
