@@ -101,6 +101,15 @@
     return { m: l.offset + l.cum[i] + t * (l.cum[i + 1] - l.cum[i]), ...lerp(l.coords[i], l.coords[i + 1], t), d: Math.sqrt(best.d2) };
   }
 
+  function reversed(features) {
+    return features.map((f) => {
+      const g = f.geometry || {};
+      if (g.type === "LineString") return { ...f, geometry: { ...g, coordinates: g.coordinates.slice().reverse() } };
+      if (g.type === "MultiLineString") return { ...f, geometry: { ...g, coordinates: g.coordinates.map((c) => c.slice().reverse()).reverse() } };
+      return f;
+    }).reverse();
+  }
+
   function lerp(a, b, t) {
     const e = Number.isFinite(a[2]) && Number.isFinite(b[2]) ? a[2] + (b[2] - a[2]) * t : null;
     return { lon: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t, e };
@@ -177,9 +186,12 @@
     m.addLayer({ id: "sel", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff6a00", "line-width": 6 } });
   }
 
+  const routeKeyOf = (r) => `${r.role}:${r.name}`;
+
+  // Single main-route files are only drawn while chosen (the whole main route covers them).
   function routesGeoJson() {
     const features = [];
-    S.routes.forEach((r, idx) => r.lines.forEach((l) => features.push({
+    S.routes.forEach((r, idx) => (r.role !== "part" || idx === S.routeIdx) && r.lines.forEach((l) => features.push({
       type: "Feature",
       properties: { role: r.role, active: idx === S.routeIdx },
       geometry: { type: "LineString", coordinates: l.coords.map((c) => [c[0], c[1]]) },
@@ -316,7 +328,7 @@
       $("hint").hidden = true;
     }
     drawProfile();
-    if (S.ride) prefs({ [`sel:${S.ride.id}`]: { routeIdx: S.routeIdx, a: S.a, b: S.b } });
+    if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b } });
   }
 
   const PM = { l: 44, r: 8, t: 8, b: 18 };
@@ -559,13 +571,31 @@
     const ok = loaded.filter(Boolean);
     const mains = ok.filter((x) => x.meta.role !== "alt");
     S.routes = [];
-    if (mains.length) S.routes.push(chainRoute(mains.flatMap((x) => x.geo.features), mains.length > 1 ? "Main route" : mains[0].meta.name || "Main route", "main"));
+    if (mains.length) S.routes.push(chainRoute(mains.flatMap((x) => x.geo.features), mains.length > 1 ? "Whole main route" : mains[0].meta.name || "Main route", "main"));
+    if (mains.length > 1) {
+      // Each main route file on its own, in route order (by where it starts along the whole route).
+      const whole = S.routes[0];
+      mains
+        .map((x) => {
+          let part = chainRoute(x.geo.features, x.meta.name || "Main route file", "part");
+          const at = (p) => (p ? snap(whole, p.lon, p.lat)?.m ?? 0 : 0);
+          // Ride it in the same direction as the whole route (climbs stay climbs).
+          if (at(part.pts[0]) > at(part.pts[part.pts.length - 1])) {
+            part = chainRoute(reversed(x.geo.features), part.name, "part");
+          }
+          part.startM = at(part.pts[0]);
+          return part;
+        })
+        .sort((a, b) => a.startM - b.startM)
+        .forEach((part) => S.routes.push(part));
+    }
     ok.filter((x) => x.meta.role === "alt").forEach((x) => S.routes.push(chainRoute(x.geo.features, x.meta.name || "Alternate", "alt")));
     S.routes = S.routes.filter((r) => r.lines.length);
     if (ok.length < visible.length) toast("Some routes aren't stored on this phone yet");
 
     const sel = prefs()[`sel:${id}`] || {};
-    S.routeIdx = sel.routeIdx < S.routes.length ? sel.routeIdx : 0;
+    const savedIdx = S.routes.findIndex((r) => routeKeyOf(r) === sel.route);
+    S.routeIdx = savedIdx >= 0 ? savedIdx : 0;
     S.a = sel.a ?? null;
     S.b = sel.b ?? null;
     S.me = null;
@@ -585,43 +615,60 @@
     S.map.once("idle", fitSelection);
   }
 
+  // Route picker: the whole main route, each main route file on its own
+  // (for a day's section), and each alternate.
   function renderTabs() {
     const box = $("route-tabs");
     box.textContent = "";
-    S.routes.forEach((r, i) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `${r.role}${i === S.routeIdx ? " active" : ""}`;
-      b.textContent = `${r.name} · ${fmtDist(r.totalM)}`;
-      b.addEventListener("click", () => {
-        if (i === S.routeIdx) return;
-        // Keep the same stretch by moving A/B to the nearest points on the new route.
-        const old = S.routes[S.routeIdx];
-        // (Points more than 2 km from the new route are dropped.)
-        const move = (m) => {
-          if (m == null) return null;
-          const p = pointAt(old, m);
-          const sn = snap(r, p.lon, p.lat);
-          return sn && sn.d <= 2000 ? sn.m : null;
-        };
-        S.byRoute = S.byRoute || {};
-        S.byRoute[S.routeIdx] = { a: S.a, b: S.b };
-        const back = S.byRoute[i];
-        if (back && (back.a != null || back.b != null)) {
-          S.a = back.a;
-          S.b = back.b;
-        } else {
-          S.a = move(S.a);
-          S.b = move(S.b);
-          if (S.a == null && S.b != null) [S.a, S.b] = [S.b, null];
-          if (S.a != null && S.b != null && Math.abs(S.a - S.b) < 50) S.b = null;
-        }
-        S.routeIdx = i;
-        renderTabs();
-        update();
+    const sel = document.createElement("select");
+    sel.id = "route-pick";
+    sel.setAttribute("aria-label", "Route to plan on");
+    const groups = [["main", null], ["part", "Main route, one file"], ["alt", "Alternates"]];
+    groups.forEach(([role, label]) => {
+      const items = S.routes.map((r, i) => [r, i]).filter(([r]) => r.role === role);
+      if (!items.length) return;
+      const parent = label ? document.createElement("optgroup") : sel;
+      if (label) parent.label = label;
+      items.forEach(([r, i]) => {
+        const o = document.createElement("option");
+        o.value = String(i);
+        o.textContent = `${r.name} · ${fmtDist(r.totalM)}`;
+        parent.appendChild(o);
       });
-      box.appendChild(b);
+      if (label) sel.appendChild(parent);
     });
+    sel.value = String(S.routeIdx);
+    sel.addEventListener("change", () => selectRoute(Number(sel.value)));
+    box.appendChild(sel);
+  }
+
+  function selectRoute(i) {
+    if (i === S.routeIdx || !S.routes[i]) return;
+    const r = S.routes[i], old = S.routes[S.routeIdx];
+    // Keep the same stretch by moving A/B to the nearest points on the new
+    // route (dropped if more than 2 km away), unless this route has its own.
+    const move = (m) => {
+      if (m == null) return null;
+      const p = pointAt(old, m);
+      const sn = snap(r, p.lon, p.lat);
+      return sn && sn.d <= 2000 ? sn.m : null;
+    };
+    S.byRoute = S.byRoute || {};
+    S.byRoute[S.routeIdx] = { a: S.a, b: S.b };
+    const back = S.byRoute[i];
+    if (back && (back.a != null || back.b != null)) {
+      S.a = back.a;
+      S.b = back.b;
+    } else {
+      S.a = move(S.a);
+      S.b = move(S.b);
+      if (S.a == null && S.b != null) [S.a, S.b] = [S.b, null];
+      if (S.a != null && S.b != null && Math.abs(S.a - S.b) < 50) S.b = null;
+    }
+    S.routeIdx = i;
+    renderTabs();
+    update();
+    fitSelection();
   }
 
   async function start() {
