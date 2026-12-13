@@ -1,7 +1,9 @@
 /**
  * geo.js — shared by the public site and the admin page.
  *
- *   Geo.parseRoute(text, fileName)  GPX / KML / GeoJSON → GeoJSON lines (simplified)
+ *   Geo.parseRoute(text, fileName)  GPX / KML / GeoJSON → GeoJSON lines (simplified),
+ *                                   keeping elevation as a 3rd coordinate when the file has it
+ *   Geo.hasElevation(geo)           true if a parsed route carries elevation
  *   Geo.parseTrack(text, fileName)  GPX / Garmin KML / GeoJSON → timestamped points
  *   Geo.tzAt(lon, lat)              IANA timezone at a position (needs tz-lookup)
  *   Geo.dateKey(utcMs, tz)          "YYYY-MM-DD" in that timezone
@@ -38,8 +40,8 @@
     return s
       .trim()
       .split(/\s+/)
-      .map((c) => c.split(",").slice(0, 2).map(Number))
-      .filter((c) => c.length === 2 && c.every(Number.isFinite));
+      .map((c) => c.split(",").slice(0, 3).map(Number))
+      .filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]));
   }
 
   function parseRoute(text, fileName) {
@@ -57,14 +59,14 @@
       });
     } else if (k === "gpx") {
       const doc = parseXml(text);
-      byTag(doc, "trkseg").forEach((seg) => lines.push(byTag(seg, "trkpt").map(gpxLonLat)));
-      byTag(doc, "rte").forEach((rte) => lines.push(byTag(rte, "rtept").map(gpxLonLat)));
+      byTag(doc, "trkseg").forEach((seg) => lines.push(byTag(seg, "trkpt").map(gpxLonLatEle)));
+      byTag(doc, "rte").forEach((rte) => lines.push(byTag(rte, "rtept").map(gpxLonLatEle)));
       byTag(doc, "wpt").forEach((w) => points.push({ name: text1(w, "name") || null, c: gpxLonLat(w) }));
     } else {
       const doc = parseXml(text);
       byTag(doc, "LineString").forEach((ls) => lines.push(kmlCoords(text1(ls, "coordinates"))));
       byTag(doc, "Track").forEach((tr) =>
-        lines.push(byTag(tr, "coord").map((c) => c.textContent.trim().split(/\s+/).slice(0, 2).map(Number))),
+        lines.push(byTag(tr, "coord").map((c) => c.textContent.trim().split(/\s+/).slice(0, 3).map(Number))),
       );
       byTag(doc, "Placemark").forEach((pm) => {
         const pt = byTag(pm, "Point")[0];
@@ -75,7 +77,10 @@
       });
     }
 
-    const good = lines.map((l) => simplify(l.filter(validLonLat), SIMPLIFY_METRES)).filter((l) => l.length > 1);
+    const good = lines
+      .map((l) => dropFakeElevation(l.filter(validLonLat)))
+      .map((l) => simplify(l, SIMPLIFY_METRES))
+      .filter((l) => l.length > 1);
     if (!good.length) throw new Error("No route lines found in this file");
     const features = good.map((l) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: round(l) } }));
     points
@@ -124,6 +129,22 @@
   function gpxLonLat(el) {
     return [Number(el.getAttribute("lon")), Number(el.getAttribute("lat"))];
   }
+  function gpxLonLatEle(el) {
+    const c = gpxLonLat(el);
+    const ele = parseFloat(text1(el, "ele"));
+    return Number.isFinite(ele) ? [...c, ele] : c;
+  }
+  // Coordinates are [lon, lat] or [lon, lat, elevation in metres]. Google My
+  // Maps writes 0 for every altitude; treat an all-zero line as "no elevation".
+  function dropFakeElevation(line) {
+    const withEle = line.filter((c) => Number.isFinite(c[2]));
+    if (withEle.length < line.length * 0.9 || withEle.every((c) => c[2] === 0)) return line.map((c) => [c[0], c[1]]);
+    return line;
+  }
+  function hasElevation(geo) {
+    const line = (geo.features || []).find((f) => f.geometry.type === "LineString");
+    return !!line && Number.isFinite(line.geometry.coordinates[0][2]);
+  }
   function validLonLat(c) {
     return c && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
   }
@@ -135,7 +156,10 @@
     return Number.isNaN(d.getTime()) ? t : d.toISOString().replace(".000Z", "Z");
   }
   function round(c) {
-    return typeof c[0] === "number" ? [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5] : c.map(round);
+    if (typeof c[0] !== "number") return c.map(round);
+    const out = [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
+    if (Number.isFinite(c[2])) out.push(Math.round(c[2] * 10) / 10);
+    return out;
   }
 
   // Douglas–Peucker on a local flat projection (metres). Iterative, so
@@ -226,5 +250,29 @@
     return utc;
   }
 
-  window.Geo = { parseRoute, parseTrack, simplify, tzAt, dateKey, clock, tzLabel, zonedToUtc };
+  // ---------- route styling (shared by the public map and admin preview) ----------
+
+  // Main routes: deep blue. Alternates: medium blue, dashed, so they read as
+  // "optional" and stay visible over water and pale terrain.
+  const ROUTE_COLORS = { main: "#1e4fb4", alt: "#4a90e2" };
+
+  // Google Maps Polyline options for a route; opacity < 1 fades it (hidden routes).
+  function routeLineOptions(role, opacity = 1) {
+    if (role === "main") {
+      return { strokeColor: ROUTE_COLORS.main, strokeOpacity: 0.9 * opacity, strokeWeight: 4, zIndex: 2 };
+    }
+    return {
+      strokeColor: ROUTE_COLORS.alt,
+      strokeOpacity: 0, // drawn by the dash icons instead
+      strokeWeight: 3,
+      zIndex: 1,
+      icons: [{
+        icon: { path: "M 0,-1 0,1", strokeColor: ROUTE_COLORS.alt, strokeOpacity: 0.95 * opacity, strokeWeight: 3.5, scale: 3 },
+        offset: "0",
+        repeat: "14px",
+      }],
+    };
+  }
+
+  window.Geo = { parseRoute, parseTrack, simplify, hasElevation, tzAt, dateKey, clock, tzLabel, zonedToUtc, ROUTE_COLORS, routeLineOptions };
 })();

@@ -40,10 +40,6 @@ function gapThresholdMinutes() {
   return Math.max(75, 4 * (window.tracker.ride?.intervalMin || DEFAULT_INTERVAL_MIN));
 }
 
-const ROUTE_STYLE = {
-  main: { strokeColor: "#3b82c4", strokeOpacity: 0.9, strokeWeight: 4, zIndex: 2 },
-  alt: { strokeColor: "#9cc3e6", strokeOpacity: 0.85, strokeWeight: 3, zIndex: 1 },
-};
 
 async function loadJSON(url) {
   const res = await fetch(url, { cache: "no-store" });
@@ -187,7 +183,7 @@ function routeTimezone(ride) {
 function renderRoutes(map, routes) {
   const lines = [];
   routes.forEach((r) => {
-    const style = ROUTE_STYLE[r.role === "main" ? "main" : "alt"];
+    const style = Geo.routeLineOptions(r.role === "main" ? "main" : "alt");
     r.data.features.forEach((f) => {
       const { type, coordinates } = f.geometry;
       const paths = type === "LineString" ? [coordinates] : type === "MultiLineString" ? coordinates : [];

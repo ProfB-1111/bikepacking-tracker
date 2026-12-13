@@ -19,9 +19,8 @@ function dayLabel(key) {
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(Date.UTC(y, m - 1, d));
 }
 
-function miles(meters) {
-  const mi = meters / 1609.344;
-  return mi < 10 ? mi.toFixed(1) : Math.round(mi).toString();
+function fmtDist(meters) {
+  return Units.fmtDist(meters);
 }
 
 function mainRouteFeatures() {
@@ -134,7 +133,7 @@ function renderDayList() {
   const ridingDays = days.filter((d) => d.pings.length).length;
   const parts = [];
   if (ridingDays) parts.push(`${ridingDays} day${ridingDays === 1 ? "" : "s"}`);
-  if (totalMeters) parts.push(`≈ ${miles(totalMeters)} mi`);
+  if (totalMeters) parts.push(`≈ ${fmtDist(totalMeters)}`);
   if (total) total.textContent = parts.length ? ` · ${parts.join(" · ")}` : "";
   const photoCounts = window.tracker.photoCountsByDay || {};
 
@@ -152,7 +151,7 @@ function renderDayList() {
     meta.className = "pts";
     const n = photoCounts[day.key] || 0;
     const parts = [];
-    if (day.meters) parts.push(`≈ ${miles(day.meters)} mi`);
+    if (day.meters) parts.push(`≈ ${fmtDist(day.meters)}`);
     if (n) parts.push(`${n} photo${n === 1 ? "" : "s"}`);
     meta.textContent = parts.join(" · ") || (day.pings.length ? "short stop" : "no GPS");
     item.append(name, meta);
@@ -208,3 +207,5 @@ window.tracker.setPhotoDays = function (countsByDay) {
   if (missing) rebuildDays();
   else renderDayList();
 };
+
+document.addEventListener("tracker:units-changed", () => window.tracker.days && renderDayList());

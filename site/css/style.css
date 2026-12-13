@@ -8,8 +8,8 @@
   --text: #e7e9e5;
   --muted: #9aa4a8;
   --accent: #c76b3e;
-  --route-main: #3b82c4;
-  --route-alt: #9cc3e6;
+  --route-main: #1e4fb4;
+  --route-alt: #4a90e2;
   --track-gray: #6b7478;
   --track-green: #4caf6a;
   --font-body: "Helvetica Neue", Arial, sans-serif;
@@ -197,17 +197,28 @@ html, body {
 .lg { white-space: nowrap; }
 .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .sw-main { background: var(--route-main); }
-.sw-alt { background: var(--route-alt); }
+.sw-alt { background: repeating-linear-gradient(90deg, var(--route-alt) 0 5px, transparent 5px 8px); }
 .sw-days { background: linear-gradient(90deg, #e6194b 0 33%, #7b2ff7 33% 66%, #ff6d00 66%); outline: 1.5px solid #fff; }
 .sw-bike { display: inline-block; width: 20px; height: 14px; margin-right: 6px; vertical-align: middle; background: center / contain no-repeat url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 34'%3E%3Cg fill='none' stroke='%23ff6a00' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='23' r='7.5'/%3E%3Ccircle cx='35' cy='23' r='7.5'/%3E%3Cpath d='M11 23 L18 11 L30 11 L35 23 M18 11 L23 23 L11 23 M23 23 L30 11 M15 7 L21 7'/%3E%3C/g%3E%3C/svg%3E"); }
 
-/* Elevation profile */
-.elev-fig { position: relative; height: 150px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; }
-.elev-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
-.elev-grid { stroke: var(--panel-border); stroke-width: 1; }
-.elev-axis { fill: var(--muted); font: 11px var(--font-body); }
-.elev-mark { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; }
-.elev-stats { font-size: 0.82rem; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+/* Elevation profile under the map */
+.main-col { display: flex; flex-direction: column; min-width: 0; }
+.profile { border-top: 1px solid var(--panel-border); padding: 8px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px)); background: var(--bg); }
+.profile-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; align-items: baseline; }
+.profile-title { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.profile-stats { font-size: 0.78rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.profile-fig { position: relative; height: 140px; margin-top: 4px; }
+.profile-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
+.profile-foot { margin: 2px 0 0; font-size: 0.7rem; color: var(--muted); }
+.pf-grid { stroke: var(--panel-border); stroke-width: 1; }
+.pf-axis { fill: var(--muted); font: 11px var(--font-body); }
+.pf-cross { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; }
+.pf-label { fill: var(--text); font: 600 12px var(--font-body); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+
+/* mi / km toggle */
+.units { display: inline-flex; border: 1px solid var(--panel-border); border-radius: 99px; overflow: hidden; margin-left: auto; }
+.units button { background: none; border: 0; color: var(--muted); font: 600 0.78rem var(--font-body); padding: 6px 12px; min-height: 32px; cursor: pointer; }
+.units button.on { background: var(--panel); color: var(--text); }
 
 /* Ping popup (light background, inside Google's info window) */
 .ping-info { font: 14px/1.4 var(--font-body); color: #14181a; min-width: 190px; }
@@ -229,7 +240,9 @@ html, body {
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; }
   .layout { flex: 1; flex-direction: row-reverse; min-height: 0; }
-  .map-wrap { flex: 1; height: auto; }
+  .main-col { flex: 1; min-height: 0; }
+  .map-wrap { flex: 1; height: auto; min-height: 0; }
+  .profile-fig { height: 150px; }
   .sidebar { width: 300px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--panel-border); }
   .day-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
   .day-item { min-height: 38px; padding: 7px 9px; font-size: 0.78rem; }

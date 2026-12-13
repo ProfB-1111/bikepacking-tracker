@@ -12,15 +12,30 @@
     <select id="ride-select" class="ride-select" aria-label="Ride"></select>
     <div id="status-line" class="status-line">Loading…</div>
     <div id="next-update" class="next-update" aria-live="off" hidden></div>
+    <div class="units" role="group" aria-label="Units">
+      <button type="button" data-units="imperial">mi</button><button type="button" data-units="metric">km</button>
+    </div>
   </header>
 
   <div class="layout">
-    <main class="map-wrap">
-      <div id="map"></div>
-      <div class="map-buttons">
-        <button id="btn-fit-route" class="btn" type="button">Whole route</button>
-        <button id="btn-fit-today" class="btn" type="button">Latest position</button>
+    <main class="main-col">
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-buttons">
+          <button id="btn-fit-route" class="btn" type="button">Whole route</button>
+          <button id="btn-fit-today" class="btn" type="button">Latest position</button>
+        </div>
       </div>
+
+      <!-- Elevation profile: follows the part of the map in view (profile.js) -->
+      <section class="profile" id="profile" hidden>
+        <div class="profile-head">
+          <span id="profile-title" class="profile-title">Elevation</span>
+          <span id="profile-stats" class="profile-stats"></span>
+        </div>
+        <div class="profile-fig"><svg id="profile-svg" role="img" aria-label="Elevation profile"></svg></div>
+        <p id="profile-foot" class="profile-foot"></p>
+      </section>
     </main>
 
     <aside class="sidebar">
@@ -33,13 +48,6 @@
         </div>
       </section>
 
-      <section class="panel" id="elevation-panel" hidden>
-        <h2 id="elev-title">Elevation</h2>
-        <div class="elev-fig"><svg id="elev-svg" role="img" aria-label="Elevation profile of the selected day"></svg></div>
-        <p id="elev-stats" class="elev-stats"></p>
-        <p class="muted">Tap the profile or a dot on the map for details.</p>
-      </section>
-
       <section class="panel">
         <h2>Photos</h2>
         <div id="photo-list" class="photo-list">
@@ -49,6 +57,7 @@
 
       <p class="legend">
         <span class="lg"><span class="sw sw-main"></span>Planned route</span>
+        <span class="lg"><span class="sw sw-alt"></span>Alternate</span>
         <span class="lg"><span class="sw sw-days"></span>Ridden, one colour per day</span>
         <span class="lg"><span class="sw-bike" aria-hidden="true"></span>Latest position</span>
       </p>
@@ -57,6 +66,7 @@
 
   <!-- Timezone lookup from position (offline table, ~70 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
+  <script src="js/units.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/progress.js"></script>
   <script src="js/map-init.js"></script>
@@ -64,6 +74,7 @@
   <script src="js/zoom-controls.js"></script>
   <script src="js/photos.js"></script>
   <script src="js/details.js"></script>
+  <script src="js/profile.js"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script

@@ -403,7 +403,7 @@
       top.className = "route-top";
       const sw = document.createElement("span");
       sw.className = "swatch";
-      sw.style.background = r.role === "main" ? "var(--main)" : "var(--alt)";
+      sw.style.background = r.role === "main" ? Geo.ROUTE_COLORS.main : `repeating-linear-gradient(90deg, ${Geo.ROUTE_COLORS.alt} 0 5px, transparent 5px 8px)`;
       if (r.visible === false) sw.style.opacity = "0.3";
       const name = document.createElement("input");
       name.type = "text";
@@ -444,6 +444,15 @@
       pts.style.fontSize = "0.85rem";
       pts.textContent = `${(r.points || 0).toLocaleString()} pts`;
       ctl.append(mainBox, shownBox, locate, del, pts);
+      if (r.hasEle !== true) {
+        const ele = document.createElement("button");
+        ele.type = "button";
+        ele.className = "small";
+        ele.textContent = "Add elevation";
+        ele.title = "Look up elevation along this route for the elevation profile";
+        ele.addEventListener("click", () => busy(ele, () => addElevation(r)));
+        ctl.appendChild(ele);
+      }
 
       box.append(top, ctl);
       list.appendChild(box);
@@ -483,6 +492,13 @@
       for (const [i, file] of files.entries()) {
         msg.textContent = `Reading ${file.name} (${i + 1} of ${files.length})…`;
         const geo = Geo.parseRoute(await file.text(), file.name);
+        if (!Geo.hasElevation(geo)) {
+          try {
+            await fillElevation(geo, (done, total) => (msg.textContent = `Looking up elevation for ${file.name}: ${done} of ${total}…`));
+          } catch (e) {
+            toast(`No elevation for ${file.name}: ${e.message}`, true); // upload anyway, it can be added later
+          }
+        }
         const rid = `r-${Date.now().toString(36)}${i}`;
         const name = file.name.replace(/\.(gpx|kml|geojson|json)$/i, "").replace(/[_-]+/g, " ").trim() || "Route";
         state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${rid}`, geo, { name, role: "main" });
@@ -499,6 +515,74 @@
       msg.textContent = (added.length ? `Added ${added.length}, then: ` : "") + err.message;
     }
   });
+
+  // ---------- route elevation (Copernicus DEM GLO-90 via Open-Meteo) ----------
+  // Samples every ~150 m along each line (≤100 points per request, 4 at a
+  // time) and interpolates the rest by distance. Mutates geo in place.
+  const ELE_SPACING_M = 150;
+  async function fillElevation(geo, onProgress) {
+    const lines = geo.features.filter((f) => f.geometry.type === "LineString").map((f) => f.geometry.coordinates);
+    const jobs = []; // { line, idx }
+    const cums = lines.map((line) => {
+      const lat0 = (line[0][1] * Math.PI) / 180, kx = 111320 * Math.cos(lat0), ky = 110540;
+      const cum = [0];
+      for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot((line[i][0] - line[i - 1][0]) * kx, (line[i][1] - line[i - 1][1]) * ky));
+      let next = 0;
+      line.forEach((c, i) => {
+        if (cum[i] >= next || i === line.length - 1) { jobs.push({ line, i }); next = cum[i] + ELE_SPACING_M; }
+      });
+      return cum;
+    });
+    const batches = [];
+    for (let k = 0; k < jobs.length; k += 100) batches.push(jobs.slice(k, k + 100));
+    let done = 0;
+    const run = async (batch) => {
+      const lat = batch.map((j) => j.line[j.i][1].toFixed(5)).join(",");
+      const lon = batch.map((j) => j.line[j.i][0].toFixed(5)).join(",");
+      let res;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`);
+        if (res.status !== 429) break;
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
+      if (!res.ok) throw new Error(`elevation service returned ${res.status}`);
+      const { elevation } = await res.json();
+      batch.forEach((j, k) => (j.ele = elevation[k]));
+      done += batch.length;
+      onProgress?.(done, jobs.length);
+    };
+    const queue = batches.slice();
+    await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()); }));
+
+    lines.forEach((line, li) => {
+      const cum = cums[li];
+      const samples = jobs.filter((j) => j.line === line);
+      let s = 0;
+      line.forEach((c, i) => {
+        while (s < samples.length - 2 && cum[samples[s + 1].i] < cum[i]) s++;
+        const a = samples[s], b = samples[Math.min(s + 1, samples.length - 1)];
+        const span = cum[b.i] - cum[a.i];
+        const t = span > 0 ? Math.min(1, Math.max(0, (cum[i] - cum[a.i]) / span)) : 0;
+        c[2] = Math.round((a.ele + (b.ele - a.ele) * t) * 10) / 10;
+      });
+    });
+    return geo;
+  }
+
+  async function addElevation(r) {
+    const msg = $("route-msg");
+    msg.className = "hint";
+    const [{ geo }] = await routeData([r]);
+    const copy = JSON.parse(JSON.stringify(geo));
+    if (!Geo.hasElevation(copy)) {
+      await fillElevation(copy, (done, total) => (msg.textContent = `Looking up elevation for "${r.name}": ${done} of ${total}…`));
+    }
+    state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${r.id}`, copy, { name: r.name, role: r.role });
+    routeCache.set(r.id, copy);
+    renderRide();
+    msg.className = "hint ok";
+    msg.textContent = `Elevation added to "${r.name}".`;
+  }
 
   // ---------- preview on Google Maps (loaded only when asked for) ----------
   const MAPS_KEY = "AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg";
@@ -568,8 +652,8 @@
       const style = isHl
         ? { strokeColor: "#c76b3e", strokeWeight: 6, strokeOpacity: 1, zIndex: 3 }
         : route.role === "main"
-          ? { strokeColor: "#3b82c4", strokeWeight: 4, strokeOpacity: route.visible === false ? 0.35 : 0.9, zIndex: 2 }
-          : { strokeColor: "#9cc3e6", strokeWeight: 3, strokeOpacity: route.visible === false ? 0.35 : 0.9, zIndex: 1 };
+          ? Geo.routeLineOptions("main", route.visible === false ? 0.4 : 1)
+          : Geo.routeLineOptions("alt", route.visible === false ? 0.4 : 1);
       (geo.features || []).forEach((f) => {
         const g = f.geometry;
         const paths = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
@@ -640,7 +724,8 @@
         const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
         p.setAttribute("d", path(l.c));
         p.setAttribute("fill", "none");
-        p.setAttribute("stroke", l.role === "main" ? "#3b82c4" : "#9cc3e6");
+        p.setAttribute("stroke", l.role === "main" ? Geo.ROUTE_COLORS.main : Geo.ROUTE_COLORS.alt);
+        if (l.role !== "main") p.setAttribute("stroke-dasharray", "6 4");
         p.setAttribute("stroke-width", l.role === "main" ? "3" : "2");
         p.setAttribute("stroke-linejoin", "round");
         svg.appendChild(p);

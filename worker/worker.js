@@ -158,6 +158,7 @@ async function handleAdmin(request, env, url, p) {
       meta.role = url.searchParams.get("role") ? role : meta.role || role;
       meta.points = countPoints(geo);
       meta.firstPoint = firstPoint(geo);
+      meta.hasEle = hasEle(geo);
       meta.version = Date.now();
       if (!existing) ride.routes.push(meta);
       await saveRide(env, ride);
@@ -324,6 +325,12 @@ function checkCoords(c) {
 function countPoints(geo) {
   const n = (c) => (typeof c[0] === "number" ? 1 : c.reduce((s, x) => s + n(x), 0));
   return geo.features.reduce((s, f) => s + n(f.geometry.coordinates), 0);
+}
+
+// Coordinates may carry elevation in metres as a 3rd value.
+function hasEle(geo) {
+  const line = geo.features.find((f) => f.geometry.type === "LineString");
+  return !!line && Number.isFinite(line.geometry.coordinates[0][2]);
 }
 
 function firstPoint(geo) {

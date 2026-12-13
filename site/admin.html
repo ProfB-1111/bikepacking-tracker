@@ -132,13 +132,14 @@
     </div>
     <div class="row" style="margin-top:10px">
       <button id="btn-preview" class="small" type="button">Preview on map</button>
-      <span class="hint" style="margin:0">Blue: main · Light blue: alternate</span>
+      <span class="hint" style="margin:0">Deep blue: main · Dashed blue: alternate</span>
     </div>
     <div id="route-list" style="margin-top:10px"></div>
     <div class="row">
       <span class="btn file-btn small">Add route files (GPX, KML)<input id="route-file" type="file" multiple accept=".gpx,.kml,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml" /></span>
     </div>
     <p id="route-msg" class="hint"></p>
+    <p class="hint">Routes without elevation in the file get it looked up automatically (Copernicus DEM GLO-90 via <a href="https://open-meteo.com/">Open-Meteo</a>).</p>
 
     <h2>Ride status</h2>
     <div id="status-actions" class="row"></div>

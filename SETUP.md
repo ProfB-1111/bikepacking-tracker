@@ -34,9 +34,12 @@ Free-plan limits (100,000 Worker requests/day, 100,000 KV reads/day,
 1. **New ride** → name it.
 2. **Add route files**: one or several GPX/KML files at once (My Maps,
    Ride with GPS, Komoot, Garmin…). Each starts as a **main route**
-   (blue); untick **Main route** to make it an **alternate** (light
+   (deep blue); untick **Main route** to make it an **alternate** (dashed
    blue). Untick **Shown** to hide a route from the public map. Route
    changes save immediately.
+   Files without elevation (e.g. My Maps KML) get it looked up during the
+   upload (Copernicus DEM via Open-Meteo); routes added earlier show an
+   **Add elevation** button. Elevation drives the profile under the map.
 3. **Preview on map** shows every route over Google Maps; **Locate** (or
    tapping a line) highlights one route in orange so you can tell which
    file is which. The preview only loads Google Maps when you tap it.

@@ -6,9 +6,14 @@
  *     mainRoutes:    GeoJSON features (LineString / MultiLineString) of main routes
  *     splitSegments: fn(sortedPings) → arrays of pings with no gap/tracking-off break
  *
- *   day = { key, color, pings[], paths[{coords:[[lon,lat]…], onRoute}], meters }
- *   Each ping also gets properties.rideMeters and properties.dayMeters
- *   (distance actually ridden so far: whole ride / today).
+ *   day = { key, color, pings[], paths[{coords:[[lon,lat]…], onRoute}], meters,
+ *           ranges[{from, to}] }   ← stretches of the planned route ridden that day,
+ *                                    in metres along the whole planned route
+ *   days.route = { lines[{coords, cum, offset}], totalM }  main routes chained
+ *                start→finish (files drawn backwards are reversed)
+ *   Each ping also gets properties.rideMeters / dayMeters (distance actually
+ *   ridden so far: whole ride / today) and routeMeters (position along the
+ *   planned route, or null when off it).
  *
  * Each pair of consecutive pings is drawn along the planned route when both
  * pings sit on the same main route and the distance along it is plausible;
@@ -27,12 +32,16 @@
   const DAY_COLORS = ["#e6194b", "#7b2ff7", "#ff6d00", "#009e8e", "#d6007c", "#3d2b8f", "#ff9f00"];
 
   function build(pings, mainRoutes, splitSegments) {
-    const lines = prepareLines(mainRoutes);
+    let lines = prepareLines(mainRoutes);
     const proj = projection(lines, pings);
     lines.forEach((l) => (l.xy = l.coords.map(proj)));
+    lines = chainOrder(lines);
+    let offset = 0;
     lines.forEach((l) => {
       l.cum = [0];
       for (let i = 1; i < l.xy.length; i++) l.cum.push(l.cum[i - 1] + dist(l.xy[i - 1], l.xy[i]));
+      l.offset = offset;
+      offset += l.cum[l.cum.length - 1];
     });
 
     const snaps = new Map();
@@ -41,7 +50,7 @@
     const byKey = new Map();
     const dayOf = (p) => Geo.dateKey(Date.parse(p.properties.timestamp), p.properties.tz);
     const getDay = (key) => {
-      if (!byKey.has(key)) byKey.set(key, { key, pings: [], pieces: [], meters: 0 });
+      if (!byKey.has(key)) byKey.set(key, { key, pings: [], pieces: [], meters: 0, ranges: [] });
       return byKey.get(key);
     };
     pings.forEach((p) => getDay(dayOf(p)).pings.push(p));
@@ -66,6 +75,10 @@
               ? line.coords.slice(sa.vi, sb.vi + 1)
               : line.coords.slice(sb.vi, sa.vi + 1).reverse();
             day.pieces.push({ coords: coords.length > 1 ? coords : [coords[0], coords[0]], onRoute: true });
+            day.ranges.push({
+              from: line.offset + Math.min(line.cum[sa.vi], line.cum[sb.vi]),
+              to: line.offset + Math.max(line.cum[sa.vi], line.cum[sb.vi]),
+            });
             day.meters += along;
             running += along;
             rideM.set(b, running);
@@ -85,8 +98,10 @@
 
     // Per ping: rideMeters (ridden so far) and dayMeters (ridden so far today,
     // measured from the last ping before the day began, matching day.meters).
-    pings.forEach((p, i) => {
+    pings.forEach((p) => {
       p.properties.rideMeters = rideM.get(p) ?? 0;
+      const sn = snaps.get(p);
+      p.properties.routeMeters = sn && sn.d <= ON_ROUTE_M ? lines[sn.li].offset + lines[sn.li].cum[sn.vi] : null;
     });
     const firstIndex = new Map();
     pings.forEach((p, i) => { const k = dayOf(p); if (!firstIndex.has(k)) firstIndex.set(k, i); });
@@ -102,7 +117,41 @@
       d.paths = mergePieces(d.pieces);
       delete d.pieces;
     });
+    days.route = { lines: lines.map(({ coords, cum, offset }) => ({ coords, cum, offset })), totalM: offset };
     return days;
+  }
+
+  // Orders the main-route lines start→finish: the route's start is the line
+  // end farthest from every other line's ends; then each next line is the one
+  // with an end nearest the current finish, reversed if drawn the other way.
+  function chainOrder(lines) {
+    if (lines.length < 2) return lines;
+    const ends = (l) => [l.xy[0], l.xy[l.xy.length - 1]];
+    const reverse = (l) => ({ coords: l.coords.slice().reverse(), xy: l.xy.slice().reverse() });
+    let start = null;
+    lines.forEach((l, i) => {
+      ends(l).forEach((pt, which) => {
+        let near = Infinity;
+        lines.forEach((o, j) => { if (j !== i) ends(o).forEach((q) => (near = Math.min(near, dist(pt, q)))); });
+        if (!start || near > start.near) start = { i, which, near };
+      });
+    });
+    const rest = lines.slice();
+    let cur = rest.splice(start.i, 1)[0];
+    if (start.which === 1) cur = reverse(cur);
+    const out = [cur];
+    while (rest.length) {
+      const tip = cur.xy[cur.xy.length - 1];
+      let best = null;
+      rest.forEach((l, i) => ends(l).forEach((q, which) => {
+        const d = dist(tip, q);
+        if (!best || d < best.d) best = { i, which, d };
+      }));
+      cur = rest.splice(best.i, 1)[0];
+      if (best.which === 1) cur = reverse(cur);
+      out.push(cur);
+    }
+    return out;
   }
 
   // Joins pieces that continue each other into longer polylines (fewer map objects).
