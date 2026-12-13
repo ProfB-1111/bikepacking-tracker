@@ -175,6 +175,9 @@ html, body {
   text-align: left;
 }
 
+.photo-item.video { position: relative; }
+.photo-item.video::after { content: "▶"; position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 22px; text-align: center; }
+
 .photo-item img {
   border-bottom: 3px solid var(--day, transparent);
   width: 96px;
@@ -258,6 +261,9 @@ html, body {
 /* Google Maps info window content (light background) */
 .photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 80vw); }
 .photo-infowindow img { width: 100%; max-height: 62svh; object-fit: contain; background: #eef0ee; border-radius: 4px; display: block; margin-bottom: 6px; }
+.photo-infowindow .video-still { position: relative; display: block; }
+.photo-infowindow .video-still::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -60%); width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 24px; line-height: 56px; text-align: center; }
+.photo-infowindow iframe { width: 100%; aspect-ratio: 16 / 9; max-height: 62svh; border: 0; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
 .photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
 .photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }
 
