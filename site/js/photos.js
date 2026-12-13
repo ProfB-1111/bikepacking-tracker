@@ -59,7 +59,7 @@ async function fetchAllPhotoFiles(folderId) {
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed = false`,
-      fields: "nextPageToken,files(id,name,mimeType,thumbnailLink,modifiedTime,imageMediaMetadata(time),videoMediaMetadata(durationMillis))",
+      fields: "nextPageToken,files(id,name,mimeType,thumbnailLink,modifiedTime,imageMediaMetadata(time),videoMediaMetadata(durationMillis,width,height))",
       key: DRIVE_API_KEY,
       pageSize: "1000",
     });
@@ -182,22 +182,39 @@ function buildInfoWindowContent(photo) {
   link.appendChild(img);
   wrap.appendChild(link);
   if (photo.video) {
-    // Tap the still to play it here (Drive's player); the link opens it full size.
+    // Tap the still to play it here: muted (wind noise), whole frame visible,
+    // unmute from the controls. Falls back to Drive's own player.
     link.classList.add("video-still");
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      const frame = document.createElement("iframe");
-      frame.src = `https://drive.google.com/file/d/${encodeURIComponent(photo.id)}/preview`;
-      frame.allow = "autoplay; fullscreen";
-      frame.allowFullscreen = true;
-      frame.title = photo.name;
-      link.replaceWith(frame);
+      const video = document.createElement("video");
+      video.src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(photo.id)}?alt=media&key=${DRIVE_API_KEY}`;
+      video.poster = img.src;
+      video.muted = true;
+      video.defaultMuted = true;
+      video.autoplay = true;
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.addEventListener("error", () => {
+        const frame = document.createElement("iframe");
+        frame.src = `https://drive.google.com/file/d/${encodeURIComponent(photo.id)}/preview`;
+        frame.allow = "autoplay; fullscreen";
+        frame.allowFullscreen = true;
+        frame.title = photo.name;
+        if (photo.width && photo.height) {
+          frame.style.aspectRatio = `${photo.width} / ${photo.height}`;
+          if (photo.height > photo.width) Object.assign(frame.style, { width: "auto", height: "min(62svh, 520px)", margin: "0 auto 6px" });
+        }
+        video.replaceWith(frame);
+      }, { once: true });
+      link.replaceWith(video);
     });
   }
   const time = document.createElement("div");
   time.className = "photo-time";
   const dur = photo.video && photo.durationMs ? ` · ${fmtDuration(photo.durationMs)}` : "";
-  time.textContent = `${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)}${dur} · ${photo.video ? "tap to play" : "tap photo for full size"}`;
+  time.textContent = `${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)}${dur} · ${photo.video ? "tap to play (muted)" : "tap photo for full size"}`;
   wrap.appendChild(time);
   if (photo.approximate) {
     const note = document.createElement("div");
@@ -326,6 +343,8 @@ async function initPhotos() {
         video,
         timeFromName: video && /(PXL|VID)_\d{8}_\d{6}/.test(file.name || ""),
         durationMs: Number(file.videoMediaMetadata?.durationMillis) || 0,
+        width: Number(file.videoMediaMetadata?.width) || 0,
+        height: Number(file.videoMediaMetadata?.height) || 0,
         id: file.id,
         name: file.name,
         thumbnailLink: file.thumbnailLink,
