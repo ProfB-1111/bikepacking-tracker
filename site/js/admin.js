@@ -494,7 +494,7 @@
         const geo = Geo.parseRoute(await file.text(), file.name);
         if (!Geo.hasElevation(geo)) {
           try {
-            await fillElevation(geo, (done, total) => (msg.textContent = `Looking up elevation for ${file.name}: ${done} of ${total}…`));
+            await fillElevation(geo, (t) => (msg.textContent = `Elevation for ${file.name}: ${t}`));
           } catch (e) {
             toast(`No elevation for ${file.name}: ${e.message}`, true); // upload anyway, it can be added later
           }
@@ -517,42 +517,63 @@
   });
 
   // ---------- route elevation (Copernicus DEM GLO-90 via Open-Meteo) ----------
-  // Samples every ~150 m along each line (≤100 points per request, 4 at a
-  // time) and interpolates the rest by distance. Mutates geo in place.
-  const ELE_SPACING_M = 150;
+  // Open-Meteo's free tier allows < 600 calls/min, < 5,000/hour and
+  // < 10,000/day, and each point counts as a call. So: at most
+  // MAX_ELE_SAMPLES points per route (every 150 m on short routes, wider on
+  // long ones; the rest is interpolated by distance), sent 100 at a time,
+  // paced to ~500 points a minute, waiting a minute on a 429.
+  // Mutates geo in place. onProgress(text) reports what's happening.
+  const MIN_ELE_SPACING_M = 150;
+  const MAX_ELE_SAMPLES = 1500;
+  const ELE_REQUEST_GAP_MS = 12000; // 100 points every 12 s ≈ 500/min
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   async function fillElevation(geo, onProgress) {
     const lines = geo.features.filter((f) => f.geometry.type === "LineString").map((f) => f.geometry.coordinates);
-    const jobs = []; // { line, idx }
     const cums = lines.map((line) => {
       const lat0 = (line[0][1] * Math.PI) / 180, kx = 111320 * Math.cos(lat0), ky = 110540;
       const cum = [0];
       for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot((line[i][0] - line[i - 1][0]) * kx, (line[i][1] - line[i - 1][1]) * ky));
+      return cum;
+    });
+    const totalM = cums.reduce((sum, c) => sum + c[c.length - 1], 0);
+    const spacing = Math.max(MIN_ELE_SPACING_M, totalM / MAX_ELE_SAMPLES);
+
+    const jobs = []; // { line, i }
+    lines.forEach((line, li) => {
       let next = 0;
       line.forEach((c, i) => {
-        if (cum[i] >= next || i === line.length - 1) { jobs.push({ line, i }); next = cum[i] + ELE_SPACING_M; }
+        if (cums[li][i] >= next || i === line.length - 1) { jobs.push({ line, i }); next = cums[li][i] + spacing; }
       });
-      return cum;
     });
     const batches = [];
     for (let k = 0; k < jobs.length; k += 100) batches.push(jobs.slice(k, k + 100));
-    let done = 0;
-    const run = async (batch) => {
+
+    for (let b = 0; b < batches.length; b++) {
+      const batch = batches[b];
       const lat = batch.map((j) => j.line[j.i][1].toFixed(5)).join(",");
       const lon = batch.map((j) => j.line[j.i][0].toFixed(5)).join(",");
+      const left = Math.ceil(((batches.length - b) * ELE_REQUEST_GAP_MS) / 60000);
+      onProgress?.(`${b * 100} of ${jobs.length} points, about ${left} min left…`);
+      const started = Date.now();
       let res;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 4; attempt++) {
         res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`);
         if (res.status !== 429) break;
-        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        for (let w = 65; w > 0; w -= 5) {
+          onProgress?.(`the elevation service asked us to slow down, retrying in ${w} s…`);
+          await sleep(5000);
+        }
       }
-      if (!res.ok) throw new Error(`elevation service returned ${res.status}`);
+      if (!res.ok) {
+        throw new Error(res.status === 429
+          ? "the elevation service's free limit is used up for now. Try again in an hour."
+          : `elevation service returned ${res.status}`);
+      }
       const { elevation } = await res.json();
       batch.forEach((j, k) => (j.ele = elevation[k]));
-      done += batch.length;
-      onProgress?.(done, jobs.length);
-    };
-    const queue = batches.slice();
-    await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()); }));
+      if (b < batches.length - 1) await sleep(Math.max(0, ELE_REQUEST_GAP_MS - (Date.now() - started)));
+    }
 
     lines.forEach((line, li) => {
       const cum = cums[li];
@@ -575,7 +596,7 @@
     const [{ geo }] = await routeData([r]);
     const copy = JSON.parse(JSON.stringify(geo));
     if (!Geo.hasElevation(copy)) {
-      await fillElevation(copy, (done, total) => (msg.textContent = `Looking up elevation for "${r.name}": ${done} of ${total}…`));
+      await fillElevation(copy, (t) => (msg.textContent = `Elevation for "${r.name}": ${t}`));
     }
     state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${r.id}`, copy, { name: r.name, role: r.role });
     routeCache.set(r.id, copy);
