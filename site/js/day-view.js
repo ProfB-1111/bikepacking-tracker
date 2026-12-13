@@ -1,22 +1,17 @@
 /**
  * day-view.js
  *
- * Groups GPS pings by the rider's local calendar day (timezone from each
- * ping's position, set in map-init.js) and highlights the selected day in
- * green on the map.
+ * Draws the ride's progress over the planned route, one colour per day
+ * (see progress.js). Tap a coloured line or a day in the list to focus on
+ * that day: its GPS pings show as dots, other days fade, the map zooms in.
+ * "Whole route" (zoom-controls.js) clears the focus.
  */
+
+const CASING = { strokeColor: "#ffffff", strokeOpacity: 0.85, strokeWeight: 8 };
+const FADED_OPACITY = 0.3;
 
 function localDateKey(utcMs, tz) {
   return Geo.dateKey(typeof utcMs === "number" ? utcMs : Date.parse(utcMs), tz);
-}
-
-function groupFeaturesByDay(features) {
-  const groups = {};
-  features.forEach((f) => {
-    const key = localDateKey(f.properties.timestamp, f.properties.tz);
-    (groups[key] = groups[key] || []).push(f);
-  });
-  return groups;
 }
 
 function dayLabel(key) {
@@ -24,14 +19,105 @@ function dayLabel(key) {
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(Date.UTC(y, m - 1, d));
 }
 
-// preserveSelection keeps the selected day across re-renders (photo-only
-// days merged in, or a live refresh) instead of jumping to the latest day.
-function renderDayList(groups, preserveSelection) {
+function miles(meters) {
+  const mi = meters / 1609.344;
+  return mi < 10 ? mi.toFixed(1) : Math.round(mi).toString();
+}
+
+function mainRouteFeatures() {
+  return (window.tracker.ride?.routes || [])
+    .filter((r) => r.role === "main")
+    .flatMap((r) => r.data.features);
+}
+
+// ---------- build + draw ----------
+
+function buildDays() {
+  const pings = sortedTrackFeatures(window.tracker.trackData.features);
+  const days = Progress.build(pings, mainRouteFeatures(), splitIntoTrackSegments);
+  // Days that only have photos (tracker off) still get a list entry.
+  (window.tracker.photoDayKeys || []).forEach((k) => {
+    if (!days.some((d) => d.key === k)) days.push({ key: k, color: "#888888", pings: [], paths: [], meters: 0 });
+  });
+  days.sort((a, b) => a.key.localeCompare(b.key));
+  window.tracker.days = days;
+  window.tracker.dayGroups = Object.fromEntries(days.map((d) => [d.key, d.pings]));
+  return days;
+}
+
+function clearDayDrawing() {
+  (window.tracker.dayLines || []).forEach((l) => l.line.setMap(null));
+  (window.tracker.dayDots || []).forEach((m) => m.setMap(null));
+  window.tracker.dayLines = [];
+  window.tracker.dayDots = [];
+}
+
+function drawDays() {
+  clearDayDrawing();
+  const map = window.tracker.map;
+  window.tracker.days.forEach((day) => {
+    day.paths.forEach((p) => {
+      const path = p.coords.map((c) => ({ lat: c[1], lng: c[0] }));
+      const casing = new google.maps.Polyline({ path, ...CASING, zIndex: 3, map });
+      const line = new google.maps.Polyline({ path, strokeColor: day.color, strokeOpacity: 1, strokeWeight: 4.5, zIndex: 4, map });
+      [casing, line].forEach((l) => l.addListener("click", () => selectDay(day.key, true)));
+      window.tracker.dayLines.push({ line: casing, day: day.key, casing: true, onRoute: p.onRoute });
+      window.tracker.dayLines.push({ line, day: day.key, casing: false, onRoute: p.onRoute });
+    });
+  });
+  applyFocus();
+}
+
+// Fades other days; in a focused day, straight (off-route) joins are hidden
+// and the actual GPS pings are shown as dots instead.
+function applyFocus() {
+  const focus = window.tracker.currentDayKey;
+  const map = window.tracker.map;
+  (window.tracker.dayDots || []).forEach((m) => m.setMap(null));
+  window.tracker.dayDots = [];
+
+  window.tracker.dayLines.forEach(({ line, day, casing, onRoute }) => {
+    const isFocus = day === focus;
+    const hideStraight = isFocus && !onRoute;
+    line.setOptions({
+      strokeOpacity: hideStraight ? 0 : !focus || isFocus ? (casing ? 0.85 : 1) : casing ? 0.2 : FADED_OPACITY,
+      strokeWeight: casing ? (isFocus ? 10 : 8) : isFocus ? 6 : 4.5,
+      zIndex: (isFocus ? 6 : 3) + (casing ? 0 : 1),
+    });
+  });
+
+  if (!focus) return;
+  const day = window.tracker.days.find((d) => d.key === focus);
+  window.tracker.dayDots = (day?.pings || []).map((f) => {
+    const t = Date.parse(f.properties.timestamp);
+    const off = isTrackingOffEvent(f);
+    return new google.maps.Marker({
+      position: { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] },
+      map,
+      zIndex: 8,
+      title: `${Geo.clock(t, f.properties.tz)} ${Geo.tzLabel(t, f.properties.tz)}${off ? " · tracking off" : ""}`,
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: off ? 6 : 4.5,
+        fillColor: off ? "#ffffff" : day.color,
+        fillOpacity: 1,
+        strokeColor: off ? day.color : "#ffffff",
+        strokeWeight: 2,
+      },
+    });
+  });
+}
+
+// ---------- list ----------
+
+function renderDayList() {
   const container = document.getElementById("day-list");
   container.innerHTML = "";
+  const days = window.tracker.days || [];
+  const total = document.getElementById("days-total");
 
-  const sortedKeys = Object.keys(groups).sort();
-  if (!sortedKeys.length) {
+  if (!days.length) {
+    if (total) total.textContent = "";
     const p = document.createElement("p");
     p.className = "muted";
     p.textContent = window.tracker.ride?.status === "planned" ? "Days appear once the ride starts." : "No GPS points for this ride.";
@@ -39,75 +125,76 @@ function renderDayList(groups, preserveSelection) {
     return;
   }
 
-  sortedKeys.forEach((key) => {
+  const totalMeters = days.reduce((s, d) => s + d.meters, 0);
+  if (total) total.textContent = totalMeters ? ` · ≈ ${miles(totalMeters)} mi` : "";
+  const photoCounts = window.tracker.photoCountsByDay || {};
+
+  days.forEach((day) => {
     const item = document.createElement("button");
     item.type = "button";
-    item.className = "day-item";
-    item.dataset.dayKey = key;
-    const count = groups[key].length;
-    item.textContent = dayLabel(key) + " ";
-    const pts = document.createElement("span");
-    pts.className = "pts";
-    pts.textContent = count ? `${count} pts` : "photos";
-    item.appendChild(pts);
-    item.addEventListener("click", () => selectDay(key, groups[key], item, true));
+    item.className = "day-item" + (day.key === window.tracker.currentDayKey ? " active" : "");
+    item.dataset.dayKey = day.key;
+    item.style.setProperty("--day", day.color);
+
+    const name = document.createElement("span");
+    name.className = "day-name";
+    name.textContent = dayLabel(day.key);
+    const meta = document.createElement("span");
+    meta.className = "pts";
+    const n = photoCounts[day.key] || 0;
+    const parts = [];
+    if (day.meters) parts.push(`≈ ${miles(day.meters)} mi`);
+    if (n) parts.push(`${n} photo${n === 1 ? "" : "s"}`);
+    meta.textContent = parts.join(" · ") || (day.pings.length ? "short stop" : "no GPS");
+    item.append(name, meta);
+    item.addEventListener("click", () => selectDay(day.key === window.tracker.currentDayKey ? null : day.key, true));
     container.appendChild(item);
   });
-
-  const keepKey = preserveSelection && window.tracker.currentDayKey && groups[window.tracker.currentDayKey];
-  const keyToSelect = keepKey ? window.tracker.currentDayKey : sortedKeys[sortedKeys.length - 1];
-  const itemToSelect = container.querySelector(`[data-day-key="${keyToSelect}"]`);
-  selectDay(keyToSelect, groups[keyToSelect], itemToSelect, !preserveSelection);
 }
 
-function selectDay(dayKey, dayFeatures, itemEl, fit) {
-  document.querySelectorAll(".day-item").forEach((el) => el.classList.remove("active"));
-  if (itemEl) {
-    itemEl.classList.add("active");
-    // Phone: bring the chip into the sideways-scrolling row without moving the page.
-    const row = itemEl.parentElement;
-    if (row.scrollWidth > row.clientWidth) row.scrollLeft = itemEl.offsetLeft - row.offsetLeft - 12;
+// key = null shows the whole ride again.
+function selectDay(key, fit) {
+  window.tracker.currentDayKey = key;
+  document.querySelectorAll(".day-item").forEach((el) => el.classList.toggle("active", el.dataset.dayKey === key));
+  const item = key && document.querySelector(`.day-item[data-day-key="${key}"]`);
+  if (item) {
+    const row = item.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = item.offsetLeft - row.offsetLeft - 12;
   }
+  applyFocus();
 
-  const map = window.tracker.map;
-  (window.tracker.dayPolylines || []).forEach((line) => line.setMap(null));
-
-  const sorted = sortedTrackFeatures(dayFeatures);
-  window.tracker.dayPolylines = splitIntoTrackSegments(sorted).map((seg) => {
-    const line = new google.maps.Polyline({
-      path: featuresToPath(seg),
-      strokeColor: "#4caf6a",
-      strokeOpacity: 1,
-      strokeWeight: 5,
-      zIndex: 4,
-    });
-    line.setMap(map);
-    return line;
-  });
-  window.tracker.currentDayKey = dayKey;
-
-  if (fit && sorted.length) {
+  if (fit && key) {
+    const day = window.tracker.days.find((d) => d.key === key);
     const bounds = new google.maps.LatLngBounds();
-    sorted.forEach((f) => bounds.extend({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
-    fitBoundsClamped(map, bounds, 15);
+    let any = false;
+    day.pings.forEach((f) => { bounds.extend({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }); any = true; });
+    day.paths.forEach((p) => p.coords.forEach((c) => { bounds.extend({ lat: c[1], lng: c[0] }); any = true; }));
+    (window.tracker.photos || []).filter((ph) => ph.dayKey === key).forEach((ph) => { bounds.extend({ lat: ph.lat, lng: ph.lng }); any = true; });
+    if (any) fitBoundsClamped(window.tracker.map, bounds, 14);
   }
-
-  document.dispatchEvent(new CustomEvent("tracker:day-selected", { detail: { dayKey, fit } }));
+  document.dispatchEvent(new CustomEvent("tracker:day-selected", { detail: { dayKey: key, fit } }));
 }
 
-function rebuildDays(preserveSelection) {
-  const groups = groupFeaturesByDay(window.tracker.trackData.features);
-  (window.tracker.photoDayKeys || []).forEach((k) => (groups[k] = groups[k] || []));
-  window.tracker.dayGroups = groups;
-  renderDayList(groups, preserveSelection);
+function rebuildDays() {
+  buildDays();
+  if (window.tracker.currentDayKey && !window.tracker.days.some((d) => d.key === window.tracker.currentDayKey)) {
+    window.tracker.currentDayKey = null;
+  }
+  drawDays();
+  renderDayList();
 }
 
-document.addEventListener("tracker:data-loaded", () => rebuildDays(false));
-document.addEventListener("tracker:track-updated", () => rebuildDays(true));
+window.tracker.clearDaySelection = () => selectDay(null, false);
 
-// Called by photos.js: folds in days that have photos but no pings.
-window.tracker.addPhotoOnlyDays = function (dayKeys) {
-  window.tracker.photoDayKeys = dayKeys;
-  const groups = window.tracker.dayGroups || {};
-  if (dayKeys.some((k) => !groups[k])) rebuildDays(true);
+document.addEventListener("tracker:data-loaded", rebuildDays);
+document.addEventListener("tracker:track-updated", rebuildDays);
+
+// Called by photos.js once photos are placed.
+window.tracker.setPhotoDays = function (countsByDay) {
+  window.tracker.photoCountsByDay = countsByDay;
+  const keys = Object.keys(countsByDay);
+  const missing = keys.some((k) => !(window.tracker.days || []).some((d) => d.key === k));
+  window.tracker.photoDayKeys = keys;
+  if (missing) rebuildDays();
+  else renderDayList();
 };

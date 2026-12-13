@@ -1,0 +1,138 @@
+/**
+ * progress.js — turns GPS pings into per-day progress along the planned route.
+ *
+ *   Progress.build(pings, mainRoutes, splitSegments) → days[]
+ *     pings:         sorted GeoJSON Point features with properties.timestamp + tz
+ *     mainRoutes:    GeoJSON features (LineString / MultiLineString) of main routes
+ *     splitSegments: fn(sortedPings) → arrays of pings with no gap/tracking-off break
+ *
+ *   day = { key, color, pings[], paths[{coords:[[lon,lat]…], onRoute}], meters }
+ *
+ * Each pair of consecutive pings is drawn along the planned route when both
+ * pings sit on the same main route and the distance along it is plausible;
+ * otherwise as a straight line (detours, towns, off-route riding). Distance
+ * per day comes from the same pieces, so on-route miles follow the roads.
+ */
+(function () {
+  const ON_ROUTE_M = 500;      // ping within this of a main route counts as on it
+  const DETOUR_FACTOR = 2.5;   // route distance may be ≤ 2.5× straight distance + 1 km
+  const DETOUR_SLACK_M = 1000;
+
+  // Picked to stand out on terrain maps (tans, greens, greys) and from the
+  // blue planned route; every day line also gets a white casing. Seven, so
+  // a colour repeats only after a week and neighbouring days always differ
+  // (including the wrap from the last colour back to the first).
+  const DAY_COLORS = ["#e6194b", "#7b2ff7", "#ff6d00", "#009e8e", "#d6007c", "#3d2b8f", "#ff9f00"];
+
+  function build(pings, mainRoutes, splitSegments) {
+    const lines = prepareLines(mainRoutes);
+    const proj = projection(lines, pings);
+    lines.forEach((l) => (l.xy = l.coords.map(proj)));
+    lines.forEach((l) => {
+      l.cum = [0];
+      for (let i = 1; i < l.xy.length; i++) l.cum.push(l.cum[i - 1] + dist(l.xy[i - 1], l.xy[i]));
+    });
+
+    const snaps = new Map();
+    pings.forEach((p) => snaps.set(p, snap(proj(p.geometry.coordinates), lines)));
+
+    const byKey = new Map();
+    const dayOf = (p) => Geo.dateKey(Date.parse(p.properties.timestamp), p.properties.tz);
+    const getDay = (key) => {
+      if (!byKey.has(key)) byKey.set(key, { key, pings: [], pieces: [], meters: 0 });
+      return byKey.get(key);
+    };
+    pings.forEach((p) => getDay(dayOf(p)).pings.push(p));
+
+    splitSegments(pings).forEach((seg) => {
+      for (let i = 1; i < seg.length; i++) {
+        const a = seg[i - 1], b = seg[i];
+        const day = getDay(dayOf(b)); // a pair crossing midnight counts for the later day
+        const sa = snaps.get(a), sb = snaps.get(b);
+        const straight = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
+        const onA = sa && sa.d <= ON_ROUTE_M, onB = sb && sb.d <= ON_ROUTE_M;
+        if (onA && onB && sa.li === sb.li) {
+          const line = lines[sa.li];
+          const along = Math.abs(line.cum[sb.vi] - line.cum[sa.vi]);
+          if (along <= DETOUR_FACTOR * straight + DETOUR_SLACK_M) {
+            const coords = sa.vi <= sb.vi
+              ? line.coords.slice(sa.vi, sb.vi + 1)
+              : line.coords.slice(sb.vi, sa.vi + 1).reverse();
+            day.pieces.push({ coords: coords.length > 1 ? coords : [coords[0], coords[0]], onRoute: true });
+            day.meters += along;
+            continue;
+          }
+        }
+        // Off route: join the pings, using the snapped point for an on-route end
+        // so the line meets the coloured route without a gap.
+        const pa = onA ? lines[sa.li].coords[sa.vi] : a.geometry.coordinates;
+        const pb = onB ? lines[sb.li].coords[sb.vi] : b.geometry.coordinates;
+        day.pieces.push({ coords: [pa, pb], onRoute: false });
+        day.meters += straight;
+      }
+    });
+
+    const days = [...byKey.values()].sort((x, y) => x.key.localeCompare(y.key));
+    days.forEach((d, i) => {
+      d.color = DAY_COLORS[i % DAY_COLORS.length];
+      d.paths = mergePieces(d.pieces);
+      delete d.pieces;
+    });
+    return days;
+  }
+
+  // Joins pieces that continue each other into longer polylines (fewer map objects).
+  function mergePieces(pieces) {
+    const paths = [];
+    pieces.forEach((p) => {
+      const last = paths[paths.length - 1];
+      const end = last && last.coords[last.coords.length - 1];
+      if (last && last.onRoute === p.onRoute && end[0] === p.coords[0][0] && end[1] === p.coords[0][1]) {
+        last.coords.push(...p.coords.slice(1));
+      } else {
+        paths.push({ coords: p.coords.slice(), onRoute: p.onRoute });
+      }
+    });
+    return paths;
+  }
+
+  function prepareLines(features) {
+    const lines = [];
+    (features || []).forEach((f) => {
+      const g = f.geometry || {};
+      if (g.type === "LineString") lines.push({ coords: g.coordinates });
+      if (g.type === "MultiLineString") g.coordinates.forEach((c) => lines.push({ coords: c }));
+    });
+    return lines.filter((l) => l.coords.length > 1);
+  }
+
+  // Local flat projection in metres, centred on the data.
+  function projection(lines, pings) {
+    let sum = 0, n = 0;
+    pings.forEach((p) => { sum += p.geometry.coordinates[1]; n++; });
+    if (!n) lines.forEach((l) => { sum += l.coords[0][1]; n++; });
+    const lat0 = ((n ? sum / n : 0) * Math.PI) / 180;
+    const kx = 111320 * Math.cos(lat0), ky = 110540;
+    return (c) => [c[0] * kx, c[1] * ky];
+  }
+
+  function snap(xy, lines) {
+    let best = null;
+    lines.forEach((l, li) => {
+      const pts = l.xy;
+      for (let vi = 0; vi < pts.length; vi++) {
+        const dx = pts[vi][0] - xy[0], dy = pts[vi][1] - xy[1];
+        const d2 = dx * dx + dy * dy;
+        if (!best || d2 < best.d2) best = { li, vi, d2 };
+      }
+    });
+    if (best) best.d = Math.sqrt(best.d2);
+    return best;
+  }
+
+  function dist(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+  window.Progress = { build, DAY_COLORS };
+})();

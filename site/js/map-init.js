@@ -20,7 +20,6 @@ window.tracker = {
   routeData: null,      // GeoJSON of all visible routes (for bounds)
   trackData: null,      // GeoJSON of GPS pings, each with properties.tz
   routePolylines: [],
-  trackPolylines: [],
   dayPolylines: [],
   latestMarker: null,
 };
@@ -56,11 +55,22 @@ async function loadJSON(url) {
   return res.json();
 }
 
-function setStatus(text, live) {
+// state: "riding" | "stopped" | "quiet" | "waiting" | "" (styles the dot)
+function setStatus(text, state) {
   const el = document.getElementById("status-line");
   if (!el) return;
   el.textContent = text;
-  el.classList.toggle("live", !!live);
+  el.dataset.state = state || "";
+}
+
+function updateStatus() {
+  const { ride, trackData } = window.tracker;
+  if (ride.status === "live") {
+    const s = liveState(ride, trackData);
+    setStatus(s.text, s.state);
+  } else {
+    setStatus(statusText(ride, trackData), "");
+  }
 }
 
 function apiBase() {
@@ -222,33 +232,41 @@ function splitIntoTrackSegments(sortedFeatures) {
   return segments;
 }
 
+// Orange bicycle with a white outline (an emoji can't be recoloured and
+// looks different on every phone).
+const BIKE_ICON_URL = (() => {
+  const shape =
+    '<circle cx="11" cy="23" r="7.5"/><circle cx="35" cy="23" r="7.5"/>' +
+    '<path d="M11 23 L18 11 L30 11 L35 23 M18 11 L23 23 L11 23 M23 23 L30 11 M15 7 L21 7 M30 11 L28.5 6 L33 6"/>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="46" height="34" viewBox="0 0 46 34">' +
+    `<g fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">${shape}</g>` +
+    `<g fill="none" stroke="#ff6a00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${shape}</g>` +
+    '<circle cx="23" cy="23" r="2.2" fill="#ff6a00"/></svg>';
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+})();
+
+// The coloured day lines are drawn by day-view.js; this only places the
+// current-position bike.
 function renderTrack(map, trackData) {
-  window.tracker.trackPolylines.forEach((l) => l.setMap(null));
   if (window.tracker.latestMarker) window.tracker.latestMarker.setMap(null);
-
-  const sorted = sortedTrackFeatures(trackData.features);
-  window.tracker.trackPolylines = splitIntoTrackSegments(sorted).map((seg) => {
-    const line = new google.maps.Polyline({
-      path: featuresToPath(seg),
-      strokeColor: "#6b7478",
-      strokeOpacity: 0.9,
-      strokeWeight: 3,
-      zIndex: 3,
-    });
-    line.setMap(map);
-    return line;
+  const last = sortedTrackFeatures(trackData.features).at(-1);
+  if (!last) {
+    window.tracker.latestMarker = null;
+    return;
+  }
+  const t = Date.parse(last.properties.timestamp);
+  window.tracker.latestMarker = new google.maps.Marker({
+    position: { lat: last.geometry.coordinates[1], lng: last.geometry.coordinates[0] },
+    map,
+    title: `Last position ${Geo.dateKey(t, last.properties.tz)} ${Geo.clock(t, last.properties.tz)} ${Geo.tzLabel(t, last.properties.tz)}`,
+    zIndex: 30,
+    icon: {
+      url: BIKE_ICON_URL,
+      scaledSize: new google.maps.Size(46, 34),
+      anchor: new google.maps.Point(23, 30),
+    },
   });
-
-  const last = sorted[sorted.length - 1];
-  window.tracker.latestMarker = last
-    ? new google.maps.Marker({
-        position: { lat: last.geometry.coordinates[1], lng: last.geometry.coordinates[0] },
-        map,
-        title: `Last ping ${Geo.dateKey(Date.parse(last.properties.timestamp), last.properties.tz)} ${Geo.clock(Date.parse(last.properties.timestamp), last.properties.tz)}`,
-        zIndex: 10,
-        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#c76b3e", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
-      })
-    : null;
 }
 
 // fitBounds() on a single point zooms to building level; clamp it.
@@ -290,15 +308,33 @@ function statusText(ride, trackData) {
     return `Starts ${label}`;
   }
   const n = trackData.features.length;
-  if (ride.status === "archived") return n ? `${n} GPS points` : "No GPS points";
-  if (!n) return "Live · waiting for the first ping";
+  if (ride.status === "archived") return n ? "Ride finished" : "No GPS points";
+  return liveState(ride, trackData).text;
+}
 
+// What the rider is doing right now, from the newest ping:
+//   riding  – pings arriving on schedule
+//   stopped – "Tracking turned off from device" (done for the day)
+//   quiet   – pings overdue with no "off" event (no sky view, battery…)
+function liveState(ride, trackData) {
   const last = sortedTrackFeatures(trackData.features).at(-1);
+  if (!last) return { state: "waiting", text: "Live · waiting for the first ping" };
   const t = Date.parse(last.properties.timestamp);
+  const tz = last.properties.tz;
   const minutes = Math.round((Date.now() - t) / 60000);
   const age = minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
-  const off = isTrackingOffEvent(last) ? " · tracking paused" : "";
-  return `Live · last ping ${age} ago${off}`;
+  const when = `${Geo.clock(t, tz)} ${Geo.tzLabel(t, tz)}`;
+
+  if (isTrackingOffEvent(last)) {
+    const today = Geo.dateKey(Date.now(), tz) === Geo.dateKey(t, tz);
+    return {
+      state: "stopped",
+      text: today ? `Done riding for today · stopped ${when}` : `Not riding · tracking off since ${localDateKey(t, tz).slice(5)} ${when}`,
+    };
+  }
+  const iv = ride.intervalMin || DEFAULT_INTERVAL_MIN;
+  if (minutes > 3 * iv + 2) return { state: "quiet", text: `No update for ${age} · last at ${when}` };
+  return { state: "riding", text: `Riding · last update ${age} ago` };
 }
 
 function renderRidePicker(rides, current) {
@@ -363,7 +399,7 @@ async function initMap() {
     window.tracker.routePolylines = renderRoutes(map, ride.routes);
     renderTrack(map, trackData);
     fitToAllData(map, window.tracker.routeData, trackData);
-    setStatus(statusText(ride, trackData), ride.status === "live");
+    updateStatus();
 
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
     if (ride.status === "live") startLiveUpdates();
@@ -434,7 +470,7 @@ async function refreshLive() {
   } catch (err) {
     console.error(err);
   }
-  setStatus(statusText(ride, window.tracker.trackData), true);
+  updateStatus();
 }
 
 function mmss(ms) {
@@ -448,11 +484,11 @@ function renderCountdown() {
   el.hidden = false;
   const now = Date.now();
   if (live.checking) el.textContent = "Checking for an update…";
-  else if (!live.expected) el.textContent = `Tracking paused · next check ${mmss(live.due - now)}`;
+  else if (!live.expected) el.textContent = `Next check ${mmss(live.due - now)}`;
   else if (now < live.expected) el.textContent = `Next update ~${mmss(live.expected - now)}`;
   else el.textContent = "Update due · checking shortly";
   // Keep "last ping N min ago" current without any network request.
-  if (now % 30000 < 1000) setStatus(statusText(window.tracker.ride, window.tracker.trackData), true);
+  if (now % 30000 < 1000) updateStatus();
 }
 
 // Exposed globally for the Google Maps API callback in index.html

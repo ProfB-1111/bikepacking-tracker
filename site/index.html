@@ -27,7 +27,7 @@
       <p id="ride-note" class="ride-note"></p>
 
       <section class="panel">
-        <h2>Days</h2>
+        <h2>Days<span id="days-total"></span></h2>
         <div id="day-list" class="day-list">
           <!-- populated by day-view.js -->
         </div>
@@ -42,9 +42,8 @@
 
       <p class="legend">
         <span class="lg"><span class="sw sw-main"></span>Planned route</span>
-        <span class="lg"><span class="sw sw-alt"></span>Alternate</span>
-        <span class="lg"><span class="sw sw-track"></span>Ridden</span>
-        <span class="lg"><span class="sw sw-day"></span>Selected day</span>
+        <span class="lg"><span class="sw sw-days"></span>Ridden, one colour per day</span>
+        <span class="lg"><span class="sw-bike" aria-hidden="true"></span>Latest position</span>
       </p>
     </aside>
   </div>
@@ -52,6 +51,7 @@
   <!-- Timezone lookup from position (offline table, ~70 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
   <script src="js/geo.js"></script>
+  <script src="js/progress.js"></script>
   <script src="js/map-init.js"></script>
   <script src="js/day-view.js"></script>
   <script src="js/zoom-controls.js"></script>

@@ -54,7 +54,7 @@ html, body {
   color: var(--muted);
 }
 
-.status-line.live::before {
+.status-line[data-state]:not([data-state=""])::before {
   content: "";
   display: inline-block;
   width: 8px;
@@ -64,6 +64,11 @@ html, body {
   margin-right: 6px;
   vertical-align: 1px;
 }
+
+.status-line[data-state="stopped"] { color: var(--text); }
+.status-line[data-state="stopped"]::before { background: var(--muted); }
+.status-line[data-state="quiet"]::before,
+.status-line[data-state="waiting"]::before { background: #e0a43a; }
 
 .next-update {
   font: 0.78rem var(--font-mono);
@@ -147,11 +152,13 @@ html, body {
   text-align: left;
 }
 
-.day-item .pts { color: var(--muted); }
+.day-item { border-left: 5px solid var(--day, var(--panel-border)); display: flex; flex-direction: column; gap: 1px; }
+.day-item .day-name { font-weight: 600; }
+.day-item .pts { color: var(--muted); font-size: 0.75rem; }
 
 .day-item.active {
-  border-color: var(--track-green);
-  color: var(--track-green);
+  border-color: var(--day, var(--track-green));
+  background: color-mix(in srgb, var(--day, var(--track-green)) 22%, var(--panel));
 }
 
 .photo-item {
@@ -168,6 +175,7 @@ html, body {
 }
 
 .photo-item img {
+  border-bottom: 3px solid var(--day, transparent);
   width: 96px;
   height: 96px;
   object-fit: cover;
@@ -177,7 +185,7 @@ html, body {
 
 .photo-item-meta { padding: 4px 2px; }
 
-.photo-item-time { font: 0.75rem var(--font-mono); }
+.photo-item-time { font: 0.74rem var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .photo-item.approximate img { outline: 2px dashed var(--muted); outline-offset: -2px; }
 
@@ -190,12 +198,12 @@ html, body {
 .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .sw-main { background: var(--route-main); }
 .sw-alt { background: var(--route-alt); }
-.sw-track { background: var(--track-gray); }
-.sw-day { background: var(--track-green); }
+.sw-days { background: linear-gradient(90deg, #e6194b 0 33%, #7b2ff7 33% 66%, #ff6d00 66%); outline: 1.5px solid #fff; }
+.sw-bike { display: inline-block; width: 20px; height: 14px; margin-right: 6px; vertical-align: middle; background: center / contain no-repeat url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 34'%3E%3Cg fill='none' stroke='%23ff6a00' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='23' r='7.5'/%3E%3Ccircle cx='35' cy='23' r='7.5'/%3E%3Cpath d='M11 23 L18 11 L30 11 L35 23 M18 11 L23 23 L11 23 M23 23 L30 11 M15 7 L21 7'/%3E%3C/g%3E%3C/svg%3E"); }
 
 /* Google Maps info window content (light background) */
-.photo-infowindow { font-family: var(--font-body); color: #14181a; max-width: 220px; }
-.photo-infowindow img { width: 100%; border-radius: 4px; display: block; margin-bottom: 6px; }
+.photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 80vw); }
+.photo-infowindow img { width: 100%; max-height: 62svh; object-fit: contain; background: #eef0ee; border-radius: 4px; display: block; margin-bottom: 6px; }
 .photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
 .photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }
 
@@ -208,7 +216,6 @@ html, body {
   .sidebar { width: 300px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--panel-border); }
   .day-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
   .day-item { min-height: 38px; padding: 7px 9px; font-size: 0.78rem; }
-  .day-item .pts { display: block; }
   .photo-list > .muted { grid-column: 1 / -1; }
   .photo-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
   .photo-item, .photo-item img { width: 100%; }

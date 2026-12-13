@@ -5,7 +5,7 @@
  *   Geo.parseTrack(text, fileName)  GPX / Garmin KML / GeoJSON → timestamped points
  *   Geo.tzAt(lon, lat)              IANA timezone at a position (needs tz-lookup)
  *   Geo.dateKey(utcMs, tz)          "YYYY-MM-DD" in that timezone
- *   Geo.clock(utcMs, tz)            "HH:MM" in that timezone
+ *   Geo.clock(utcMs, tz)            "6:42 PM" in that timezone
  *   Geo.tzLabel(utcMs, tz)          "MDT", "PDT", …
  *   Geo.zonedToUtc(fields, tz)      wall-clock time in tz → UTC ms
  *
@@ -185,7 +185,8 @@
   const fmtCache = new Map();
   function fmt(tz, opts) {
     const key = tz + JSON.stringify(opts);
-    if (!fmtCache.has(key)) fmtCache.set(key, new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...opts }));
+    const { locale = "en-CA", ...rest } = opts;
+    if (!fmtCache.has(key)) fmtCache.set(key, new Intl.DateTimeFormat(locale, { timeZone: tz, ...rest }));
     return fmtCache.get(key);
   }
   function parts(utcMs, tz) {
@@ -199,9 +200,11 @@
     const p = parts(utcMs, tz);
     return `${p.year}-${p.month}-${p.day}`;
   }
+  // "6:42 PM" (12-hour, for display)
   function clock(utcMs, tz) {
-    const p = parts(utcMs, tz);
-    return `${p.hour}:${p.minute}`;
+    return fmt(tz, { hour: "numeric", minute: "2-digit", hour12: true, locale: "en-US" })
+      .format(utcMs)
+      .replace(/\u202f/g, " ");
   }
   function tzLabel(utcMs, tz) {
     try {

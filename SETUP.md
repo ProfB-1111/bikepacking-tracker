@@ -51,7 +51,9 @@ Free-plan limits (100,000 Worker requests/day, 100,000 KV reads/day,
 7. **Save**.
 
 The ride goes **live** automatically on the start date and the public map
-opens it by default. Viewers see "Next update ~m:ss"; a tab in the
+opens it by default. Each day's progress is drawn over the planned route
+in its own colour (snapped to the main routes, so it follows the roads and
+gives miles per day); tap a coloured line or a day to focus on it. Viewers see "Next update ~m:ss"; a tab in the
 background skips its checks and catches up when it's looked at again.
 After "Tracking turned off" the map checks every 30 minutes instead.
 
@@ -66,6 +68,9 @@ Most failures happen here, not on the website.
       being powered on is not enough.
 - [ ] Send one tracking point and check the admin page's ride banner says
       "Live: … pings, last one … ago".
+- [ ] **Turn tracking off on the device when you stop for the day.** The
+      public map then says "Done riding for today · stopped 6:42 PM" and
+      checks only every 30 min until tracking comes back on.
 
 ## 4. After the ride
 

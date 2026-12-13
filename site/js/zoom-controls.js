@@ -2,8 +2,7 @@
  * zoom-controls.js
  *
  * Wires up the "Whole route" and "Latest position" buttons.
- * Day-specific fitBounds is already handled in day-view.js when a day
- * is clicked.
+ * "Whole route" also clears a focused day. Day zoom lives in day-view.js.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -13,6 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
   fitRouteBtn.addEventListener("click", () => {
     const { map, routeData, trackData } = window.tracker;
     if (!map) return;
+    window.tracker.clearDaySelection?.();
 
     const { bounds, hasPoints } = boundsFromRouteAndTrack(routeData, trackData);
     if (hasPoints) fitBoundsClamped(map, bounds, 15);

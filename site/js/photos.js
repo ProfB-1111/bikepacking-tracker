@@ -91,13 +91,14 @@ function placePhoto(exifTime, sortedTrack, candidateZones) {
   return fallback;
 }
 
-function cameraIconDataUrl(approximate) {
-  const dash = approximate ? ' stroke-dasharray="3,2"' : "";
+// White camera badge ringed in the photo's day colour (dashed if approximate).
+function cameraIconDataUrl(ring, approximate) {
+  const dash = approximate ? ' stroke-dasharray="4,2.5"' : "";
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 26 26">` +
-    `<circle cx="13" cy="13" r="11" fill="#8a6fc7" stroke="#ffffff" stroke-width="2"${dash}/>` +
-    `<path d="M8 10h2.2l1-1.6h3.6l1 1.6H18a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z" fill="#fff"/>` +
-    `<circle cx="13" cy="14" r="1.8" fill="#8a6fc7"/></svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 26 26">` +
+    `<circle cx="13" cy="13" r="10.5" fill="#ffffff" stroke="${ring}" stroke-width="3"${dash}/>` +
+    `<path d="M8 10h2.2l1-1.6h3.6l1 1.6H18a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z" fill="#2a2f33"/>` +
+    `<circle cx="13" cy="14" r="1.9" fill="#ffffff"/></svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
@@ -105,6 +106,11 @@ function photoTimeLabel(photo) {
   return `${Geo.clock(photo.utcMs, photo.tz)} ${Geo.tzLabel(photo.utcMs, photo.tz)}`;
 }
 
+function dayColor(key) {
+  return (window.tracker.days || []).find((d) => d.key === key)?.color || "#888888";
+}
+
+// Large preview: Drive serves any size via the thumbnail's =s<px> suffix.
 function buildInfoWindowContent(photo) {
   const wrap = document.createElement("div");
   wrap.className = "photo-infowindow";
@@ -113,13 +119,13 @@ function buildInfoWindowContent(photo) {
   link.target = "_blank";
   link.rel = "noopener";
   const img = document.createElement("img");
-  img.src = (photo.thumbnailLink || "").replace(/=s\d+$/, "=s440");
+  img.src = (photo.thumbnailLink || "").replace(/=s\d+$/, "=s1000");
   img.alt = photo.name;
   link.appendChild(img);
   wrap.appendChild(link);
   const time = document.createElement("div");
   time.className = "photo-time";
-  time.textContent = `${photo.dayKey} ${photoTimeLabel(photo)}`;
+  time.textContent = `${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)} · tap photo for full size`;
   wrap.appendChild(time);
   if (photo.approximate) {
     const note = document.createElement("div");
@@ -136,20 +142,26 @@ function clearPhotoMarkers() {
 }
 
 function showPhoto(photo) {
-  if (!photoInfoWindow) photoInfoWindow = new google.maps.InfoWindow();
+  if (!photoInfoWindow) {
+    const w = Math.min(420, Math.round(window.innerWidth * 0.86));
+    photoInfoWindow = new google.maps.InfoWindow({ maxWidth: w });
+  }
   photoInfoWindow.setContent(buildInfoWindowContent(photo));
-  photoInfoWindow.open(window.tracker.map, photo._marker);
+  photoInfoWindow.open({ map: window.tracker.map, anchor: photo._marker });
 }
 
-function renderPhotoMarkers(photos) {
+// Every photo of the ride stays on the map; a focused day just fades the rest.
+function renderPhotoMarkers() {
   clearPhotoMarkers();
-  window.tracker.photoMarkers = photos.map((photo) => {
+  const focus = window.tracker.currentDayKey;
+  window.tracker.photoMarkers = (window.tracker.photos || []).map((photo) => {
     const marker = new google.maps.Marker({
       position: { lat: photo.lat, lng: photo.lng },
       map: window.tracker.map,
-      title: photo.name,
+      title: `${dayLabel(photo.dayKey)} ${photoTimeLabel(photo)}`,
       zIndex: 20,
-      icon: { url: cameraIconDataUrl(photo.approximate), scaledSize: new google.maps.Size(30, 30), anchor: new google.maps.Point(15, 15) },
+      opacity: !focus || photo.dayKey === focus ? 1 : 0.45,
+      icon: { url: cameraIconDataUrl(dayColor(photo.dayKey), photo.approximate), scaledSize: new google.maps.Size(32, 32), anchor: new google.maps.Point(16, 16) },
     });
     marker.addListener("click", () => showPhoto(photo));
     photo._marker = marker;
@@ -174,6 +186,7 @@ function renderPhotoList(photos, emptyText) {
       const item = document.createElement("button");
       item.type = "button";
       item.className = "photo-item" + (photo.approximate ? " approximate" : "");
+      item.style.setProperty("--day", dayColor(photo.dayKey));
       const img = document.createElement("img");
       img.src = photo.thumbnailLink;
       img.alt = photo.name;
@@ -183,7 +196,7 @@ function renderPhotoList(photos, emptyText) {
       meta.className = "photo-item-meta";
       const time = document.createElement("div");
       time.className = "photo-item-time";
-      time.textContent = photoTimeLabel(photo);
+      time.textContent = window.tracker.currentDayKey ? photoTimeLabel(photo) : `${dayLabel(photo.dayKey).replace(/^\w+, /, "")} ${Geo.clock(photo.utcMs, photo.tz)}`;
       meta.appendChild(time);
       if (photo.approximate) {
         const approx = document.createElement("div");
@@ -201,19 +214,13 @@ function renderPhotoList(photos, emptyText) {
     });
 }
 
-function renderPhotosForDay(dayKey, fit) {
+// No day focused: all of the ride's photos. A focused day: just that day's.
+function renderPhotos() {
   if (!window.tracker.photos) return;
-  const dayPhotos = window.tracker.photos.filter((p) => p.dayKey === dayKey);
-  renderPhotoMarkers(dayPhotos);
-  renderPhotoList(dayPhotos);
-
-  // A photo-only day has no green segment to fit to; fit to its photos.
-  const pings = (window.tracker.dayGroups && window.tracker.dayGroups[dayKey]) || [];
-  if (fit && dayPhotos.length && !pings.length) {
-    const bounds = new google.maps.LatLngBounds();
-    dayPhotos.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
-    fitBoundsClamped(window.tracker.map, bounds, 15);
-  }
+  const focus = window.tracker.currentDayKey;
+  const list = focus ? window.tracker.photos.filter((p) => p.dayKey === focus) : window.tracker.photos;
+  renderPhotoMarkers();
+  renderPhotoList(list, focus ? "No photos for this day." : "No photos yet.");
 }
 
 async function initPhotos() {
@@ -249,8 +256,10 @@ async function initPhotos() {
     });
 
     window.tracker.photos = photos;
-    window.tracker.addPhotoOnlyDays([...new Set(photos.map((p) => p.dayKey))]);
-    renderPhotosForDay(window.tracker.currentDayKey, false);
+    const counts = {};
+    photos.forEach((p) => (counts[p.dayKey] = (counts[p.dayKey] || 0) + 1));
+    window.tracker.setPhotoDays(counts);
+    renderPhotos();
   } catch (err) {
     console.error(err);
     window.tracker.photos = [];
@@ -260,4 +269,4 @@ async function initPhotos() {
 
 document.addEventListener("tracker:data-loaded", initPhotos);
 document.addEventListener("tracker:track-updated", initPhotos); // new pings may place new photos
-document.addEventListener("tracker:day-selected", (e) => renderPhotosForDay(e.detail.dayKey, e.detail.fit));
+document.addEventListener("tracker:day-selected", renderPhotos);
