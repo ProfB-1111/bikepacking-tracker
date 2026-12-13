@@ -138,6 +138,19 @@
       }));
     });
 
+    // Parts of the selected file: numbered at their starts; the chosen one stands out.
+    const sf = W.files.find((x) => x.id === W.sel);
+    if (sf && sf.parts.length > 1) {
+      sf.parts.forEach((p, pi) => {
+        W.objs.push(new google.maps.Marker({
+          map: W.map, position: ll(p[0]), zIndex: 8, clickable: false,
+          label: { text: String(pi + 1), color: "#ffffff", fontWeight: "700", fontSize: "12px" },
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: sf.color, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+        }));
+        if (W.part === pi) W.objs.push(new google.maps.Polyline({ map: W.map, path: p.map(ll), strokeColor: "#ffffff", strokeOpacity: 0.9, strokeWeight: 9, zIndex: 3, clickable: false }));
+      });
+    }
+
     // A / B on the selected file, and the stretch between them.
     const f = W.files.find((x) => x.id === W.sel);
     if (f && W.a) {
@@ -207,19 +220,24 @@
   }
 
   // Stretches of file G lying within OVERLAP_M of file F, for every pair.
+  // Stretches of one part lying within OVERLAP_M of another part, for every
+  // pair of parts: across files, and between parts of the same file (e.g. a
+  // GPX holding both a route and a track of the same road).
   function findOverlaps(files) {
     const CELL = 0.0004;
-    const grids = new Map(), samp = new Map();
+    const units = [];
     files.forEach((f) => {
       const s = samples(f);
-      samp.set(f.id, s);
-      const g = new Map();
-      s.forEach((q) => {
-        const k = `${Math.floor(q.c[0] / CELL)},${Math.floor(q.c[1] / CELL)}`;
-        if (!g.has(k)) g.set(k, []);
-        g.get(k).push(q.c);
+      f.parts.forEach((_, pi) => {
+        const own = s.filter((q) => q.pi === pi);
+        const g = new Map();
+        own.forEach((q) => {
+          const k = `${Math.floor(q.c[0] / CELL)},${Math.floor(q.c[1] / CELL)}`;
+          if (!g.has(k)) g.set(k, []);
+          g.get(k).push(q.c);
+        });
+        units.push({ f, pi, s: own, g });
       });
-      grids.set(f.id, g);
     });
     const near = (g, c) => {
       const cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
@@ -229,17 +247,16 @@
       return false;
     };
     const out = [];
-    files.forEach((G) => files.forEach((F) => {
-      if (F.id === G.id) return;
-      const s = samp.get(G.id), g = grids.get(F.id);
+    units.forEach((G) => units.forEach((F) => {
+      if (F === G) return;
       let run = null;
       const flush = () => {
         if (run && run.len >= OVERLAP_MIN_M) out.push(run);
         run = null;
       };
-      s.forEach((q, i) => {
-        if (near(g, q.c) && (!run || run.pi === q.pi)) {
-          if (!run) run = { file: G.id, other: F.id, pi: q.pi, from: q, to: q, len: 0, coords: [q.c] };
+      G.s.forEach((q) => {
+        if (near(F.g, q.c)) {
+          if (!run) run = { file: G.f.id, other: F.f.id, pi: G.pi, otherPi: F.pi, from: q, to: q, len: 0, coords: [q.c] };
           else { run.len += distM(run.coords[run.coords.length - 1], q.c); run.coords.push(q.c); run.to = q; }
         } else flush();
       });
@@ -309,12 +326,15 @@
       box.innerHTML = '<p class="hint">None found.</p>';
       return;
     }
-    const name = (id) => W.files.find((f) => f.id === id)?.name || "?";
+    const name = (id, pi) => {
+      const f = W.files.find((x) => x.id === id);
+      return f ? `${f.name}${f.parts.length > 1 ? ` (part ${pi + 1})` : ""}` : "?";
+    };
     list.forEach((o) => {
       const row = document.createElement("div");
       row.className = "ov";
       const t = document.createElement("span");
-      t.textContent = `${name(o.file)} runs over ${name(o.other)} for ${fmt(o.len)}`;
+      t.textContent = `${name(o.file, o.pi)} runs over ${name(o.other, o.otherPi)} for ${fmt(o.len)}`;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = "Select";
@@ -356,6 +376,7 @@
 
   function select(id) {
     W.sel = id;
+    W.part = null;
     W.a = W.b = null;
     renderAll(false);
   }
@@ -415,12 +436,67 @@
     renderAll(false);
   }
 
+  function renderParts(f) {
+    $("parts").hidden = f.parts.length < 2;
+    const box = $("part-list");
+    box.textContent = "";
+    if (f.parts.length < 2) return;
+    f.parts.forEach((p, pi) => {
+      const row = document.createElement("div");
+      row.className = "part" + (W.part === pi ? " on" : "");
+      const n = document.createElement("span");
+      n.className = "pn";
+      n.style.background = f.color;
+      n.textContent = String(pi + 1);
+      const t = document.createElement("span");
+      t.className = "pt";
+      t.textContent = `${fmt(lengthOf(p))} · ${p.length.toLocaleString("en-US")} points`;
+      const btn = (label, title, fn) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener("click", fn);
+        return b;
+      };
+      const show = btn("Show", "Highlight this part and zoom to it", () => {
+        W.part = W.part === pi ? null : pi;
+        renderAll(false);
+        if (W.part != null) {
+          const bb = new google.maps.LatLngBounds();
+          p.forEach((c, i) => { if (i % 5 === 0 || i === p.length - 1) bb.extend({ lat: c[1], lng: c[0] }); });
+          W.map.fitBounds(bb, 60);
+        }
+      });
+      const own = btn("Own file", "Move this part out into a separate file", () => {
+        snapshot(f);
+        const [moved] = f.parts.splice(pi, 1);
+        const id = W.seq++;
+        W.files.splice(W.files.indexOf(f) + 1, 0, { id, name: `${f.name.replace(/\.[^.]+$/, "")} part ${pi + 1}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [moved], history: [] });
+        W.part = null;
+        W.a = W.b = null;
+        save();
+        renderAll(false);
+        toast(`Part ${pi + 1} is now its own file`);
+      });
+      const del = btn("Delete", "Delete this part (Undo brings it back)", () => {
+        if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Sure?"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "Delete"; }, 2500); return; }
+        W.part = null;
+        edit((g) => g.parts.splice(pi, 1), `Deleted part ${pi + 1}`);
+      });
+      del.className = "danger";
+      row.append(n, t, show, own, del);
+      box.appendChild(row);
+    });
+  }
+
   function renderEdit() {
     const f = W.files.find((x) => x.id === W.sel);
     $("edit").hidden = !f;
     if (!f) return;
     $("edit-name").textContent = f.name;
     $("btn-undo").disabled = !f.history.length;
+    renderParts(f);
     const box = $("edit-actions");
     box.textContent = "";
     const add = (label, fn, msg, danger) => {
@@ -504,6 +580,27 @@
       renderAll(false);
     });
     $("btn-clear-ab").addEventListener("click", () => { W.a = W.b = null; renderAll(false); });
+    $("btn-split-all").addEventListener("click", () => {
+      const f = W.files.find((x) => x.id === W.sel);
+      if (!f || f.parts.length < 2) return;
+      const base = f.name.replace(/\.[^.]+$/, "");
+      const at = W.files.indexOf(f);
+      const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [p], history: [] }; });
+      W.files.splice(at, 1, ...made);
+      W.sel = null; W.part = null; W.a = W.b = null;
+      save();
+      renderAll(false);
+      toast(`${f.name}: split into ${made.length} files`);
+    });
+    $("btn-join-parts").addEventListener("click", () => edit((f) => {
+      // In the order listed, each part flipped if that makes its start nearer the line so far.
+      let line = f.parts[0].slice();
+      f.parts.slice(1).forEach((p) => {
+        const end = line[line.length - 1];
+        line = line.concat(distM(end, p[p.length - 1]) < distM(end, p[0]) ? p.slice().reverse() : p);
+      });
+      f.parts = [line];
+    }, "Parts joined into one line"));
     $("btn-export-sel").addEventListener("click", () => {
       const f = W.files.find((x) => x.id === W.sel);
       if (f) download(gpx([f]), `${f.name.replace(/\.[^.]+$/, "")}_edited`);

@@ -40,6 +40,12 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .file .x { min-height: 34px; padding: 4px 9px; }
 
 .edit { border: 1px solid var(--sel); border-radius: 10px; padding: 4px 10px 6px; margin-top: 10px; }
+.parts h3 { font-size: 0.9rem; margin: 10px 0 4px; }
+.part { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; margin-bottom: 4px; }
+.part.on { border-color: var(--sel); }
+.part .pn { width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 700 12px/24px var(--font); text-align: center; flex: 0 0 auto; }
+.part .pt { flex: 1; font-size: 0.85rem; }
+.part button { min-height: 34px; padding: 4px 9px; font-size: 13px; }
 .overlaps { display: flex; flex-direction: column; gap: 4px; }
 .ov { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #6b2a24; background: rgba(224, 103, 90, 0.08); border-radius: 8px; padding: 6px 8px; font-size: 0.85rem; }
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612131519" />
+<link rel="stylesheet" href="css/routes.css?v=202612131525" />
 </head>
 <body>
   <header class="wbar">
@@ -34,6 +34,14 @@
           <button id="btn-undo" type="button" disabled>Undo</button>
           <button id="btn-clear-ab" type="button">Clear A/B</button>
         </div>
+        <div id="parts" class="parts" hidden>
+          <h3>Parts <span class="hint">(separate lines inside this file, numbered on the map)</span></h3>
+          <div id="part-list"></div>
+          <div class="row">
+            <button id="btn-split-all" type="button">Make each part its own file</button>
+            <button id="btn-join-parts" type="button">Join parts into one line</button>
+          </div>
+        </div>
       </section>
 
       <h2>Overlaps</h2>
@@ -50,9 +58,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612131519"></script>
-  <script src="js/geo.js?v=202612131519"></script>
-  <script src="js/routes-page.js?v=202612131519"></script>
+  <script src="js/units.js?v=202612131525"></script>
+  <script src="js/geo.js?v=202612131525"></script>
+  <script src="js/routes-page.js?v=202612131525"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
