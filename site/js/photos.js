@@ -28,11 +28,29 @@ function ridePhotoFolderId() {
   return ride.photosFolderId || (ride.legacyDefaultPhotos ? LEGACY_DRIVE_FOLDER_ID : null);
 }
 
+// Photos count when taken between the ride's start and end (admin page:
+// start date / archive time). Uploaded recorded tracks widen that to cover
+// the whole local days they span, so an early start or a late finish
+// still gets its photos.
 function inRideWindow(utcMs) {
   const ride = window.tracker.ride || {};
-  const start = ride.startUtc ? Date.parse(ride.startUtc) : -Infinity;
-  const end = ride.endUtc ? Date.parse(ride.endUtc) : Infinity;
+  let start = ride.startUtc ? Date.parse(ride.startUtc) : -Infinity;
+  let end = ride.endUtc ? Date.parse(ride.endUtc) : Infinity;
+  const trail = window.tracker.trail || [];
+  if (trail.length) {
+    const first = trail[0], last = trail[trail.length - 1];
+    start = Math.min(start, localMidnight(first[0] * 1000, first[1], first[2], 0));
+    end = Math.max(end, localMidnight(last[0] * 1000, last[1], last[2], 1));
+  }
   return utcMs >= start && utcMs < end;
+}
+
+// Midnight (UTC ms) starting the local day of utcMs at (lon, lat), or the next one.
+function localMidnight(utcMs, lon, lat, plusDays) {
+  const tz = Geo.tzAt(lon, lat);
+  const [y, m, d] = Geo.dateKey(utcMs, tz).split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + plusDays));
+  return Geo.zonedToUtc([next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0], tz);
 }
 
 async function fetchAllPhotoFiles(folderId) {
