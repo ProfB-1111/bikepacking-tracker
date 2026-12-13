@@ -83,12 +83,16 @@
   }
 
   // Nearest point on the route to (lon, lat) → {m, lon, lat, e, d (metres away)}.
-  function snap(route, lon, lat) {
+  // With `near` = [m0, m1], only that stretch of the route is searched (used
+  // while dragging a pin, so it can't jump to another pass of the route that
+  // happens to run close by: switchbacks, out-and-backs, loops).
+  function snap(route, lon, lat, near) {
     const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540;
     let best = null;
     route.lines.forEach((l) => {
       const c = l.coords;
       for (let i = 0; i < c.length - 1; i++) {
+        if (near && (l.offset + l.cum[i + 1] < near[0] || l.offset + l.cum[i] > near[1])) continue;
         const ax = (c[i][0] - lon) * kx, ay = (c[i][1] - lat) * ky;
         const bx = (c[i + 1][0] - lon) * kx, by = (c[i + 1][1] - lat) * ky;
         const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
@@ -319,14 +323,22 @@
         const mk = new maplibregl.Marker({ element: pinElement(k.toUpperCase()), draggable: true, anchor: "center" });
         // While dragging, the point follows the route under the finger and
         // the stats and profile update live; on release the pin snaps onto it.
+        // Each step searches only the route near where the point was, so it
+        // slides along the route instead of jumping to a nearby other pass.
         let frame = 0;
+        const local = (ll) => {
+          const z = S.map.getZoom();
+          const mPerPx = (156543.03 * Math.cos((ll.lat * Math.PI) / 180)) / 2 ** z;
+          const reach = Math.max(1000, 400 * mPerPx);
+          return snap(S.routes[S.routeIdx], ll.lng, ll.lat, [S[k] - reach, S[k] + reach]) || snap(S.routes[S.routeIdx], ll.lng, ll.lat);
+        };
         mk.on("dragstart", () => (S.dragging = k));
         mk.on("drag", () => {
           if (frame) return;
           frame = requestAnimationFrame(() => {
             frame = 0;
             const ll = mk.getLngLat();
-            const sn = snap(S.routes[S.routeIdx], ll.lng, ll.lat);
+            const sn = local(ll);
             if (!sn) return;
             S[k] = sn.m;
             keepInView(sn.m);
@@ -338,7 +350,7 @@
           cancelAnimationFrame(frame);
           frame = 0;
           const ll = mk.getLngLat();
-          const sn = snap(S.routes[S.routeIdx], ll.lng, ll.lat);
+          const sn = local(ll);
           if (sn) S[k] = sn.m;
           S.dragging = null;
           update();
