@@ -82,10 +82,14 @@ function apiBase() {
 async function loadRideList(config) {
   const api = apiBase();
   if (api) {
-    const list = await loadJSON(`${api}/rides`);
-    return list.map((r) => ({ ...r, source: "api", status: statusOf(r) }));
+    try {
+      const list = await loadJSON(`${api}/rides`);
+      if (list.length) return list.map((r) => ({ ...r, source: "api", status: statusOf(r) }));
+    } catch (err) {
+      console.error(err); // backend unreachable: fall back to the static archive below
+    }
   }
-  // Legacy static trips (before the backend is deployed).
+  // Legacy static trips: before any ride is in the backend, or if it's down.
   return (config.trips || []).map((t) => ({
     id: t.id,
     name: t.name,

@@ -1,5 +1,5 @@
 {
-  "feedProxy": "",
+  "feedProxy": "https://bikepacking-feed.benej435.workers.dev",
   "defaultTrip": "2026-07-pc-prineville",
   "trips": [
     {
@@ -8,11 +8,23 @@
       "start": "2026-07-04T00:00Z",
       "end": "2026-08-16T00:00Z",
       "timezones": [
-        { "from": "2026-07-04T00:00Z", "offsetHours": -6, "label": "MDT" },
-        { "from": "2026-07-11T12:00Z", "offsetHours": -7, "label": "PDT" }
+        {
+          "from": "2026-07-04T00:00Z",
+          "offsetHours": -6,
+          "label": "MDT"
+        },
+        {
+          "from": "2026-07-11T12:00Z",
+          "offsetHours": -7,
+          "label": "PDT"
+        }
       ],
-      "route": { "file": "trips/2026-07-pc-prineville/route.geojson" },
-      "track": { "file": "trips/2026-07-pc-prineville/track.geojson" },
+      "route": {
+        "file": "trips/2026-07-pc-prineville/route.geojson"
+      },
+      "track": {
+        "file": "trips/2026-07-pc-prineville/track.geojson"
+      },
       "note": "Tracking data ends at Bend, OR on Jul 21; nothing reached Garmin after that."
     }
   ]
