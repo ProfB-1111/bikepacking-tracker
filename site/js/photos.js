@@ -239,18 +239,6 @@ function buildInfoWindowContent(photo) {
     });
   }
   wrap.appendChild(photoNav(photo));
-  // Swipe sideways on the picture for the previous / next one.
-  let sx = null, sy = 0;
-  wrap.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-  wrap.addEventListener("touchend", (e) => {
-    if (sx == null) return;
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    sx = null;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    const seq = photoSequence(), i = seq.indexOf(photo);
-    const target = seq[i + (dx < 0 ? 1 : -1)];
-    if (target) { e.preventDefault(); showPhoto(target); }
-  });
   const time = document.createElement("div");
   time.className = "photo-time";
   const dur = photo.video && photo.durationMs ? ` · ${fmtDuration(photo.durationMs)}` : "";
