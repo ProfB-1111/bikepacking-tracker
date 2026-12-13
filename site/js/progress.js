@@ -56,6 +56,24 @@
     const snaps = new Map();
     pings.forEach((p) => snaps.set(p, snap(proj(p.geometry.coordinates), lines)));
 
+    // The planned-route stretch between two pings, if both sit on the route
+    // and it could have been ridden in the time between them; else null.
+    const alongCache = new Map();
+    const plausibleAlong = (a, b, straight) => {
+      const key = `${a.properties.timestamp}|${b.properties.timestamp}`;
+      if (alongCache.has(key)) return alongCache.get(key);
+      const sa = snaps.get(a), sb = snaps.get(b);
+      let piece = null;
+      if (sa && sb && sa.d <= ON_ROUTE_M && sb.d <= ON_ROUTE_M) {
+        const hours = Math.max(0, Date.parse(b.properties.timestamp) - Date.parse(a.properties.timestamp)) / 3.6e6;
+        const limit = Math.min(hours * MAX_SPEED_KMH * 1000 + SPEED_SLACK_M, MAX_WIND_RATIO * straight + WIND_SLACK_M);
+        const p = alongRoute(lines, sa, sb);
+        if (p && p.along <= limit) piece = p;
+      }
+      alongCache.set(key, piece);
+      return piece;
+    };
+
     const byKey = new Map();
     const dayOf = (p) => Geo.dateKey(Date.parse(p.properties.timestamp), p.properties.tz);
     const getDay = (key) => {
@@ -85,20 +103,25 @@
         const recorded = !!(a.properties.trail || b.properties.trail);
         const straight = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
         let metres = straight;
-        const sa = snaps.get(a), sb = snaps.get(b);
-        if (!recorded && sa && sb && sa.d <= ON_ROUTE_M && sb.d <= ON_ROUTE_M) {
-          const hours = Math.max(0, Date.parse(b.properties.timestamp) - Date.parse(a.properties.timestamp)) / 3.6e6;
-          const limit = Math.min(hours * MAX_SPEED_KMH * 1000 + SPEED_SLACK_M, MAX_WIND_RATIO * straight + WIND_SLACK_M);
-          const piece = alongRoute(lines, sa, sb);
-          if (piece && piece.along <= limit) {
-            piece.ranges.forEach((r) => day.ranges.push(r));
-            metres = Math.max(straight, piece.along);
-          }
+        if (!recorded) {
+          const piece = plausibleAlong(a, b, straight);
+          if (piece) metres = Math.max(straight, piece.along);
         }
         day.pieces.push({ coords: [a.geometry.coordinates, b.geometry.coordinates], recorded });
         day.meters += metres;
         running += metres;
         rideM.set(b, running);
+      }
+    });
+
+    // Stretches of the planned route covered each day (elevation-profile
+    // colours): from consecutive pings, whether or not a recorded track
+    // lies between them.
+    splitSegments(pings).forEach((seg) => {
+      for (let i = 1; i < seg.length; i++) {
+        const a = seg[i - 1], b = seg[i];
+        const piece = plausibleAlong(a, b, dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates)));
+        if (piece) piece.ranges.forEach((r) => getDay(dayOf(b)).ranges.push(r));
       }
     });
 

@@ -2,7 +2,7 @@
  * photos.js
  *
  * Lists the ride's Google Drive folder, places each photo on the map by its
- * EXIF capture time (interpolated between GPS pings), and shows the
+ * EXIF capture time (interpolated between GPS pings, or along a recorded track), and shows the
  * selected day's photos as markers and thumbnails.
  *
  * EXIF times are local wall-clock time without a timezone. Each candidate
@@ -50,16 +50,25 @@ async function fetchAllPhotoFiles(folderId) {
   return files;
 }
 
-function buildSortedTrack(trackData) {
+// GPS pings plus any recorded device track (dense, so photos land on the
+// roads actually ridden), sorted by time.
+function buildSortedTrack(trackData, trail) {
   return (trackData?.features || [])
     .map((f) => ({ t: Date.parse(f.properties.timestamp), lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }))
+    .concat((trail || []).map((q) => ({ t: q[0] * 1000, lat: q[2], lng: q[1] })))
     .sort((a, b) => a.t - b.t);
 }
 
-// Nearest ping, interpolated between the two pings either side.
+// Position at the photo's time, interpolated between the track points either side.
 function matchPhotoLocation(utcMs, sortedTrack) {
   if (!sortedTrack.length) return null;
-  const idx = sortedTrack.findIndex((p) => p.t >= utcMs);
+  let lo = 0, hi = sortedTrack.length; // first point at or after utcMs
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sortedTrack[mid].t < utcMs) lo = mid + 1;
+    else hi = mid;
+  }
+  const idx = lo === sortedTrack.length ? -1 : lo;
   let before, after;
   if (idx === -1) before = after = sortedTrack[sortedTrack.length - 1];
   else if (idx === 0) before = after = sortedTrack[0];
@@ -234,7 +243,7 @@ async function initPhotos() {
 
   try {
     const files = await fetchAllPhotoFiles(folderId);
-    const sortedTrack = buildSortedTrack(window.tracker.trackData);
+    const sortedTrack = buildSortedTrack(window.tracker.trackData, window.tracker.trail);
     const zones = [...new Set(window.tracker.trackData.features.map((f) => f.properties.tz))];
     if (!zones.length) zones.push(routeTimezone(window.tracker.ride));
 

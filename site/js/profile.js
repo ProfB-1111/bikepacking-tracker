@@ -6,15 +6,19 @@
  * position. Ridden mode (no route elevation): the ride's own GPS
  * elevations against distance ridden, coloured by day.
  *
- * The profile follows the map: after every pan or zoom it shows just the
- * stretch of route (or ride) inside the map view, so focusing a day or
- * zooming in narrows it automatically. Tap it for details: the nearest GPS
- * ping's popup, or a marker on the map at that point of the route.
+ * The profile and the map follow each other: after every map pan or zoom
+ * the profile shows just the stretch of route (or ride) inside the view;
+ * dragging, pinching or scrolling the profile moves the map to the stretch
+ * it shows. Tap it for details: the nearest GPS ping's popup, or a marker on
+ * the map at that point of the route.
  */
 {
   const M = { l: 48, r: 12, t: 14, b: 22 };
   const NEAR_PING_M = 1500;
-  const P = { mode: null, rpts: [], pings: [], days: [], full: null, range: null, cross: null, crossMarker: null, listening: false };
+  const P = { mode: null, rpts: [], pings: [], days: [], full: null, range: null, cross: null, crossMarker: null, listening: false, hold: 0 };
+  const MIN_SPAN_M = 300;       // closest zoom on the profile
+  const TAP_SLOP_PX = 6;        // movement below this is a tap, not a drag
+  const HOLD_MS = 2500;         // ignore the map's own idle after the profile moved it
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => (Math.round(n) || 0).toLocaleString("en-US");
@@ -53,11 +57,16 @@
     P.overlays = days.map((d) => ({ day: d, runs: P.mode === "route" ? routeRuns(d) : riddenRuns(d) }));
     $("profile-foot").textContent =
       P.mode === "route"
-        ? "Planned route, with each ridden day in its colour. Tap for details. Elevation: route files or Copernicus DEM via Open-Meteo."
-        : "Elevation from the GPS pings, by day. Tap for details.";
+        ? "Planned route, with each ridden day in its colour. Drag or pinch to move the map; tap for details. Elevation: route files or Copernicus DEM via Open-Meteo."
+        : "Elevation from the GPS pings, by day. Drag or pinch to move the map; tap for details.";
     P.cross = null;
     if (!P.listening && window.tracker.map) {
-      window.tracker.map.addListener("idle", () => { P.range = rangeFromMap() || P.full; draw(); });
+      window.tracker.map.addListener("idle", () => {
+        if (P.hold && Date.now() - P.hold < HOLD_MS) { P.hold = 0; return; } // map moved by the profile: keep its range
+        P.hold = 0;
+        P.range = rangeFromMap() || P.full;
+        draw();
+      });
       P.listening = true;
     }
     P.range = rangeFromMap() || P.full;
@@ -283,12 +292,133 @@
     draw();
   }
 
+  // ---------- profile → map ----------
+
+  function plotW() {
+    return Math.max(1, P.scale.W - M.l - M.r);
+  }
+  function metresAt(clientX) {
+    const rect = $("profile-svg").getBoundingClientRect();
+    const { x0, x1 } = P.scale;
+    return x0 + ((clientX - rect.left - M.l) / plotW()) * (x1 - x0);
+  }
+
+  // New profile range, kept inside the route and no narrower than MIN_SPAN_M.
+  function setRange(lo, hi) {
+    const [f0, f1] = P.full;
+    const span = Math.max(Math.min(MIN_SPAN_M, f1 - f0), Math.min(f1 - f0, hi - lo));
+    const mid = (lo + hi) / 2;
+    lo = mid - span / 2;
+    hi = mid + span / 2;
+    if (lo < f0) { hi += f0 - lo; lo = f0; }
+    if (hi > f1) { lo -= hi - f1; hi = f1; }
+    P.range = [Math.max(f0, lo), Math.min(f1, hi)];
+    draw();
+  }
+
+  // Fit the map to the stretch the profile shows.
+  function syncMap() {
+    const map = window.tracker.map;
+    if (!map || !P.mode) return;
+    const [x0, x1] = P.range;
+    const bounds = new google.maps.LatLngBounds();
+    let n = 0;
+    if (P.mode === "route") {
+      P.rpts.forEach((p) => { if (p.m >= x0 && p.m <= x1) { bounds.extend({ lat: p.c[1], lng: p.c[0] }); n++; } });
+    } else {
+      P.pings.forEach((f) => {
+        const m = f.properties.rideMeters;
+        if (m >= x0 && m <= x1) { bounds.extend({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }); n++; }
+      });
+    }
+    if (!n) return;
+    P.hold = Date.now();
+    map.fitBounds(bounds, 24);
+  }
+
+  // One finger / mouse: drag to pan (a short press is a tap). Two fingers:
+  // pinch to zoom. Mouse wheel / trackpad: zoom (or pan when swiping sideways).
+  function attachGestures(svg) {
+    const G = { pts: new Map(), start: null, pinch: null, moved: false, wheelTimer: null };
+    const spread = () => { const xs = [...G.pts.values()]; return Math.abs(xs[0] - xs[1]); };
+    const midX = () => { const xs = [...G.pts.values()]; return (xs[0] + xs[1]) / 2; };
+
+    svg.addEventListener("pointerdown", (e) => {
+      if (!P.mode || !P.scale || e.button > 0) return;
+      try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      G.pts.set(e.pointerId, e.clientX);
+      if (G.pts.size === 1) {
+        G.start = { x: e.clientX, y: e.clientY, range: P.range.slice() };
+        G.moved = false;
+      } else if (G.pts.size === 2) {
+        G.pinch = { d: Math.max(10, spread()), range: P.range.slice(), m: metresAt(midX()) };
+        G.moved = true;
+      }
+    });
+
+    svg.addEventListener("pointermove", (e) => {
+      if (!G.pts.has(e.pointerId)) return;
+      G.pts.set(e.pointerId, e.clientX);
+      if (G.pinch && G.pts.size >= 2) {
+        const [a, b] = G.pinch.range;
+        const s = G.pinch.d / Math.max(10, spread());
+        const frac = (G.pinch.m - a) / (b - a);
+        const span = (b - a) * s;
+        setRange(G.pinch.m - frac * span, G.pinch.m + (1 - frac) * span);
+      } else if (G.start) {
+        const dx = e.clientX - G.start.x;
+        if (!G.moved && Math.hypot(dx, e.clientY - G.start.y) < TAP_SLOP_PX) return;
+        if (!G.moved) svg.classList.add("dragging");
+        G.moved = true;
+        const [a, b] = G.start.range;
+        const dm = (-dx * (b - a)) / plotW();
+        setRange(a + dm, b + dm);
+      }
+    });
+
+    const end = (e) => {
+      if (!G.pts.has(e.pointerId)) return;
+      G.pts.delete(e.pointerId);
+      if (G.pts.size === 1) {
+        // one finger lifted from a pinch: carry on as a drag from here
+        const x = [...G.pts.values()][0];
+        G.start = { x, y: 0, range: P.range.slice() };
+        G.pinch = null;
+        return;
+      }
+      if (G.pts.size) return;
+      svg.classList.remove("dragging");
+      if (!G.moved && e.type === "pointerup") pick(e);
+      else if (G.moved) syncMap();
+      G.start = G.pinch = null;
+      G.moved = false;
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
+
+    svg.addEventListener("wheel", (e) => {
+      if (!P.mode || !P.scale) return;
+      e.preventDefault();
+      const [a, b] = P.range;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const dm = (e.deltaX * (b - a)) / plotW();
+        setRange(a + dm, b + dm);
+      } else {
+        const m = metresAt(e.clientX);
+        const s = Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002));
+        setRange(m - (m - a) * s, m + (b - m) * s);
+      }
+      clearTimeout(G.wheelTimer);
+      G.wheelTimer = setTimeout(syncMap, 250);
+    }, { passive: false });
+  }
+
   window.Profile = { markPing };
 
   document.addEventListener("DOMContentLoaded", () => {
     const svg = $("profile-svg");
     if (!svg) return;
-    svg.addEventListener("click", pick);
+    attachGestures(svg);
     new ResizeObserver(() => draw()).observe(svg);
   });
   document.addEventListener("tracker:days-drawn", build);
