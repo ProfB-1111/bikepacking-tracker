@@ -201,7 +201,7 @@
   function chainOrder(lines) {
     if (lines.length < 2) return lines;
     const ends = (l) => [l.xy[0], l.xy[l.xy.length - 1]];
-    const reverse = (l) => ({ coords: l.coords.slice().reverse(), xy: l.xy.slice().reverse() });
+    const reverse = (l) => ({ coords: l.coords.slice().reverse(), xy: l.xy.slice().reverse(), flipped: !l.flipped });
     let start = null;
     lines.forEach((l, i) => {
       ends(l).forEach((pt, which) => {
@@ -225,6 +225,10 @@
       if (best.which === 1) cur = reverse(cur);
       out.push(cur);
     }
+    // Both ends of a point-to-point route look alike; ride it the way most
+    // files are drawn (so climbs stay climbs).
+    const flipped = out.filter((l) => l.flipped).length;
+    if (flipped * 2 > out.length) return out.reverse().map(reverse);
     return out;
   }
 
