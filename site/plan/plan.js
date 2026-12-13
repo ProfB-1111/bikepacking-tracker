@@ -82,6 +82,21 @@
     return { name, role, lines: route.lines, totalM: route.totalM, pts, hasEle: pts.some((p) => p.e != null) };
   }
 
+  // The same route ridden the other way: distances run from the far end.
+  function flipRoute(r) {
+    const T = r.totalM;
+    const lines = r.lines.slice().reverse().map((l) => {
+      const len = l.cum[l.cum.length - 1];
+      return { coords: l.coords.slice().reverse(), cum: l.cum.slice().reverse().map((c) => len - c), offset: T - (l.offset + len) };
+    });
+    const pts = r.pts.slice().reverse().map((p) => ({ ...p, m: T - p.m }));
+    return { ...r, lines, pts, flipped: !r.flipped };
+  }
+
+  // Which routes the rider has reversed, remembered on this phone per ride.
+  const dirKey = (r) => r.rid || "whole";
+  const reversedSet = () => prefs()[`dir:${S.ride.id}`] || {};
+
   // Nearest point on the route to (lon, lat) → {m, lon, lat, e, d (metres away)}.
   // With `near` = [m0, m1], only that stretch of the route is searched (used
   // while dragging a pin, so it can't jump to another pass of the route that
@@ -855,6 +870,9 @@
     }
     ok.filter((x) => x.meta.role === "alt").forEach((x) => S.routes.push(Object.assign(chainRoute(x.geo.features, labelOf(x.meta), "alt"), { rid: x.meta.id, label: labelOf(x.meta) })));
     S.routes = S.routes.filter((r) => r.lines.length);
+    // Directions the rider chose earlier (⇄) stay the default.
+    const dirs = reversedSet();
+    S.routes = S.routes.map((r) => (dirs[dirKey(r)] ? flipRoute(r) : r));
     if (ok.length < visible.length) toast("Some routes aren't stored on this phone yet");
 
     const sel = prefs()[`sel:${id}`] || {};
@@ -889,10 +907,18 @@
       name.textContent = r.label || r.name;
       const sub = document.createElement("span");
       sub.className = "r-sub";
-      sub.textContent = `${fmtDist(r.totalM)}${r.role === "alt" ? " · alternate" : r.rid ? "" : " · all main files"}`;
+      sub.textContent = `${fmtDist(r.totalM)}${r.role === "alt" ? " · alternate" : r.rid ? "" : " · all main files"}${r.flipped ? " · reversed" : ""}`;
       pick.append(name, sub);
       pick.addEventListener("click", () => selectRoute(i));
       row.appendChild(pick);
+      const rev = document.createElement("button");
+      rev.type = "button";
+      rev.className = "r-rev" + (r.flipped ? " on" : "");
+      rev.textContent = "⇄";
+      rev.title = r.flipped ? "Reversed: tap to ride it the original way" : "Ride this route the other way";
+      rev.setAttribute("aria-pressed", String(!!r.flipped));
+      rev.addEventListener("click", () => reverseRoute(i));
+      row.appendChild(rev);
       if (r.rid) {
         const meta = S.metaBy[r.rid], have = await storedMeta(r.rid);
         const label = document.createElement("label");
@@ -921,6 +947,25 @@
     }
     box.replaceChildren(...rows);
     renderOfflineSummary();
+  }
+
+  // ⇄: ride this route the other way. The selected stretch stays on the same
+  // ground, with A and B swapped (distances now count from the new start).
+  function reverseRoute(i) {
+    const r = S.routes[i];
+    const flip = (m) => (m == null ? null : r.totalM - m);
+    S.routes[i] = flipRoute(r);
+    // A and B swap too, so A is still where you start riding.
+    if (i === S.routeIdx) { [S.a, S.b] = [flip(S.b), flip(S.a)]; S.c = flip(S.c); S.view = S.view ? [r.totalM - S.view[1], r.totalM - S.view[0]] : null; }
+    const saved = S.byRoute?.[i];
+    if (saved) S.byRoute[i] = { a: flip(saved.b), b: flip(saved.a), c: flip(saved.c) };
+    const dirs = { ...reversedSet() };
+    if (S.routes[i].flipped) dirs[dirKey(r)] = true;
+    else delete dirs[dirKey(r)];
+    prefs({ [`dir:${S.ride.id}`]: dirs });
+    renderRouteList();
+    update();
+    toast(`${r.label}: ${S.routes[i].flipped ? "reversed" : "original direction"}`);
   }
 
   function selectRoute(i) {

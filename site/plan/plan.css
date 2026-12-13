@@ -46,6 +46,8 @@ body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); o
 .r-sub { font-size: 0.75rem; color: var(--muted); }
 .r-off { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted); white-space: nowrap; cursor: pointer; min-height: 44px; }
 .r-off input { width: 22px; height: 22px; accent-color: var(--ok); }
+.r-rev { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; min-width: 38px; min-height: 38px; font-size: 17px; cursor: pointer; }
+.r-rev.on { color: #fff; border-color: var(--sel); background: rgba(255, 106, 0, 0.18); }
 .r-update { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 6px; min-width: 34px; min-height: 34px; cursor: pointer; }
 .pf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
 .pf-head .hint { margin: 0; }
