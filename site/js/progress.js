@@ -16,14 +16,19 @@
  *   planned route, or null when off it).
  *
  * Each pair of consecutive pings is drawn along the planned route when both
- * pings sit on the same main route and the distance along it is plausible;
+ * pings sit on a main route (the same file, or consecutive files that join)
+ * and the distance along it could have been ridden in the time between them;
  * otherwise as a straight line (detours, towns, off-route riding). Distance
  * per day comes from the same pieces, so on-route miles follow the roads.
  */
 (function () {
-  const ON_ROUTE_M = 500;      // ping within this of a main route counts as on it
-  const DETOUR_FACTOR = 2.5;   // route distance may be ≤ 2.5× straight distance + 1 km
-  const DETOUR_SLACK_M = 1000;
+  const ON_ROUTE_M = 500;        // ping within this of a main route's line counts as on it
+  // Distance along the route between two pings must be plausible:
+  const MAX_SPEED_KMH = 50;      //   coverable in the time between them (fast descents included)
+  const SPEED_SLACK_M = 1500;
+  const MAX_WIND_RATIO = 10;     //   and ≤ 10× the straight-line distance + 2 km (switchbacks)
+  const WIND_SLACK_M = 2000;
+  const FILE_GAP_M = 2000;       // consecutive route files whose ends are this close are joined
 
   // Picked to stand out on terrain maps (tans, greens, greys) and from the
   // blue planned route; every day line also gets a white casing. Seven, so
@@ -67,28 +72,23 @@
         const sa = snaps.get(a), sb = snaps.get(b);
         const straight = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
         const onA = sa && sa.d <= ON_ROUTE_M, onB = sb && sb.d <= ON_ROUTE_M;
-        if (onA && onB && sa.li === sb.li) {
-          const line = lines[sa.li];
-          const along = Math.abs(line.cum[sb.vi] - line.cum[sa.vi]);
-          if (along <= DETOUR_FACTOR * straight + DETOUR_SLACK_M) {
-            const coords = sa.vi <= sb.vi
-              ? line.coords.slice(sa.vi, sb.vi + 1)
-              : line.coords.slice(sb.vi, sa.vi + 1).reverse();
-            day.pieces.push({ coords: coords.length > 1 ? coords : [coords[0], coords[0]], onRoute: true });
-            day.ranges.push({
-              from: line.offset + Math.min(line.cum[sa.vi], line.cum[sb.vi]),
-              to: line.offset + Math.max(line.cum[sa.vi], line.cum[sb.vi]),
-            });
-            day.meters += along;
-            running += along;
+        if (onA && onB) {
+          const hours = Math.max(0, Date.parse(b.properties.timestamp) - Date.parse(a.properties.timestamp)) / 3.6e6;
+          const limit = Math.min(hours * MAX_SPEED_KMH * 1000 + SPEED_SLACK_M, MAX_WIND_RATIO * straight + WIND_SLACK_M);
+          const piece = alongRoute(lines, sa, sb);
+          if (piece && piece.along <= limit) {
+            day.pieces.push({ coords: piece.coords, onRoute: true });
+            piece.ranges.forEach((r) => day.ranges.push(r));
+            day.meters += piece.along;
+            running += piece.along;
             rideM.set(b, running);
             continue;
           }
         }
         // Off route: join the pings, using the snapped point for an on-route end
         // so the line meets the coloured route without a gap.
-        const pa = onA ? lines[sa.li].coords[sa.vi] : a.geometry.coordinates;
-        const pb = onB ? lines[sb.li].coords[sb.vi] : b.geometry.coordinates;
+        const pa = onA ? sa.pt : a.geometry.coordinates;
+        const pb = onB ? sb.pt : b.geometry.coordinates;
         day.pieces.push({ coords: [pa, pb], onRoute: false });
         day.meters += straight;
         running += straight;
@@ -101,7 +101,7 @@
     pings.forEach((p) => {
       p.properties.rideMeters = rideM.get(p) ?? 0;
       const sn = snaps.get(p);
-      p.properties.routeMeters = sn && sn.d <= ON_ROUTE_M ? lines[sn.li].offset + lines[sn.li].cum[sn.vi] : null;
+      p.properties.routeMeters = sn && sn.d <= ON_ROUTE_M ? lines[sn.li].offset + sn.m : null;
     });
     const firstIndex = new Map();
     pings.forEach((p, i) => { const k = dayOf(p); if (!firstIndex.has(k)) firstIndex.set(k, i); });
@@ -189,18 +189,88 @@
     return (c) => [c[0] * kx, c[1] * ky];
   }
 
+  // Nearest point on any main-route line (projection onto each segment, so
+  // long straight stretches with few stored points still match).
+  // → { li, si (segment), t (0–1 along it), d (metres away), m (metres along line), pt [lon,lat(,ele)] }
   function snap(xy, lines) {
     let best = null;
     lines.forEach((l, li) => {
       const pts = l.xy;
-      for (let vi = 0; vi < pts.length; vi++) {
-        const dx = pts[vi][0] - xy[0], dy = pts[vi][1] - xy[1];
-        const d2 = dx * dx + dy * dy;
-        if (!best || d2 < best.d2) best = { li, vi, d2 };
+      for (let si = 0; si < pts.length - 1; si++) {
+        const ax = pts[si][0], ay = pts[si][1];
+        const dx = pts[si + 1][0] - ax, dy = pts[si + 1][1] - ay;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 ? ((xy[0] - ax) * dx + (xy[1] - ay) * dy) / len2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = ax + t * dx - xy[0], ey = ay + t * dy - xy[1];
+        const d2 = ex * ex + ey * ey;
+        if (!best || d2 < best.d2) best = { li, si, t, d2 };
       }
     });
-    if (best) best.d = Math.sqrt(best.d2);
+    if (!best) return null;
+    const l = lines[best.li];
+    best.d = Math.sqrt(best.d2);
+    best.m = l.cum[best.si] + best.t * (l.cum[best.si + 1] - l.cum[best.si]);
+    best.pt = lerp(l.coords[best.si], l.coords[best.si + 1], best.t);
     return best;
+  }
+
+  function lerp(a, b, t) {
+    const out = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    if (Number.isFinite(a[2]) && Number.isFinite(b[2])) out.push(a[2] + (b[2] - a[2]) * t);
+    return out;
+  }
+
+  // The stretch of route between two snapped pings: same line, or continuing
+  // into the next/previous route file (if their ends meet). Returns
+  // { coords, along (m), ranges [{from, to} in metres along the whole route] }, or null.
+  function alongRoute(lines, sa, sb) {
+    if (sa.li === sb.li) {
+      const l = lines[sa.li];
+      return {
+        coords: cut(l, sa, sb),
+        along: Math.abs(sb.m - sa.m),
+        ranges: [{ from: l.offset + Math.min(sa.m, sb.m), to: l.offset + Math.max(sa.m, sb.m) }],
+      };
+    }
+    if (Math.abs(sa.li - sb.li) !== 1) return null;
+    const forward = sb.li > sa.li;
+    const la = lines[sa.li], lb = lines[sb.li];
+    const aEnd = forward ? endOf(la) : startOf(la);
+    const bStart = forward ? startOf(lb) : endOf(lb);
+    const gap = dist(la.xy[forward ? la.xy.length - 1 : 0], lb.xy[forward ? 0 : lb.xy.length - 1]);
+    if (gap > FILE_GAP_M) return null;
+    const lenA = la.cum[la.cum.length - 1], lenB = lb.cum[lb.cum.length - 1];
+    const alongA = forward ? lenA - sa.m : sa.m;
+    const alongB = forward ? sb.m : lenB - sb.m;
+    return {
+      coords: [...cut(la, sa, aEnd), ...cut(lb, bStart, sb)],
+      along: alongA + gap + alongB,
+      ranges: [
+        { from: la.offset + Math.min(sa.m, aEnd.m), to: la.offset + Math.max(sa.m, aEnd.m) },
+        { from: lb.offset + Math.min(bStart.m, sb.m), to: lb.offset + Math.max(bStart.m, sb.m) },
+      ],
+    };
+  }
+
+  function startOf(l) {
+    return { si: 0, t: 0, m: 0, pt: l.coords[0] };
+  }
+  function endOf(l) {
+    const n = l.coords.length;
+    return { si: n - 2, t: 1, m: l.cum[n - 1], pt: l.coords[n - 1] };
+  }
+
+  // Route coordinates from snapped point a to snapped point b, in travel order.
+  function cut(l, a, b) {
+    const out = [a.pt];
+    if (a.si + a.t <= b.si + b.t) {
+      for (let i = a.si + 1; i <= b.si; i++) out.push(l.coords[i]);
+    } else {
+      for (let i = a.si; i >= b.si + 1; i--) out.push(l.coords[i]);
+    }
+    out.push(b.pt);
+    return out;
   }
 
   function dist(a, b) {
