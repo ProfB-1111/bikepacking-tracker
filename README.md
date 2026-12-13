@@ -33,6 +33,9 @@ admin page ──password──▶  Cloudflare Worker (worker/worker.js)  ◀─
   tz-lookup), so days and photo times follow the rider across timezone
   lines and daylight-saving changes.
 - **Photos** are placed by EXIF capture time, interpolated between pings.
+- **Days** are drawn in their own colours along the planned route; a
+  focused day shows its GPS dots (tap for time, elevation, speed,
+  heading, miles today and ridden so far) and an elevation profile.
 - Browsers can't read Garmin's feed directly (no CORS header), which is
   one reason the Worker exists. It is locked to MapShare `EBsMap`; admin
   actions need the `ADMIN_PASSWORD` secret.

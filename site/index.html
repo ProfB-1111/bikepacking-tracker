@@ -33,6 +33,13 @@
         </div>
       </section>
 
+      <section class="panel" id="elevation-panel" hidden>
+        <h2 id="elev-title">Elevation</h2>
+        <div class="elev-fig"><svg id="elev-svg" role="img" aria-label="Elevation profile of the selected day"></svg></div>
+        <p id="elev-stats" class="elev-stats"></p>
+        <p class="muted">Tap the profile or a dot on the map for details.</p>
+      </section>
+
       <section class="panel">
         <h2>Photos</h2>
         <div id="photo-list" class="photo-list">
@@ -56,6 +63,7 @@
   <script src="js/day-view.js"></script>
   <script src="js/zoom-controls.js"></script>
   <script src="js/photos.js"></script>
+  <script src="js/details.js"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script

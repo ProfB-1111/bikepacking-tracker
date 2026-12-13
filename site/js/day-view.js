@@ -86,12 +86,13 @@ function applyFocus() {
     });
   });
 
+  window.tracker.dotByFeature = new Map();
   if (!focus) return;
   const day = window.tracker.days.find((d) => d.key === focus);
   window.tracker.dayDots = (day?.pings || []).map((f) => {
     const t = Date.parse(f.properties.timestamp);
     const off = isTrackingOffEvent(f);
-    return new google.maps.Marker({
+    const dot = new google.maps.Marker({
       position: { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] },
       map,
       zIndex: 8,
@@ -105,6 +106,9 @@ function applyFocus() {
         strokeWeight: 2,
       },
     });
+    dot.addListener("click", () => window.showPingInfo?.(f, day));
+    window.tracker.dotByFeature.set(f, dot);
+    return dot;
   });
 }
 
@@ -187,6 +191,7 @@ function rebuildDays() {
   }
   drawDays();
   renderDayList();
+  document.dispatchEvent(new CustomEvent("tracker:days-drawn"));
 }
 
 window.tracker.clearDaySelection = () => selectDay(null, false);

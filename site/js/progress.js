@@ -7,6 +7,8 @@
  *     splitSegments: fn(sortedPings) → arrays of pings with no gap/tracking-off break
  *
  *   day = { key, color, pings[], paths[{coords:[[lon,lat]…], onRoute}], meters }
+ *   Each ping also gets properties.rideMeters and properties.dayMeters
+ *   (distance actually ridden so far: whole ride / today).
  *
  * Each pair of consecutive pings is drawn along the planned route when both
  * pings sit on the same main route and the distance along it is plausible;
@@ -44,7 +46,12 @@
     };
     pings.forEach((p) => getDay(dayOf(p)).pings.push(p));
 
+    // Distance ridden so far at each ping. Nothing is added across a break
+    // (gap or tracking off), so driving between rides isn't counted.
+    const rideM = new Map();
+    let running = 0;
     splitSegments(pings).forEach((seg) => {
+      rideM.set(seg[0], running);
       for (let i = 1; i < seg.length; i++) {
         const a = seg[i - 1], b = seg[i];
         const day = getDay(dayOf(b)); // a pair crossing midnight counts for the later day
@@ -60,6 +67,8 @@
               : line.coords.slice(sb.vi, sa.vi + 1).reverse();
             day.pieces.push({ coords: coords.length > 1 ? coords : [coords[0], coords[0]], onRoute: true });
             day.meters += along;
+            running += along;
+            rideM.set(b, running);
             continue;
           }
         }
@@ -69,7 +78,22 @@
         const pb = onB ? lines[sb.li].coords[sb.vi] : b.geometry.coordinates;
         day.pieces.push({ coords: [pa, pb], onRoute: false });
         day.meters += straight;
+        running += straight;
+        rideM.set(b, running);
       }
+    });
+
+    // Per ping: rideMeters (ridden so far) and dayMeters (ridden so far today,
+    // measured from the last ping before the day began, matching day.meters).
+    pings.forEach((p, i) => {
+      p.properties.rideMeters = rideM.get(p) ?? 0;
+    });
+    const firstIndex = new Map();
+    pings.forEach((p, i) => { const k = dayOf(p); if (!firstIndex.has(k)) firstIndex.set(k, i); });
+    pings.forEach((p) => {
+      const i0 = firstIndex.get(dayOf(p));
+      const base = i0 > 0 ? pings[i0 - 1].properties.rideMeters : pings[i0].properties.rideMeters;
+      p.properties.dayMeters = Math.max(0, p.properties.rideMeters - base);
     });
 
     const days = [...byKey.values()].sort((x, y) => x.key.localeCompare(y.key));
