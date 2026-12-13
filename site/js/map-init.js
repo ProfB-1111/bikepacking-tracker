@@ -151,7 +151,7 @@ async function loadRide(summary) {
         }),
       })),
     ),
-    ride.status === "planned" ? emptyCollection() : loadJSON(`${api}/rides/${ride.id}/track`),
+    ride.status === "planned" ? emptyCollection() : loadJSON(`${api}/rides/${ride.id}/track${ride.status === "archived" ? `?v=${ride.version}` : ""}`),
   ]);
   const trail = ride.trailPoints > 0
     ? await loadJSON(`${api}/rides/${ride.id}/trail?v=${ride.trailVersion || ride.version}`).catch((e) => {

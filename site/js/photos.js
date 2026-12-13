@@ -45,6 +45,11 @@ function inRideWindow(utcMs) {
   return utcMs >= start && utcMs < end;
 }
 
+// Times removed on the admin page (accidental recordings).
+function isRemoved(utcMs) {
+  return (window.tracker.ride?.excluded || []).some((r) => utcMs >= Date.parse(r.from) && utcMs <= Date.parse(r.to));
+}
+
 // Midnight (UTC ms) starting the local day of utcMs at (lon, lat), or the next one.
 function localMidnight(utcMs, lon, lat, plusDays) {
   const tz = Geo.tzAt(lon, lat);
@@ -338,7 +343,7 @@ async function initPhotos() {
     files.forEach((file) => {
       const video = (file.mimeType || "").startsWith("video/");
       const placed = video ? placeVideo(file, sortedTrack, zones) : placePhoto(file.imageMediaMetadata?.time, sortedTrack, zones);
-      if (!placed || !inRideWindow(placed.utcMs)) return;
+      if (!placed || !inRideWindow(placed.utcMs) || isRemoved(placed.utcMs)) return;
       photos.push({
         video,
         timeFromName: video && /(PXL|VID)_\d{8}_\d{6}/.test(file.name || ""),

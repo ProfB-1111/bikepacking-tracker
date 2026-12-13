@@ -21,7 +21,9 @@
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
  *   POST   /admin/rides                       create  {name, startDate, startUtc, intervalMin, photosFolderId, note}
- *   PUT    /admin/rides/<id>                  update  any of the above, endUtc, routes (order/name/role/visible)
+ *   PUT    /admin/rides/<id>                  update  any of the above, endUtc, routes (order/name/role/visible),
+ *                                             excluded [{from, to, label}] — removed time ranges: their pings,
+ *                                             recorded-track points and photos are hidden everywhere (reversible)
  *                                             (role: "main" or "alt"; any number of each)
  *   DELETE /admin/rides/<id>
  *   PUT    /admin/rides/<id>/routes/<rid>     upload route GeoJSON  (?name=&role=main|alt)
@@ -79,19 +81,22 @@ async function handlePublic(request, env, ctx, url, p) {
   // The site asks for ?v=<trailVersion>, so a long browser cache is safe.
   if (p[1] === "trail" && p.length === 2) {
     const data = (await env.RIDES.get(`trail:${ride.id}`)) || "[]";
-    return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=86400" } });
+    const ranges = excludedRanges(ride);
+    const body = ranges.length ? JSON.stringify(JSON.parse(data).filter((q) => !inRanges(q[0] * 1000, ranges))) : data;
+    return new Response(body, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=86400" } });
   }
 
   if (p[1] === "track" && p.length === 2) {
     if (ride.archived) {
-      const data = (await env.RIDES.get(`track:${ride.id}`)) || JSON.stringify(emptyCollection());
-      return new Response(data, { headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": "public, max-age=3600" } });
+      const stored = JSON.parse((await env.RIDES.get(`track:${ride.id}`)) || "null") || emptyCollection();
+      // The site asks for ?v=<ride version>, so edits (e.g. removed ranges) show at once.
+      return json(withoutExcluded(stored, ride), 200, { "Cache-Control": "public, max-age=3600" });
     }
     if (!ride.startUtc || Date.parse(ride.startUtc) > Date.now()) return json(emptyCollection());
     // Cache per ride version so an admin edit (e.g. new start date) shows at once.
     const cacheKey = new Request(`https://cache.local/track/${ride.id}/${ride.version}`);
     return cached(cacheKey, ctx, async () => ({
-      body: await garminTrack(new Date(ride.startUtc), ride.endUtc ? new Date(ride.endUtc) : new Date()),
+      body: withoutExcluded(await garminTrack(new Date(ride.startUtc), ride.endUtc ? new Date(ride.endUtc) : new Date()), ride),
       maxAge: LIVE_CACHE_SECONDS,
     }));
   }
@@ -252,6 +257,18 @@ function applyRideFields(ride, body) {
     if (!(n >= 1 && n <= 240)) throw httpError(400, "Update interval must be 1–240 minutes");
     ride.intervalMin = n;
   }
+  if ("excluded" in body) {
+    const list = Array.isArray(body.excluded) ? body.excluded : [];
+    if (list.length > 300) throw httpError(400, "Too many removed ranges");
+    ride.excluded = list
+      .map((r) => {
+        const from = parseDate(r?.from, "from"), to = parseDate(r?.to, "to");
+        if (to <= from) throw httpError(400, "A removed range must end after it starts");
+        return { from: from.toISOString(), to: to.toISOString(), label: cleanText(r.label, 120) };
+      })
+      .sort((a, b) => a.from.localeCompare(b.from));
+    ride.trailVersion = Date.now(); // recorded tracks are filtered too
+  }
   if ("photosFolderId" in body) {
     const id = String(body.photosFolderId || "");
     if (id && !/^[A-Za-z0-9_-]{10,80}$/.test(id)) throw httpError(400, "Bad Drive folder id");
@@ -403,6 +420,22 @@ function mergeTracks(a, b) {
   [...a.features, ...b.features].forEach((f) => seen.set(pointKey(f), f)); // later wins
   const features = [...seen.values()].sort((x, y) => x.properties.timestamp.localeCompare(y.properties.timestamp));
   return { type: "FeatureCollection", features };
+}
+
+// ---------- removed time ranges ----------
+
+function excludedRanges(ride) {
+  return (ride.excluded || []).map((r) => [Date.parse(r.from), Date.parse(r.to)]);
+}
+
+function inRanges(ms, ranges) {
+  return ranges.some(([a, b]) => ms >= a && ms <= b);
+}
+
+function withoutExcluded(track, ride) {
+  const ranges = excludedRanges(ride);
+  if (!ranges.length) return track;
+  return { ...track, features: track.features.filter((f) => !inRanges(Date.parse(f.properties.timestamp), ranges)) };
 }
 
 function emptyCollection() {

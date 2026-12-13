@@ -32,6 +32,12 @@
   .trail-days .hint { flex-basis: 100%; margin: 2px 0 0; }
   .trail-day { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
   .trail-day.ok { color: var(--ok); border-color: var(--ok); }
+  button.trail-day { font: inherit; min-height: 34px; padding: 5px 11px; background: none; color: var(--muted); }
+  button.trail-day.ok { color: var(--ok); }
+  button.trail-day.removed { color: var(--bad); border-color: var(--bad); border-style: dashed; text-decoration: line-through; }
+  button.trail-day.picked { outline: 2px solid var(--main); outline-offset: 1px; }
+  .day-action { flex-basis: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel); }
+  .day-action .hint { margin: 0 0 8px; color: var(--text); }
   button, .btn { font: 600 16px var(--font); min-height: 46px; padding: 10px 16px; border-radius: 8px; cursor: pointer;
     border: 1px solid var(--line); background: var(--panel); color: var(--text); }
   button.primary { background: var(--main); border-color: var(--main); color: #fff; }
@@ -145,7 +151,8 @@
     <p id="route-msg" class="hint"></p>
     <p class="hint">Routes without elevation in the file get it looked up automatically (Copernicus DEM GLO-90 via <a href="https://open-meteo.com/">Open-Meteo</a>).</p>
 
-    <h2>Recorded tracks</h2>
+    <h2>Days and recorded tracks</h2>
+    <p class="hint">Tap a day to remove it (an accidental recording, say): its pings, recorded track and photos are hidden; tap a struck-through day to restore it.</p>
     <p class="hint">Optional. Export an activity as GPX from Garmin Connect or Strava (or copy it off the device) and add it here: the map then follows the roads you actually rode for those hours. Without one, the map joins your pings with straight lines. Add them any time, in any order, even after the ride; adding the same day again replaces it.</p>
     <div id="trail-days" class="trail-days"></div>
     <div class="row">
@@ -173,7 +180,7 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-<script src="js/geo.js?v=202612131012"></script>
-<script src="js/admin.js?v=202612131012"></script>
+<script src="js/geo.js?v=202612131021"></script>
+<script src="js/admin.js?v=202612131021"></script>
 </body>
 </html>

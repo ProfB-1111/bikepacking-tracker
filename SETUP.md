@@ -87,6 +87,10 @@ Days without one show straight lines between pings. The day chips show
 which days have a recorded track (✓) and which don't (–). Files can be
 added in any order, several at once, and re-adding a day replaces it.
 
+**Removing a day** (an accidental recording): tap the day on the admin page,
+then **Remove**. Its pings, recorded track and photos are hidden everywhere;
+nothing is deleted from Garmin or Drive. Tap the struck-through day to restore it.
+
 A live ride shows at most its first 120 days; archive rides when done.
 
 ## Google Maps billing

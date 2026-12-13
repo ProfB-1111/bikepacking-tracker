@@ -831,25 +831,42 @@
         r.trailPoints > 0 ? fetch(`${state.api}/rides/${r.id}/trail?v=${r.trailVersion}`).then((x) => x.json()) : [],
       ]);
       if (state.ride !== r) return;
-      const days = new Map(); // key → {label, pings, trail}
+      const days = new Map(); // key → {label, tz, pings, trail}
       const add = (ms, lon, lat, field) => {
         const tz = Geo.tzAt(lon, lat);
         const key = Geo.dateKey(ms, tz);
-        if (!days.has(key)) days.set(key, { label: dayLabel(ms, tz), pings: 0, trail: 0 });
+        if (!days.has(key)) days.set(key, { key, label: dayLabel(ms, tz), tz, pings: 0, trail: 0 });
         days.get(key)[field]++;
       };
       (track.features || []).forEach((f) => add(Date.parse(f.properties.timestamp), ...f.geometry.coordinates.slice(0, 2), "pings"));
       trail.forEach((q) => add(q[0] * 1000, q[1], q[2], "trail"));
       box.textContent = "";
-      if (!days.size) return (box.textContent = "No GPS pings yet.");
-      [...days.keys()].sort().forEach((k) => {
-        const d = days.get(k);
-        const chip = document.createElement("span");
-        chip.className = "trail-day" + (d.trail ? " ok" : "");
-        chip.textContent = `${d.label} ${d.trail ? "✓" : "–"}`;
-        chip.title = d.trail ? `${d.trail} recorded points` : "No recorded track yet: straight lines between pings";
+      const removed = (r.excluded || []).map((x, i) => ({ ...x, i, sortKey: x.from }));
+      if (!days.size && !removed.length) return (box.textContent = "No GPS pings yet.");
+      // Days with data, and removed days (struck through), in date order.
+      const chips = [...days.values()].map((d) => ({ d, sortKey: new Date(Geo.zonedToUtc([...d.key.split("-").map(Number), 0, 0, 0], d.tz)).toISOString() }))
+        .concat(removed.map((x) => ({ x, sortKey: x.sortKey })))
+        .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+      const panel = document.createElement("div");
+      panel.className = "day-action";
+      panel.hidden = true;
+      chips.forEach(({ d, x }) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        if (d) {
+          chip.className = "trail-day" + (d.trail ? " ok" : "");
+          chip.textContent = `${d.label} ${d.trail ? "✓" : "–"}`;
+          chip.title = (d.trail ? `${d.trail} recorded points` : "No recorded track yet: straight lines between pings") + " · tap to remove this day";
+          chip.addEventListener("click", () => showDayAction(panel, chip, { day: d }));
+        } else {
+          chip.className = "trail-day removed";
+          chip.textContent = x.label || fmtRange(x);
+          chip.title = "Removed · tap to restore";
+          chip.addEventListener("click", () => showDayAction(panel, chip, { removed: x }));
+        }
         box.appendChild(chip);
       });
+      box.appendChild(panel);
       const missing = [...days.values()].filter((d) => !d.trail && d.pings > 1).length;
       const note = document.createElement("p");
       note.className = "hint";
@@ -858,6 +875,63 @@
     } catch (err) {
       box.textContent = "Couldn't load the ride's days right now.";
     }
+  }
+
+  // ---------- removing a day (accidental recordings) ----------
+
+  function fmtRange(x) {
+    const tz = rideTimezone(state.ride).tz;
+    const f = (iso) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+    return `${f(x.from)} – ${f(x.to)}`;
+  }
+
+  // The panel under the chips: remove a day, or restore a removed one.
+  function showDayAction(panel, chip, { day, removed }) {
+    const box = chip.parentElement;
+    box.querySelectorAll(".trail-day.picked").forEach((c) => c.classList.remove("picked"));
+    if (panel._for === chip && !panel.hidden) { panel.hidden = true; panel._for = null; return; }
+    chip.classList.add("picked");
+    panel._for = chip;
+    panel.hidden = false;
+    panel.textContent = "";
+    const text = document.createElement("p");
+    const row = document.createElement("div");
+    row.className = "row";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "small" + (day ? " danger" : "");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "small";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { panel.hidden = true; panel._for = null; chip.classList.remove("picked"); });
+    if (day) {
+      const parts = [day.pings && `${day.pings} GPS ping${day.pings > 1 ? "s" : ""}`, day.trail && "its recorded track"].filter(Boolean);
+      text.textContent = `Remove ${day.label}? Hides ${parts.join(" and ")} and any photos or videos taken that day, everywhere on the site. Nothing is deleted from Garmin or Drive, and you can restore it here.`;
+      go.textContent = `Remove ${day.label}`;
+      go.addEventListener("click", () => armThen(go, "Tap again to remove", () => busy(go, async () => {
+        const [y, m, d] = day.key.split("-").map(Number);
+        const next = new Date(Date.UTC(y, m - 1, d + 1));
+        const from = Geo.zonedToUtc([y, m, d, 0, 0, 0], day.tz);
+        const to = Geo.zonedToUtc([next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, 0], day.tz) - 1000;
+        const excluded = [...(state.ride.excluded || []), { from: new Date(from).toISOString(), to: new Date(to).toISOString(), label: day.label }];
+        state.ride = await api("PUT", `/admin/rides/${state.ride.id}`, { excluded });
+        renderRide();
+        toast(`${day.label} removed`);
+      })));
+    } else {
+      text.textContent = `${removed.label || "This time"} is removed (${fmtRange(removed)}). Restore its GPS pings, recorded track and photos?`;
+      go.textContent = "Restore";
+      go.addEventListener("click", () => busy(go, async () => {
+        const excluded = (state.ride.excluded || []).filter((x) => !(x.from === removed.from && x.to === removed.to));
+        state.ride = await api("PUT", `/admin/rides/${state.ride.id}`, { excluded });
+        renderRide();
+        toast(`${removed.label || "Range"} restored`);
+      }));
+    }
+    text.className = "hint";
+    row.append(go, cancel);
+    panel.append(text, row);
   }
 
   $("trail-file").addEventListener("change", async (e) => {
