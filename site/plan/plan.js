@@ -936,7 +936,9 @@
     S.view = null;
     renderRouteList();
     update();
-    fitSelection();
+    // Show the whole chosen route: scroll back up to the map and fit it there.
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    fitPoints(S.routes[i].pts, true);
   }
 
   async function start() {
