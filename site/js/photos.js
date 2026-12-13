@@ -278,13 +278,7 @@ function photoNav(photo) {
   };
   const count = document.createElement("span");
   count.textContent = i >= 0 ? `${i + 1} / ${seq.length}` : "";
-  const album = document.createElement("button");
-  album.type = "button";
-  album.className = "photo-album-link";
-  album.textContent = "Album";
-  album.setAttribute("aria-label", "Open in the album view");
-  album.addEventListener("click", () => window.Album?.open(photo));
-  nav.append(btn("‹", seq[i - 1], "Previous photo"), count, album, btn("›", seq[i + 1], "Next photo"));
+  nav.append(btn("‹", seq[i - 1], "Previous photo"), count, btn("›", seq[i + 1], "Next photo"));
   return nav;
 }
 
@@ -374,8 +368,6 @@ function renderPhotoList(photos, emptyText) {
 // No day focused: all of the ride's photos. A focused day: just that day's.
 function renderPhotos() {
   if (!window.tracker.photos) return;
-  const albumBtn = document.getElementById("btn-album");
-  if (albumBtn) albumBtn.hidden = !window.tracker.photos.length;
   const focus = window.tracker.currentDayKey;
   const list = focus ? window.tracker.photos.filter((p) => p.dayKey === focus) : window.tracker.photos;
   renderPhotoMarkers();

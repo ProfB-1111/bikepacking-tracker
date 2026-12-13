@@ -264,12 +264,12 @@ html, body {
 .ping-msg { margin: 6px 0 0; font-style: italic; }
 
 /* Google Maps info window content (light background) */
-.photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 74vw); }
-.photo-infowindow img { width: 100%; max-height: 38svh; object-fit: contain; background: #eef0ee; border-radius: 4px; display: block; margin-bottom: 6px; }
+.photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 80vw); }
+.photo-infowindow img { width: 100%; max-height: 62svh; object-fit: contain; background: #eef0ee; border-radius: 4px; display: block; margin-bottom: 6px; }
 .photo-infowindow .video-still { position: relative; display: block; }
 .photo-infowindow .video-still::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -60%); width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 24px; line-height: 56px; text-align: center; }
-.photo-infowindow video { width: 100%; height: auto; max-height: 38svh; object-fit: contain; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
-.photo-infowindow iframe { width: 100%; aspect-ratio: 16 / 9; max-height: 38svh; border: 0; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
+.photo-infowindow video { width: 100%; height: auto; max-height: 62svh; object-fit: contain; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
+.photo-infowindow iframe { width: 100%; aspect-ratio: 16 / 9; max-height: 62svh; border: 0; border-radius: 4px; display: block; margin-bottom: 6px; background: #000; }
 .photo-infowindow .photo-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .photo-infowindow .photo-nav span { font: 0.8rem var(--font-mono); color: #4a5257; }
 .photo-infowindow .photo-nav button { width: 52px; height: 40px; border-radius: 8px; border: 1px solid #c8cdd0; background: #f3f5f4; color: #14181a; font: 700 22px/1 var(--font-body); cursor: pointer; }
@@ -292,29 +292,4 @@ html, body {
   .photo-list { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; }
   .photo-item, .photo-item img { width: 100%; }
   .photo-item img { height: 110px; }
-}
-
-/* Photo album (album.js): one photo large; the map and profile follow it. */
-.photos-head { display: flex; align-items: center; justify-content: space-between; }
-.album-open { font: 600 0.8rem var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--panel-border); border-radius: 999px; padding: 6px 12px; min-height: 34px; cursor: pointer; }
-.photo-infowindow .photo-album-link { width: auto; padding: 0 10px; font: 600 0.8rem var(--font-body); }
-.album { display: flex; flex-direction: column; background: #0d1011; height: 44svh; min-height: 240px; border-bottom: 1px solid var(--panel-border); }
-.album-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.album-stage a { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
-.album-stage img, .album-stage video { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-.album-stage video { width: 100%; height: 100%; background: #000; }
-.album-stage iframe { width: 100%; height: 100%; border: 0; }
-.album-bar { display: flex; align-items: center; gap: 8px; padding: 6px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px)); }
-.album-caption { flex: 1; min-width: 0; text-align: center; font-size: 0.85rem; }
-.album-count { font: 0.75rem var(--font-mono); color: var(--muted); }
-.album-nav, .album-close { width: 52px; height: 44px; border-radius: 10px; border: 1px solid var(--panel-border); background: var(--panel); color: var(--text); font: 700 24px/1 var(--font-body); cursor: pointer; }
-.album-close { width: 44px; font-size: 18px; }
-.album-nav:disabled { opacity: 0.3; cursor: default; }
-body.album-mode .sidebar { display: none; }
-body.album-mode .map-wrap { height: 26svh; min-height: 170px; }
-body.album-mode .profile-foot { display: none; }
-@media (min-width: 900px) {
-  body.album-mode .layout { flex-direction: row; }
-  .album { width: 58%; height: auto; min-height: 0; border-bottom: 0; border-right: 1px solid var(--panel-border); }
-  body.album-mode .map-wrap { height: auto; }
 }

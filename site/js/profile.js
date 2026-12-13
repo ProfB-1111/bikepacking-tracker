@@ -562,28 +562,7 @@
     }, { passive: false });
   }
 
-  // Mark where the ride was at a moment (a photo's time) and keep it in view.
-  function markTime(utcMs) {
-    if (!P.mode || !P.trk.length) return;
-    let lo = 0, hi = P.trk.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (P.trk[mid].t < utcMs) lo = mid + 1;
-      else hi = mid;
-    }
-    const near = [P.trk[Math.max(0, lo - 1)], P.trk[lo]].sort((a, b) => Math.abs(a.t - utcMs) - Math.abs(b.t - utcMs))[0];
-    if (P.crossMarker) P.crossMarker.setMap(null);
-    P.cross = { m: near.m, e: near.e ?? eleAt(near.m) };
-    const [x0, x1] = P.range;
-    if (near.m < x0 || near.m > x1) {
-      const span = x1 - x0;
-      setRange(near.m - span / 2, near.m + span / 2);
-      return;
-    }
-    draw();
-  }
-
-  window.Profile = { markPing, markTime, hold, mapHover: (ll) => P.queueHover?.(ll) };
+  window.Profile = { markPing, hold, mapHover: (ll) => P.queueHover?.(ll) };
 
   document.addEventListener("DOMContentLoaded", () => {
     const svg = $("profile-svg");

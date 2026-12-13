@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Ride Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=202612131244" />
+<link rel="stylesheet" href="css/style.css?v=202612131237" />
 </head>
 <body>
 
@@ -19,17 +19,6 @@
   </header>
 
   <div class="layout">
-    <!-- Album: one photo/video at a time, large; the map and profile follow it (album.js) -->
-    <section id="album" class="album" hidden aria-label="Photo album">
-      <div class="album-stage" id="album-stage"></div>
-      <div class="album-bar">
-        <button id="album-prev" class="album-nav" type="button" aria-label="Previous photo">‹</button>
-        <div class="album-caption"><div id="album-when"></div><div id="album-count" class="album-count"></div></div>
-        <button id="album-next" class="album-nav" type="button" aria-label="Next photo">›</button>
-        <button id="album-close" class="album-close" type="button" aria-label="Close album">✕</button>
-      </div>
-    </section>
-
     <main class="main-col">
       <div class="map-wrap">
         <div id="map"></div>
@@ -68,7 +57,7 @@
       </section>
 
       <section class="panel">
-        <h2 class="photos-head">Photos <button id="btn-album" class="album-open" type="button" hidden>Album ▸</button></h2>
+        <h2>Photos</h2>
         <div id="photo-list" class="photo-list">
           <!-- populated by photos.js -->
         </div>
@@ -86,17 +75,16 @@
 
   <!-- Timezone lookup from position (offline table, ~70 KB) -->
   <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-  <script src="js/units.js?v=202612131244"></script>
-  <script src="js/geo.js?v=202612131244"></script>
-  <script src="js/progress.js?v=202612131244"></script>
-  <script src="js/map-init.js?v=202612131244"></script>
-  <script src="js/day-view.js?v=202612131244"></script>
-  <script src="js/zoom-controls.js?v=202612131244"></script>
-  <script src="js/photos.js?v=202612131244"></script>
-  <script src="js/album.js?v=202612131244"></script>
-  <script src="js/details.js?v=202612131244"></script>
-  <script src="js/weather.js?v=202612131244"></script>
-  <script src="js/profile.js?v=202612131244"></script>
+  <script src="js/units.js?v=202612131237"></script>
+  <script src="js/geo.js?v=202612131237"></script>
+  <script src="js/progress.js?v=202612131237"></script>
+  <script src="js/map-init.js?v=202612131237"></script>
+  <script src="js/day-view.js?v=202612131237"></script>
+  <script src="js/zoom-controls.js?v=202612131237"></script>
+  <script src="js/photos.js?v=202612131237"></script>
+  <script src="js/details.js?v=202612131237"></script>
+  <script src="js/weather.js?v=202612131237"></script>
+  <script src="js/profile.js?v=202612131237"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->
   <script
