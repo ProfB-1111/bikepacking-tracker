@@ -99,7 +99,7 @@
     } else if (k === "gpx") {
       byTag(parseXml(text), "trkpt").forEach((p) => {
         const t = text1(p, "time");
-        const c = gpxLonLat(p);
+        const c = gpxLonLatEle(p);
         if (t && validLonLat(c)) out.push(point(c, { timestamp: isoZ(t), source: "gpx" }));
       });
     } else {

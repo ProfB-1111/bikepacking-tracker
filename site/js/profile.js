@@ -1,24 +1,25 @@
 /**
  * profile.js — elevation profile under the map.
  *
- * Route mode (main routes carry elevation): the whole planned route's
- * profile, each ridden day overlaid in its colour, the bike at the latest
- * position. Ridden mode (no route elevation): the ride's own GPS
- * elevations against distance ridden, coloured by day.
+ * The x-axis is distance as ridden: the ride's own pings and any recorded
+ * device tracks, coloured by day; then, for a ride still under way, the
+ * planned route ahead from the furthest point reached, in blue. A ride that
+ * hasn't started shows just the planned route; an archived ride just what
+ * was ridden. (Planned routes are often rough course lines and the ride
+ * leaves them for detours, so the ridden part never uses them.)
  *
  * The profile and the map follow each other: after every map pan or zoom
- * the profile shows just the stretch of route (or ride) inside the view;
- * dragging, pinching or scrolling the profile moves the map to the stretch
- * it shows. Tap it for details: the nearest GPS ping's popup, or a marker on
- * the map at that point of the route.
+ * the profile shows just the stretch inside the view; dragging, pinching or
+ * scrolling the profile moves the map to the stretch it shows. Tap it for
+ * details: the nearest GPS ping's popup, or a marker on the map.
  */
 {
   const M = { l: 48, r: 12, t: 14, b: 22 };
   const NEAR_PING_M = 1500;
-  const P = { mode: null, rpts: [], pings: [], days: [], full: null, range: null, cross: null, crossMarker: null, listening: false, hold: 0 };
+  const P = { mode: null, trk: [], future: [], rideEnd: 0, full: null, range: null, cross: null, crossMarker: null, listening: false, hold: 0 };
   const MIN_SPAN_M = 300;       // closest zoom on the profile
   const TAP_SLOP_PX = 6;        // movement below this is a tap, not a drag
-  const HOLD_MS = 2500;         // ignore the map's own idle after the profile moved it
+  const HOLD_MS = 2500;         // ignore the map's next idle after the profile (or a popup) moved it
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => (Math.round(n) || 0).toLocaleString("en-US");
@@ -28,41 +29,43 @@
   function build() {
     const days = window.tracker.days || [];
     const route = days.route;
-    P.days = days;
-    P.rpts = [];
-    if (route) {
+    P.colors = new Map(days.map((d) => [d.key, d.color]));
+    P.trk = days.ridden || [];
+    P.rideEnd = P.trk.length ? P.trk[P.trk.length - 1].m : 0;
+
+    // Planned route ahead (not for archived rides).
+    P.future = [];
+    const status = window.tracker.ride?.status;
+    if (route && status !== "archived") {
+      let from = 0;
+      P.trk.forEach((p) => { const rm = p.f?.properties.routeMeters; if (rm != null && rm > from) from = rm; });
       route.lines.forEach((l) =>
         l.coords.forEach((c, i) => {
-          if (Number.isFinite(c[2])) P.rpts.push({ m: l.offset + l.cum[i], e: c[2], c });
+          const rm = l.offset + l.cum[i];
+          if (rm >= from && Number.isFinite(c[2])) P.future.push({ m: P.rideEnd + (rm - from), e: c[2], c });
         }),
       );
+      if (P.future.length < 2) P.future = [];
     }
-    P.pings = sortedTrackFeatures(window.tracker.trackData?.features || []).filter((f) => Number.isFinite(f.properties.elevation));
-    const rideEnd = P.pings.length ? Math.max(...P.pings.map((f) => f.properties.rideMeters || 0)) : 0;
 
-    if (P.rpts.length > 1 && route.totalM > 0) {
-      P.mode = "route";
-      P.full = [0, route.totalM];
-    } else if (P.pings.length > 1 && rideEnd > 0) {
-      P.mode = "ridden";
-      P.full = [0, rideEnd];
-    } else {
-      P.mode = null;
-    }
+    const elevated = P.trk.filter((p) => p.e != null);
+    const end = Math.max(P.rideEnd, P.future.length ? P.future[P.future.length - 1].m : 0);
+    P.mode = (elevated.length > 1 || P.future.length) && end > 0 ? (P.trk.length ? (P.future.length ? "both" : "ridden") : "planned") : null;
+    P.full = [0, end];
 
     const panel = $("profile");
     panel.hidden = !P.mode;
     if (!P.mode) return;
 
-    P.overlays = days.map((d) => ({ day: d, runs: P.mode === "route" ? routeRuns(d) : riddenRuns(d) }));
+    P.runs = riddenRuns();
+    $("profile-title").textContent = { both: "Elevation · ridden, then the route ahead", ridden: "Elevation · as ridden", planned: "Elevation · planned route" }[P.mode];
     $("profile-foot").textContent =
-      P.mode === "route"
-        ? "Planned route, with each ridden day in its colour. Drag or pinch to move the map; tap for details. Elevation: route files or Copernicus DEM via Open-Meteo."
-        : "Elevation from the GPS pings, by day. Drag or pinch to move the map; tap for details.";
+      (P.trk.length ? "Each day in its colour" + (P.future.length ? "; blue: planned route ahead" : "") : "Planned route") +
+      ". Drag or pinch to move the map; tap for details. Elevation: GPS, recorded tracks, route files or Copernicus DEM via Open-Meteo.";
     P.cross = null;
     if (!P.listening && window.tracker.map) {
       window.tracker.map.addListener("idle", () => {
-        if (P.hold && Date.now() - P.hold < HOLD_MS) { P.hold = 0; return; } // map moved by the profile: keep its range
+        if (P.hold && Date.now() - P.hold < HOLD_MS) { P.hold = 0; return; } // moved by the profile or a popup
         P.hold = 0;
         P.range = rangeFromMap() || P.full;
         draw();
@@ -73,43 +76,50 @@
     draw();
   }
 
-  // Route mode: the planned-route points inside each stretch ridden that day.
-  function routeRuns(day) {
-    const ranges = (day.ranges || []).slice().sort((a, b) => a.from - b.from);
-    const merged = [];
-    ranges.forEach((r) => {
-      const last = merged[merged.length - 1];
-      if (last && r.from <= last.to + 50) last.to = Math.max(last.to, r.to);
-      else merged.push({ ...r });
-    });
-    return merged.map((r) => P.rpts.slice(lowerBound(r.from), lowerBound(r.to) + 1)).filter((run) => run.length > 1);
-  }
-
-  // Ridden mode: the day's own pings, broken where tracking was off.
-  function riddenRuns(day) {
+  // Ridden points with elevation, split by day and at gaps / tracking off.
+  function riddenRuns() {
     const runs = [];
-    splitIntoTrackSegments(day.pings.filter((f) => Number.isFinite(f.properties.elevation))).forEach((seg) => {
-      if (seg.length > 1) runs.push(seg.map((f) => ({ m: f.properties.rideMeters, e: f.properties.elevation, f })));
+    let cur = null;
+    P.trk.forEach((p) => {
+      if (p.e == null) return;
+      if (!cur || p.brk || cur.key !== p.key) {
+        // keep the line continuous across midnight
+        const carry = cur && !p.brk && cur.pts.length ? [cur.pts[cur.pts.length - 1]] : [];
+        cur = { key: p.key, pts: carry };
+        runs.push(cur);
+      }
+      cur.pts.push(p);
     });
-    return runs;
+    return runs.filter((r) => r.pts.length > 1);
   }
 
-  function lowerBound(m) {
-    let lo = 0, hi = P.rpts.length - 1;
+  // Index of the first point with m ≥ the given distance.
+  function lowerBound(pts, m) {
+    let lo = 0, hi = pts.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (P.rpts[mid].m < m) lo = mid + 1;
+      if (pts[mid].m < m) lo = mid + 1;
       else hi = mid;
     }
     return lo;
   }
 
-  function routeEleAt(m) {
-    const i = lowerBound(m);
-    const b = P.rpts[i], a = P.rpts[Math.max(0, i - 1)];
-    if (!a || !b) return null;
-    if (b.m === a.m) return b.e;
-    return a.e + (b.e - a.e) * Math.max(0, Math.min(1, (m - a.m) / (b.m - a.m)));
+  function nearestIn(pts, m) {
+    if (!pts.length) return null;
+    const i = lowerBound(pts, m);
+    const a = pts[Math.max(0, i - 1)], b = pts[i];
+    return Math.abs(a.m - m) <= Math.abs(b.m - m) ? a : b;
+  }
+
+  function eleAt(m) {
+    const pts = m > P.rideEnd && P.future.length ? P.future : P.trk.filter((p) => p.e != null);
+    return nearestIn(pts, m)?.e ?? null;
+  }
+
+  // Every point the profile can show, for map ↔ profile matching.
+  function eachPoint(fn) {
+    P.trk.forEach(fn);
+    P.future.forEach(fn);
   }
 
   // Stretch of the profile inside the map view.
@@ -117,11 +127,9 @@
     const bounds = window.tracker.map?.getBounds?.();
     if (!bounds || !P.mode) return null;
     let lo = Infinity, hi = -Infinity;
-    const take = (lat, lng, m) => {
-      if (m != null && bounds.contains({ lat, lng })) { lo = Math.min(lo, m); hi = Math.max(hi, m); }
-    };
-    if (P.mode === "route") P.rpts.forEach((p) => take(p.c[1], p.c[0], p.m));
-    else P.pings.forEach((f) => take(f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.rideMeters));
+    eachPoint((p) => {
+      if (bounds.contains({ lat: p.c[1], lng: p.c[0] })) { lo = Math.min(lo, p.m); hi = Math.max(hi, p.m); }
+    });
     if (!(hi > lo)) return null;
     const pad = Math.max((hi - lo) * 0.03, 200);
     return [Math.max(P.full[0], lo - pad), Math.min(P.full[1], hi + pad)];
@@ -136,10 +144,10 @@
     const [x0, x1] = P.range;
     const focus = window.tracker.currentDayKey;
 
-    const inView = (p) => p.m >= x0 && p.m <= x1;
-    const base = P.mode === "route" ? P.rpts : P.pings.map((f) => ({ m: f.properties.rideMeters, e: f.properties.elevation }));
-    let visible = base.filter(inView);
-    if (visible.length < 2) visible = base;
+    const ridden = P.trk.filter((p) => p.e != null);
+    const near = (p) => p.m >= x0 - (x1 - x0) * 0.05 && p.m <= x1 + (x1 - x0) * 0.05;
+    let visible = ridden.concat(P.future).filter((p) => p.m >= x0 && p.m <= x1);
+    if (visible.length < 2) visible = ridden.concat(P.future);
     const es = visible.map((p) => p.e);
     let e0 = Math.min(...es), e1 = Math.max(...es);
     const pad = Math.max(20, (e1 - e0) * 0.12);
@@ -152,6 +160,10 @@
       return pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
     };
     const pathOf = (pts) => thin(pts).map((p, i) => `${i ? "L" : "M"}${X(p.m).toFixed(1)},${Y(p.e).toFixed(1)}`).join("");
+    const areaOf = (pts, fill) => {
+      const th = thin(pts);
+      return `<path d="${pathOf(pts)}L${X(th[th.length - 1].m).toFixed(1)},${H - M.b}L${X(th[0].m).toFixed(1)},${H - M.b}Z" fill="${fill}" fill-opacity="0.18"/>`;
+    };
 
     let out = "";
     // axes
@@ -171,35 +183,32 @@
 
     out += `<clipPath id="pf-clip"><rect x="${M.l}" y="0" width="${W - M.l - M.r}" height="${H}"/></clipPath><g clip-path="url(#pf-clip)">`;
 
-    // planned route (route mode) or faint whole-ride shape (ridden mode)
-    const viewPts = base.filter((p) => p.m >= x0 - (x1 - x0) * 0.05 && p.m <= x1 + (x1 - x0) * 0.05);
-    if (viewPts.length > 1) {
-      const line = pathOf(viewPts);
-      const th = thin(viewPts);
-      const area = `${line}L${X(th[th.length - 1].m).toFixed(1)},${H - M.b}L${X(th[0].m).toFixed(1)},${H - M.b}Z`;
-      const c = P.mode === "route" ? Geo.ROUTE_COLORS.main : "#9aa4a8";
-      out += `<path d="${area}" fill="${c}" fill-opacity="0.18"/>`;
-      if (P.mode === "route") out += `<path d="${line}" fill="none" stroke="${c}" stroke-width="1.5" stroke-opacity="0.9"/>`;
+    // shaded ground under what was ridden, then the planned route ahead in blue
+    P.runs.forEach((r) => {
+      const pts = r.pts.filter(near);
+      if (pts.length > 1) out += areaOf(pts, "#9aa4a8");
+    });
+    const ahead = P.future.filter(near);
+    if (ahead.length > 1) {
+      out += areaOf(ahead, Geo.ROUTE_COLORS.main);
+      out += `<path d="${pathOf(ahead)}" fill="none" stroke="${Geo.ROUTE_COLORS.main}" stroke-width="1.5" stroke-opacity="0.9"/>`;
+    }
+    if (P.future.length && P.rideEnd > x0 && P.rideEnd < x1) {
+      out += `<line x1="${X(P.rideEnd)}" x2="${X(P.rideEnd)}" y1="${M.t}" y2="${H - M.b}" stroke="#9aa4a8" stroke-dasharray="3 3" stroke-width="1"/>`;
     }
 
     // ridden days
-    P.overlays.forEach(({ day, runs }) => {
-      const faded = focus && day.key !== focus;
-      runs.forEach((run) => {
-        const pts = run.filter((p) => p.m >= x0 - (x1 - x0) * 0.05 && p.m <= x1 + (x1 - x0) * 0.05);
-        if (pts.length < 2) return;
-        out += `<path d="${pathOf(pts)}" fill="none" stroke="${day.color}" stroke-width="${day.key === focus ? 4 : 3}" stroke-linejoin="round" stroke-opacity="${faded ? 0.3 : 1}"/>`;
-      });
+    P.runs.forEach((r) => {
+      const pts = r.pts.filter(near);
+      if (pts.length < 2) return;
+      const faded = focus && r.key !== focus;
+      out += `<path d="${pathOf(pts)}" fill="none" stroke="${P.colors.get(r.key) || "#888"}" stroke-width="${r.key === focus ? 4 : 3}" stroke-linejoin="round" stroke-opacity="${faded ? 0.3 : 1}"/>`;
     });
 
     // bike at the latest position
-    const last = sortedTrackFeatures(window.tracker.trackData?.features || []).at(-1);
-    if (last) {
-      const m = P.mode === "route" ? last.properties.routeMeters : last.properties.rideMeters;
-      const e = P.mode === "route" ? (m != null ? routeEleAt(m) : null) : last.properties.elevation;
-      if (m != null && e != null && m >= x0 && m <= x1) {
-        out += `<circle cx="${X(m)}" cy="${Y(e)}" r="6" fill="#ff6a00" stroke="#fff" stroke-width="2"/>`;
-      }
+    const last = ridden[ridden.length - 1];
+    if (last && P.trk.length && P.rideEnd >= x0 && P.rideEnd <= x1 && window.tracker.ride?.status !== "archived") {
+      out += `<circle cx="${X(P.rideEnd)}" cy="${Y(last.e)}" r="6" fill="#ff6a00" stroke="#fff" stroke-width="2"/>`;
     }
 
     // crosshair
@@ -210,8 +219,10 @@
     out += "</g>";
     if (P.cross && P.cross.m >= x0 && P.cross.m <= x1) {
       const cx = X(P.cross.m);
-      const where = P.mode === "route" ? "along route" : "ridden";
-      const label = `${Units.dist(P.cross.m).toFixed(1)} ${Units.distUnit()} ${where} · ${Units.fmtElev(P.cross.e)}`;
+      const ahead = P.trk.length && P.cross.m > P.rideEnd;
+      const dist = ahead ? P.cross.m - P.rideEnd : P.cross.m;
+      const where = ahead ? "ahead on route" : P.trk.length ? "ridden" : "along route";
+      const label = `${Units.dist(dist).toFixed(1)} ${Units.distUnit()} ${where} · ${Units.fmtElev(P.cross.e)}`;
       const right = cx > W - 150;
       out += `<text x="${right ? cx - 6 : cx + 6}" y="${M.t + 10}" text-anchor="${right ? "end" : "start"}" class="pf-label">${label}</text>`;
     }
@@ -228,7 +239,6 @@
       const d = sv[i].e - sv[i - 1].e;
       if (d > 0) up += d; else down -= d;
     }
-    $("profile-title").textContent = P.mode === "route" ? "Elevation · planned route" : "Elevation · as ridden";
     $("profile-stats").textContent = `In view: ${Units.fmtDist(x1 - x0)} · ↑ ${Units.fmtElev(up)} · ↓ ${Units.fmtElev(down)}`;
   }
 
@@ -242,29 +252,24 @@
 
   function pick(ev) {
     if (!P.mode || !P.scale) return;
-    const svg = $("profile-svg");
-    const rect = svg.getBoundingClientRect();
-    const { x0, x1, W } = P.scale;
-    const m = x0 + ((ev.clientX - rect.left - M.l) / (W - M.l - M.r)) * (x1 - x0);
+    const m = metresAt(ev.clientX);
+    const { x0, x1 } = P.scale;
 
-    // Nearest GPS ping (on the route, in route mode) → its popup.
-    let best = null;
-    P.pings.forEach((f) => {
-      const pm = P.mode === "route" ? f.properties.routeMeters : f.properties.rideMeters;
-      if (pm == null) return;
-      const d = Math.abs(pm - m);
-      if (!best || d < best.d) best = { f, d };
-    });
-    const tol = P.mode === "route" ? NEAR_PING_M : Infinity;
-    if (best && best.d <= Math.max(tol, (x1 - x0) * 0.01)) {
-      window.showPingInfo(best.f);
-      return;
+    if (P.trk.length && m <= P.rideEnd + (x1 - x0) * 0.01) {
+      // Nearest GPS ping → its popup.
+      const pings = P.trk.filter((p) => p.f);
+      const best = nearestIn(pings, m);
+      if (best && Math.abs(best.m - m) <= Math.max(NEAR_PING_M, (x1 - x0) * 0.015)) {
+        window.showPingInfo(best.f);
+        return;
+      }
     }
-    // Otherwise: a marker on the map at that point of the planned route.
-    const p = P.rpts[Math.min(lowerBound(m), P.rpts.length - 1)];
+    // Otherwise: a marker on the map at that point.
+    const pts = m > P.rideEnd && P.future.length ? P.future : P.trk;
+    const p = nearestIn(pts, m);
     if (!p) return;
     window.closePingInfo?.();
-    P.cross = { m: p.m, e: p.e };
+    P.cross = { m: p.m, e: p.e ?? eleAt(p.m) };
     placeCrossMarker(p.c);
     draw();
   }
@@ -284,12 +289,16 @@
 
   function markPing(f) {
     if (!P.mode) return;
-    const m = P.mode === "route" ? f.properties.routeMeters : f.properties.rideMeters;
     if (P.crossMarker) P.crossMarker.setMap(null);
-    if (m == null) { P.cross = null; draw(); return; }
-    const e = P.mode === "route" ? routeEleAt(m) : f.properties.elevation;
-    P.cross = { m, e };
+    const p = P.trk.find((q) => q.f === f);
+    if (!p) { P.cross = null; draw(); return; }
+    P.cross = { m: p.m, e: p.e ?? eleAt(p.m) };
     draw();
+  }
+
+  // A popup is about to pan the map: keep the profile where it is.
+  function hold() {
+    P.hold = Date.now();
   }
 
   // ---------- profile → map ----------
@@ -323,14 +332,7 @@
     const [x0, x1] = P.range;
     const bounds = new google.maps.LatLngBounds();
     let n = 0;
-    if (P.mode === "route") {
-      P.rpts.forEach((p) => { if (p.m >= x0 && p.m <= x1) { bounds.extend({ lat: p.c[1], lng: p.c[0] }); n++; } });
-    } else {
-      P.pings.forEach((f) => {
-        const m = f.properties.rideMeters;
-        if (m >= x0 && m <= x1) { bounds.extend({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }); n++; }
-      });
-    }
+    eachPoint((p) => { if (p.m >= x0 && p.m <= x1) { bounds.extend({ lat: p.c[1], lng: p.c[0] }); n++; } });
     if (!n) return;
     P.hold = Date.now();
     map.fitBounds(bounds, 24);
@@ -413,7 +415,7 @@
     }, { passive: false });
   }
 
-  window.Profile = { markPing };
+  window.Profile = { markPing, hold };
 
   document.addEventListener("DOMContentLoaded", () => {
     const svg = $("profile-svg");

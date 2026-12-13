@@ -16,7 +16,7 @@
  *   /rides/<id>                     one ride, incl. route list
  *   /rides/<id>/routes/<rid>        a route as GeoJSON
  *   /rides/<id>/track               GPS pings as GeoJSON (live or archived)
- *   /rides/<id>/trail               recorded device track: [[unixSec, lon, lat], …] sorted by time
+ *   /rides/<id>/trail               recorded device track: [[unixSec, lon, lat, ele?], …] sorted by time
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
@@ -29,7 +29,7 @@
  *   POST   /admin/rides/<id>/archive          freeze Garmin's pings into KV  {endUtc?}
  *   POST   /admin/rides/<id>/unarchive        back to live
  *   PUT    /admin/rides/<id>/track            upload track GeoJSON (?mode=merge|replace), e.g. a device GPX
- *   PUT    /admin/rides/<id>/trail            add a recorded track {points: [[unixSec, lon, lat], …]};
+ *   PUT    /admin/rides/<id>/trail            add a recorded track {points: [[unixSec, lon, lat, ele?], …]};
  *                                             replaces stored points inside the upload's time span
  *   DELETE /admin/rides/<id>/trail            remove all recorded tracks
  */
@@ -349,15 +349,18 @@ function validatePoints(geo) {
   return { type: "FeatureCollection", features };
 }
 
-// [[unixSec, lon, lat], …] → validated, rounded, sorted, one point per second.
+// [[unixSec, lon, lat, ele?], …] → validated, rounded, sorted, one point per second.
+// Elevation (metres) is kept when present.
 function validateTrail(body) {
   const pts = Array.isArray(body?.points) ? body.points : [];
   const out = new Map();
   pts.forEach((q) => {
     if (!Array.isArray(q)) return;
-    const [t, lon, lat] = q.map(Number);
+    const [t, lon, lat, ele] = q.map((v) => (v === null || v === undefined ? NaN : Number(v)));
     if (!(Number.isInteger(t) && t > 946684800 && Math.abs(lon) <= 180 && Math.abs(lat) <= 90)) return;
-    out.set(t, [t, Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
+    const p = [t, Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
+    if (Number.isFinite(ele) && Math.abs(ele) < 9000) p.push(Math.round(ele * 10) / 10);
+    out.set(t, p);
   });
   if (!out.size) throw httpError(400, "Recorded track has no timestamped points");
   return [...out.values()].sort((x, y) => x[0] - y[0]);

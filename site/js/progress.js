@@ -12,6 +12,8 @@
  *                                            that day, in metres along the whole route
  *   days.route = { lines[{coords, cum, offset}], totalM }  main routes chained
  *                start→finish (files drawn backwards are reversed)
+ *   days.ridden = [{m, e, c, key, f, brk}]  pings + recorded points in order
+ *                (see the end of build) — the elevation profile's "as ridden" part
  *   Each ping also gets properties.rideMeters / dayMeters (distance actually
  *   ridden so far: whole ride / today) and routeMeters (position along the
  *   planned route, or null when off it).
@@ -86,7 +88,7 @@
     const trailPts = (trail || []).map((q) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [q[1], q[2]] },
-      properties: { timestamp: new Date(q[0] * 1000).toISOString(), tz: Geo.tzAt(q[1], q[2]), trail: true },
+      properties: { timestamp: new Date(q[0] * 1000).toISOString(), tz: Geo.tzAt(q[1], q[2]), trail: true, ele: q[3] },
     }));
     trailPts.forEach((p) => getDay(dayOf(p)).trailPoints++);
     const all = trailPts.length ? mergeByTime(pings, trailPts) : pings;
@@ -95,7 +97,8 @@
     // (gap or tracking off), so driving between rides isn't counted.
     const rideM = new Map();
     let running = 0;
-    splitSegments(all).forEach((seg) => {
+    const segs = splitSegments(all);
+    segs.forEach((seg) => {
       rideM.set(seg[0], running);
       for (let i = 1; i < seg.length; i++) {
         const a = seg[i - 1], b = seg[i];
@@ -147,6 +150,26 @@
       delete d.pieces;
     });
     days.route = { lines: lines.map(({ coords, cum, offset }) => ({ coords, cum, offset })), totalM: offset };
+    // The ride as ridden, for the elevation profile: every ping and recorded
+    // point in order, with distance ridden so far (m), elevation (e, metres or
+    // null), position (c), day key, the ping itself (f, null for recorded
+    // points) and brk = first point after a gap / tracking off.
+    days.ridden = [];
+    segs.forEach((seg) => seg.forEach((p, i) => {
+      const trailPt = !!p.properties.trail;
+      // Where a recorded track surrounds a ping, use only the track's
+      // elevations: mixing two sources makes a saw-tooth profile.
+      const inTrail = !trailPt && seg[i - 1]?.properties.trail && seg[i + 1]?.properties.trail && Number.isFinite(seg[i - 1].properties.ele);
+      const e = trailPt ? p.properties.ele : inTrail ? null : p.properties.elevation;
+      days.ridden.push({
+        m: rideM.get(p) ?? 0,
+        e: Number.isFinite(e) ? e : null,
+        c: p.geometry.coordinates,
+        key: dayOf(p),
+        f: trailPt ? null : p,
+        brk: i === 0,
+      });
+    }));
     return days;
   }
 

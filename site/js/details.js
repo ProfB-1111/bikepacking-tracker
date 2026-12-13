@@ -78,6 +78,7 @@
     const marker = window.tracker.dotByFeature?.get(f);
     if (!pingWindow) pingWindow = new google.maps.InfoWindow({ maxWidth: 260 });
     pingWindow.setContent(pingContent(f, day));
+    window.Profile?.hold(); // the popup may pan the map; the profile shouldn't jump
     if (marker) pingWindow.open({ map: window.tracker.map, anchor: marker });
     else {
       pingWindow.setPosition({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] });

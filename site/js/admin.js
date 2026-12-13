@@ -797,10 +797,10 @@
   const TRAIL_SIMPLIFY_M = 5;    // drop points within 5 m of the line through their neighbours
   const TRAIL_MAX_GAP_S = 300;   // but keep at least one point every 5 minutes
 
-  // GPX text → [[unixSec, lon, lat], …], thinned for storage.
+  // GPX text → [[unixSec, lon, lat, ele?], …], thinned for storage.
   function trailFromGpx(text, name) {
     const pts = Geo.parseTrack(text, name)
-      .features.map((f) => [f.geometry.coordinates[0], f.geometry.coordinates[1], Math.round(Date.parse(f.properties.timestamp) / 1000)])
+      .features.map((f) => [f.geometry.coordinates[0], f.geometry.coordinates[1], Math.round(Date.parse(f.properties.timestamp) / 1000), f.geometry.coordinates[2]])
       .filter((p) => Number.isFinite(p[2]))
       .sort((a, b) => a[2] - b[2]);
     if (!pts.length) throw new Error(`${name}: no timestamped track points (export the activity as GPX)`);
@@ -809,7 +809,7 @@
     let last = -Infinity;
     pts.forEach((p, i) => {
       if (kept.has(p) || p[2] - last >= TRAIL_MAX_GAP_S || i === pts.length - 1) {
-        out.push([p[2], p[0], p[1]]);
+        out.push(Number.isFinite(p[3]) ? [p[2], p[0], p[1], p[3]] : [p[2], p[0], p[1]]);
         last = p[2];
       }
     });
