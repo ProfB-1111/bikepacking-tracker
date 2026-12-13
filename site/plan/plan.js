@@ -430,11 +430,6 @@
     return `${v < 100 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US")} ${Units.distUnit()}`;
   }
 
-  function splitText(r, m0, m1) {
-    const st = statsBetween(r, m0, m1);
-    return `${fmtDist(st.dist)}${st.hasEle ? ` · ↑ ${Units.fmtElev(st.up)} · ↓ ${Units.fmtElev(st.down)}` : ""}`;
-  }
-
   function update() {
     const r = S.routes[S.routeIdx];
     clampC();
@@ -442,7 +437,7 @@
     refreshMapData();
     const set = (id, v) => ($(id).textContent = v);
     if (!r || S.a == null || S.b == null) {
-      ["s-dist", "s-up", "s-down", "s-hilo", "s-rel"].forEach((id) => set(id, "–"));
+      ["s-dist", "s-up", "s-down", "s-hilo"].forEach((id) => set(id, "–"));
       set("s-pos", S.a != null && r ? `A ${fmtDist(S.a)} of ${fmtDist(r.totalM)}` : "–");
       $("hint").hidden = false;
       $("hint").textContent = !r ? "This ride has no routes yet." : S.a == null ? "Tap the map route or the profile to set point A, then point B. Move them by dragging their pins on the map or their circles above the profile." : "Now tap the route to set point B.";
@@ -453,17 +448,9 @@
       set("s-down", st.hasEle ? `↓ ${Units.fmtElev(st.down)}` : "–");
       set("s-hilo", st.hasEle ? `${Units.fmtElev(st.hi)} / ${Units.fmtElev(st.lo)}` : "–");
       set("s-pos", `A ${fmtDist(S.a)} · B ${fmtDist(S.b)} of ${fmtDist(r.totalM)}`);
-      set("s-rel", S.b >= S.a ? `A 0 → B ${fmtDist(S.b - S.a)}` : `A 0 → B ${fmtDist(S.a - S.b)} back (B is before A)`);
       $("hint").hidden = true;
     }
-    const split = r && S.c != null;
-    $("split").hidden = !split;
-    $("btn-split").setAttribute("aria-pressed", String(split));
-    if (split) {
-      const ce = pointAt(r, S.c).e;
-      set("s-ac", `${splitText(r, S.a, S.c)}${ce != null ? ` · C at ${Units.fmtElev(ce)}` : ""}`);
-      set("s-cb", splitText(r, S.c, S.b));
-    }
+    $("btn-split").setAttribute("aria-pressed", String(!!(r && S.c != null)));
     drawProfile();
     if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b, c: S.c } });
   }
@@ -533,6 +520,7 @@
       const p = pointAt(r, S.me.m);
       if (p.e != null) out += `<circle cx="${X(p.m)}" cy="${Y(p.e)}" r="4.5" fill="#2f7bf6" stroke="#fff" stroke-width="1.5"/>`;
     }
+    out += legLabels(r, X, base, W, v0, v1);
     out += "</g>";
     svg.innerHTML = out;
     const fine = (m) => `${Units.dist(m).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
@@ -542,6 +530,38 @@
       return Math.max(0, Math.min(r.totalM, v0 + ((clientX - rect.left - PM.l) / (W - PM.l - PM.r)) * (v1 - v0)));
     };
     S.profileClientX = (m) => svg.getBoundingClientRect().left + X(m);
+  }
+
+  // Floating numbers beside C's and B's dashed lines: the leg that ends there
+  // (A→C, then C→B; or A→B without C), as distance from the leg's start and
+  // its climb / descent. Drawn low in the plot so the peaks stay clear.
+  function legLabels(r, X, base, W, v0, v1) {
+    if (S.a == null || S.b == null) return "";
+    const legs = S.c != null ? [["c", "A→C", S.a, S.c, "#009e8e"], ["b", "C→B", S.c, S.b, "#b4235a"]] : [["b", "A→B", S.a, S.b, "#b4235a"]];
+    const unit = Units.metric ? "m" : "ft";
+    const n = (m) => Math.round(Units.elev(m)).toLocaleString("en-US");
+    const boxes = [];
+    let out = "";
+    legs.forEach(([k, name, from, to, col]) => {
+      const m = S[k];
+      if (m < v0 || m > v1) return;
+      const st = statsBetween(r, from, to);
+      const l1 = `${name} ${fmtDist(st.dist)}`;
+      const l2 = st.hasEle ? `↑${n(st.up)} ↓${n(st.down)} ${unit}` : "";
+      const w = Math.max(l1.length, l2.length) * 6.3 + 10, h = l2 ? 30 : 17;
+      const x = X(m);
+      const left = x + 5 + w > W - PM.r;
+      const bx = left ? x - 5 - w : x + 5;
+      // Stack above an earlier label if they'd overlap.
+      let row = 0;
+      while (boxes.some((b) => b.row === row && bx < b.x + b.w && bx + w > b.x)) row++;
+      boxes.push({ x: bx, w, row });
+      const by = base - 4 - h - row * (h + 4);
+      out += `<rect x="${bx}" y="${by}" width="${w}" height="${h}" rx="4" fill="#14181a" fill-opacity="0.82" stroke="${col}" stroke-width="1"/>` +
+        `<text x="${bx + 5}" y="${by + 12}" style="fill:#fff;font:700 11px system-ui">${l1}</text>` +
+        (l2 ? `<text x="${bx + 5}" y="${by + 25}" style="fill:#cfd5d7;font:600 10.5px system-ui">${l2}</text>` : "");
+    });
+    return out;
   }
 
   function niceStep(range, target) {
