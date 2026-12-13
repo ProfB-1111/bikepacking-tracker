@@ -72,8 +72,13 @@
     hookMapHover();
     if (!P.listening && window.tracker.map) {
       window.tracker.map.addListener("idle", () => {
-        if (P.hold && Date.now() - P.hold < HOLD_MS) { P.hold = 0; return; } // moved by the profile or a popup
+        const now = Date.now();
+        if (P.hold && now - P.hold < HOLD_MS) { P.hold = 0; return; } // map moved by the profile
+        // A popup's auto-pan keeps the zoom; a real move (Whole route, a day) usually doesn't.
+        const pop = P.popupHold;
         P.hold = 0;
+        P.popupHold = null;
+        if (pop && now - pop.t < HOLD_MS && window.tracker.map.getZoom() === pop.zoom) return;
         P.range = rangeFromMap() || P.full;
         draw();
       });
@@ -188,6 +193,7 @@
     }
     out += `<text x="${W - M.r}" y="${H - 6}" text-anchor="end" class="pf-axis">${Units.distUnit()}</text>`;
 
+    out += `<defs><radialGradient id="pf-portal"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#7ee8fa"/><stop offset="1" stop-color="#7b2ff7"/></radialGradient></defs>`;
     out += `<clipPath id="pf-clip"><rect x="${M.l}" y="0" width="${W - M.l - M.r}" height="${H}"/></clipPath><g clip-path="url(#pf-clip)">`;
 
     // shaded ground under what was ridden, then the planned route ahead in blue
@@ -217,6 +223,28 @@
     if (last && P.trk.length && P.rideEnd >= x0 && P.rideEnd <= x1 && window.tracker.ride?.status !== "archived") {
       out += `<circle cx="${X(P.rideEnd)}" cy="${Y(last.e)}" r="6" fill="#ff6a00" stroke="#fff" stroke-width="2"/>`;
     }
+
+    // teleports: a dashed jump where the rider reappeared somewhere else;
+    // ones closer than ~90 px share one portal and label
+    const groups = [];
+    (window.tracker.days?.teleports || []).filter((t) => t.m >= x0 && t.m <= x1).forEach((t) => {
+      const tx = X(t.m);
+      const i = lowerBound(ridden, t.m);
+      const before = ridden[i], after = ridden.filter((p) => p.m <= t.m + 1).pop();
+      if (before && after) {
+        out += `<line x1="${tx}" x2="${tx}" y1="${Y(before.e)}" y2="${Y(after.e)}" stroke="#7b2ff7" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+      }
+      const g = groups[groups.length - 1];
+      if (g && tx - g.x < 90) { g.n++; g.metres += t.meters; }
+      else groups.push({ x: tx, n: 1, metres: t.meters });
+    });
+    groups.forEach((g) => {
+      out += `<g transform="translate(${g.x},${M.t + 9})"><circle r="8" fill="url(#pf-portal)" stroke="#fff" stroke-width="1.5"/>` +
+        `<path d="M0 0a1 1 0 0 1 2 0a2 2 0 0 1-4 0a3 3 0 0 1 6 0a4 4 0 0 1-8 0" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/></g>`;
+      const right = g.x > W - 130;
+      const text = g.n === 1 ? `${Units.fmtDist(g.metres)} teleport` : `${g.n} teleports · ${Units.fmtDist(g.metres)}`;
+      out += `<text x="${right ? g.x - 11 : g.x + 11}" y="${M.t + 13}" text-anchor="${right ? "end" : "start"}" class="pf-axis">${text}</text>`;
+    });
 
     // hover dot (from the mouse on the profile or the map)
     if (P.hover && P.hover.m >= x0 && P.hover.m <= x1 && P.hover.e != null) {
@@ -409,7 +437,7 @@
 
   // A popup is about to pan the map: keep the profile where it is.
   function hold() {
-    P.hold = Date.now();
+    P.popupHold = { t: Date.now(), zoom: window.tracker.map?.getZoom?.() };
   }
 
   // ---------- profile → map ----------

@@ -14,6 +14,8 @@
  *                start→finish (files drawn backwards are reversed)
  *   days.ridden = [{m, e, c, key, f, brk}]  pings + recorded points in order
  *                (see the end of build) — the elevation profile's "as ridden" part
+ *   days.teleports = [{from, to, meters, m, fromT, toT, fromTz, toTz, fromKey, toKey}]
+ *                jumps between breaks in the track (car, bus, train; not counted as ridden)
  *   Each ping also gets properties.rideMeters / dayMeters (distance actually
  *   ridden so far: whole ride / today) and routeMeters (position along the
  *   planned route, or null when off it).
@@ -35,6 +37,12 @@
   const MAX_WIND_RATIO = 10;     //   and ≤ 10× the straight-line distance + 2 km (switchbacks)
   const WIND_SLACK_M = 2000;
   const FILE_GAP_M = 2000;       // consecutive route files whose ends are this close are joined
+  // A break in the track counts as a "teleport" (car, bus, train) when the
+  // rider reappears ≥ 10 km away and either turned tracking off first, was
+  // gone more than 6 h, or would have needed > 30 km/h to ride it.
+  const TELEPORT_MIN_M = 10000;
+  const TELEPORT_GAP_H = 6;
+  const TELEPORT_KMH = 30;
 
   // Picked to stand out on terrain maps (tans, greens, greys) and from the
   // blue planned route; every day line also gets a white casing. Seven, so
@@ -154,6 +162,20 @@
     // point in order, with distance ridden so far (m), elevation (e, metres or
     // null), position (c), day key, the ping itself (f, null for recorded
     // points) and brk = first point after a gap / tracking off.
+    days.teleports = [];
+    for (let i = 1; i < segs.length; i++) {
+      const a = segs[i - 1][segs[i - 1].length - 1], b = segs[i][0];
+      const metres = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
+      const fromT = Date.parse(a.properties.timestamp), toT = Date.parse(b.properties.timestamp);
+      const hours = Math.max(1e-6, (toT - fromT) / 3.6e6);
+      const off = /turned off/i.test(a.properties.event || "");
+      if (metres >= TELEPORT_MIN_M && (off || hours > TELEPORT_GAP_H || metres / 1000 / hours > TELEPORT_KMH)) {
+        days.teleports.push({
+          from: a.geometry.coordinates, to: b.geometry.coordinates, meters: metres, m: rideM.get(b) ?? 0,
+          fromT, toT, fromTz: a.properties.tz, toTz: b.properties.tz, fromKey: dayOf(a), toKey: dayOf(b),
+        });
+      }
+    }
     days.ridden = [];
     segs.forEach((seg) => seg.forEach((p, i) => {
       const trailPt = !!p.properties.trail;

@@ -45,6 +45,8 @@ function buildDays() {
 }
 
 function clearDayDrawing() {
+  (window.tracker.teleportObjs || []).forEach((o) => o.obj.setMap(null));
+  window.tracker.teleportObjs = [];
   (window.tracker.dayLines || []).forEach((l) => l.line.setMap(null));
   (window.tracker.dayDots || []).forEach((m) => m.setMap(null));
   window.tracker.dayLines = [];
@@ -64,7 +66,73 @@ function drawDays() {
       window.tracker.dayLines.push({ line, day: day.key, casing: false, recorded: p.recorded });
     });
   });
+  drawTeleports(map);
   applyFocus();
+}
+
+// ---------- teleports (car / bus / train between two stretches of riding) ----------
+
+const PORTAL_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24">' +
+  '<defs><radialGradient id="p"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#7ee8fa"/><stop offset="1" stop-color="#7b2ff7"/></radialGradient></defs>' +
+  '<circle cx="12" cy="12" r="10.5" fill="url(#p)" stroke="#ffffff" stroke-width="2"/>' +
+  '<path d="M12 12a1.4 1.4 0 0 1 2.8 0a2.8 2.8 0 0 1-5.6 0a4.2 4.2 0 0 1 8.4 0a5.6 5.6 0 0 1-11.2 0" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const PORTAL_URL = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(PORTAL_SVG)}`;
+let teleportWindow = null;
+
+function teleportContent(t) {
+  const wrap = document.createElement("div");
+  wrap.className = "teleport-info";
+  const h = document.createElement("div");
+  h.className = "teleport-title";
+  h.textContent = `✨ Teleported ≈ ${Units.fmtDist(t.meters)}`;
+  const when = (ms, tz) => `${dayLabel(Geo.dateKey(ms, tz)).replace(/^\w+, /, "")} ${Geo.clock(ms, tz)} ${Geo.tzLabel(ms, tz)}`;
+  const p1 = document.createElement("div");
+  p1.textContent = `${when(t.fromT, t.fromTz)} → ${when(t.toT, t.toTz)}`;
+  const p2 = document.createElement("div");
+  p2.className = "teleport-note";
+  p2.textContent = "By car, bus, train (or a very fast bike). These miles aren't counted as ridden.";
+  wrap.append(h, p1, p2);
+  return wrap;
+}
+
+function drawTeleports(map) {
+  const list = window.tracker.days.teleports || [];
+  const legend = document.getElementById("legend-teleport");
+  if (legend) legend.hidden = !list.length;
+  list.forEach((t) => {
+    const ll = (c) => ({ lat: c[1], lng: c[0] });
+    const line = new google.maps.Polyline({
+      path: [ll(t.from), ll(t.to)],
+      geodesic: true,
+      strokeOpacity: 0,
+      zIndex: 5,
+      icons: [{
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2.6, fillColor: "#ffffff", fillOpacity: 1, strokeColor: "#7b2ff7", strokeWeight: 1.6 },
+        offset: "0",
+        repeat: "13px",
+      }],
+      map,
+    });
+    const open = (anchor) => {
+      if (!teleportWindow) teleportWindow = new google.maps.InfoWindow({ maxWidth: 280 });
+      teleportWindow.setContent(teleportContent(t));
+      teleportWindow.open({ map, anchor });
+    };
+    const ends = [t.from, t.to].map((c, i) => {
+      const m = new google.maps.Marker({
+        position: ll(c),
+        map,
+        zIndex: 18,
+        title: i ? "Teleport arrival" : "Teleport departure",
+        icon: { url: PORTAL_URL, scaledSize: new google.maps.Size(30, 30), anchor: new google.maps.Point(15, 15) },
+      });
+      m.addListener("click", () => open(m));
+      return m;
+    });
+    line.addListener("click", () => open(ends[1]));
+    window.tracker.teleportObjs.push({ obj: line, t }, { obj: ends[0], t }, { obj: ends[1], t });
+  });
 }
 
 // Fades other days. In a focused day the actual GPS pings are shown as dots;
@@ -83,6 +151,15 @@ function applyFocus() {
       strokeWeight: casing ? (thin ? 6 : isFocus ? 10 : 8) : thin ? 3 : isFocus ? 6 : 4.5,
       zIndex: (isFocus ? 6 : 3) + (casing ? 0 : 1),
     });
+  });
+
+  (window.tracker.teleportObjs || []).forEach(({ obj, t }) => {
+    const on = !focus || t.fromKey === focus || t.toKey === focus;
+    if (obj instanceof google.maps.Marker) obj.setOpacity?.(on ? 1 : 0.35);
+    else {
+      const icons = obj.get?.("icons");
+      if (icons) obj.setOptions({ icons: icons.map((ic) => ({ ...ic, icon: { ...ic.icon, fillOpacity: on ? 1 : 0.35, strokeOpacity: on ? 1 : 0.35 } })) });
+    }
   });
 
   window.tracker.dotByFeature = new Map();
