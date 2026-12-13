@@ -106,6 +106,7 @@ function applyFocus() {
       },
     });
     dot.addListener("click", () => window.showPingInfo?.(f, day));
+    dot.addListener("mouseover", (e) => window.Profile?.mapHover(e.latLng));
     window.tracker.dotByFeature.set(f, dot);
     return dot;
   });

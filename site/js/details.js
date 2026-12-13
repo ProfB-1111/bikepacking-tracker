@@ -88,6 +88,26 @@
     window.Profile?.markPing(f);
   };
 
+  // ← / → step through the selected day's dots.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      const key = window.tracker.currentDayKey;
+      const day = key && (window.tracker.days || []).find((d) => d.key === key);
+      if (!day || !day.pings.length) return;
+      const fwd = e.key === "ArrowRight";
+      let i = shown && shown.day === day ? day.pings.indexOf(shown.f) : -1;
+      i = i < 0 ? (fwd ? 0 : day.pings.length - 1) : i + (fwd ? 1 : -1);
+      e.preventDefault();
+      e.stopPropagation(); // the map would pan instead
+      if (i < 0 || i >= day.pings.length) return;
+      window.showPingInfo(day.pings[i], day);
+    },
+    true,
+  );
+
   window.closePingInfo = function () {
     if (pingWindow) pingWindow.close();
     shown = null;

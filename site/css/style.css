@@ -215,6 +215,7 @@ html, body {
 .pf-grid { stroke: var(--panel-border); stroke-width: 1; }
 .pf-axis { fill: var(--muted); font: 11px var(--font-body); }
 .pf-cross { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; }
+.pf-hover { stroke: #ff6a00; stroke-width: 1; stroke-opacity: 0.8; pointer-events: none; }
 .pf-label { fill: var(--text); font: 600 12px var(--font-body); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 
 /* Weather: pill in the header, card over the map */

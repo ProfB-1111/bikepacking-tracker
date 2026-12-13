@@ -12,6 +12,9 @@
  * the profile shows just the stretch inside the view; dragging, pinching or
  * scrolling the profile moves the map to the stretch it shows. Tap it for
  * details: the nearest GPS ping's popup, or a marker on the map.
+ *
+ * Hovering (mouse) works both ways too: over the profile, a dot follows on
+ * the map; over the ride on the map, a dot follows on the profile.
  */
 {
   const M = { l: 48, r: 12, t: 14, b: 22 };
@@ -20,6 +23,7 @@
   const MIN_SPAN_M = 300;       // closest zoom on the profile
   const TAP_SLOP_PX = 6;        // movement below this is a tap, not a drag
   const HOLD_MS = 2500;         // ignore the map's next idle after the profile (or a popup) moved it
+  const HOVER_PX = 30;          // map hover snaps to the ride within this many pixels
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => (Math.round(n) || 0).toLocaleString("en-US");
@@ -61,8 +65,11 @@
     $("profile-title").textContent = { both: "Elevation · ridden, then the route ahead", ridden: "Elevation · as ridden", planned: "Elevation · planned route" }[P.mode];
     $("profile-foot").textContent =
       (P.trk.length ? "Each day in its colour" + (P.future.length ? "; blue: planned route ahead" : "") : "Planned route") +
-      ". Drag or pinch to move the map; tap for details. Elevation: GPS, recorded tracks, route files or Copernicus DEM via Open-Meteo.";
+      ". Drag or pinch to move the map; tap for details" + (matchMedia("(hover: hover)").matches ? "; ← → step through a selected day's dots" : "") + ". Elevation: GPS, recorded tracks, route files or Copernicus DEM via Open-Meteo.";
     P.cross = null;
+    P.hover = null;
+    P.pool = null;
+    hookMapHover();
     if (!P.listening && window.tracker.map) {
       window.tracker.map.addListener("idle", () => {
         if (P.hold && Date.now() - P.hold < HOLD_MS) { P.hold = 0; return; } // moved by the profile or a popup
@@ -211,6 +218,12 @@
       out += `<circle cx="${X(P.rideEnd)}" cy="${Y(last.e)}" r="6" fill="#ff6a00" stroke="#fff" stroke-width="2"/>`;
     }
 
+    // hover dot (from the mouse on the profile or the map)
+    if (P.hover && P.hover.m >= x0 && P.hover.m <= x1 && P.hover.e != null) {
+      const hx = X(P.hover.m);
+      out += `<line x1="${hx}" x2="${hx}" y1="${M.t}" y2="${H - M.b}" class="pf-hover"/><circle cx="${hx}" cy="${Y(P.hover.e)}" r="4" fill="#ff6a00" stroke="#fff" stroke-width="1.5"/>`;
+    }
+
     // crosshair
     if (P.cross && P.cross.m >= x0 && P.cross.m <= x1) {
       const cx = X(P.cross.m), cy = Y(P.cross.e);
@@ -293,7 +306,99 @@
     const p = P.trk.find((q) => q.f === f);
     if (!p) { P.cross = null; draw(); return; }
     P.cross = { m: p.m, e: p.e ?? eleAt(p.m) };
+    // Keep it in view (e.g. stepping through dots with the arrow keys).
+    const [x0, x1] = P.range;
+    if (p.m < x0 || p.m > x1) {
+      const span = x1 - x0;
+      setRange(p.m - span / 2, p.m + span / 2);
+      return;
+    }
     draw();
+  }
+
+  // ---------- hover ----------
+
+  let hoverMarker = null;
+  function showHoverMarker(c) {
+    if (!window.tracker.map) return;
+    if (!hoverMarker) {
+      hoverMarker = new google.maps.Marker({
+        zIndex: 30,
+        clickable: false,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: "#ff6a00", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+      });
+    }
+    hoverMarker.setPosition({ lat: c[1], lng: c[0] });
+    hoverMarker.setMap(window.tracker.map);
+  }
+  function clearHover() {
+    if (hoverMarker) hoverMarker.setMap(null);
+    if (P.hover) { P.hover = null; draw(); }
+  }
+
+  // Mouse over the profile → dot on the map.
+  function profileHover(clientX) {
+    if (!P.mode || !P.scale) return;
+    const m = metresAt(clientX);
+    const pts = m > P.rideEnd && P.future.length ? P.future : P.trk.length ? P.trk : P.future;
+    const p = nearestIn(pts, m);
+    if (!p) return;
+    P.hover = { m: p.m, e: p.e ?? eleAt(p.m) };
+    showHoverMarker(p.c);
+    draw();
+  }
+
+  // Points the map hover can snap to: those in the profile's range, at most ~6000.
+  function hoverPool() {
+    const key = P.range.join(",");
+    if (P.pool && P.pool.key === key) return P.pool.pts;
+    const all = [];
+    eachPoint((p) => { if (p.m >= P.range[0] && p.m <= P.range[1]) all.push(p); });
+    const step = Math.max(1, Math.ceil(all.length / 6000));
+    P.pool = { key, pts: all.filter((_, i) => i % step === 0) };
+    return P.pool.pts;
+  }
+
+  // Mouse over the map (or over a line / dot on it) → dot on the profile.
+  function mapHover(latLng) {
+    const map = window.tracker.map;
+    if (!P.mode || !latLng || !map) return;
+    const lat = latLng.lat(), lng = latLng.lng();
+    const mPerPx = (156543.03 * Math.cos((lat * Math.PI) / 180)) / 2 ** map.getZoom();
+    const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540;
+    let best = null, bd = (HOVER_PX * mPerPx) ** 2;
+    hoverPool().forEach((p) => {
+      const dx = (p.c[0] - lng) * kx, dy = (p.c[1] - lat) * ky;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = p; }
+    });
+    if (!best) return clearHover();
+    if (P.hover && P.hover.m === best.m) return;
+    P.hover = { m: best.m, e: best.e ?? eleAt(best.m) };
+    if (hoverMarker) hoverMarker.setMap(null);
+    draw();
+  }
+
+  // Lines and markers swallow the map's mousemove, so listen on them too.
+  function hookMapHover() {
+    const map = window.tracker.map;
+    if (!map) return;
+    let frame = 0, last = null;
+    const queue = (ll) => {
+      last = ll;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; mapHover(last); });
+    };
+    if (!P.mapHooked) {
+      map.addListener("mousemove", (e) => queue(e.latLng));
+      map.addListener("mouseout", clearHover);
+      P.mapHooked = true;
+      P.queueHover = queue;
+    }
+    [...(window.tracker.dayLines || []).map((d) => d.line), ...(window.tracker.routePolylines || [])].forEach((l) => {
+      if (l._pfHover) return;
+      l._pfHover = true;
+      l.addListener("mousemove", (e) => P.queueHover(e.latLng));
+    });
   }
 
   // A popup is about to pan the map: keep the profile where it is.
@@ -359,6 +464,13 @@
     });
 
     svg.addEventListener("pointermove", (e) => {
+      if (!G.pts.size && e.pointerType === "mouse") {
+        if (!G.hoverFrame) {
+          const x = e.clientX;
+          G.hoverFrame = requestAnimationFrame(() => { G.hoverFrame = 0; profileHover(x); });
+        }
+        return;
+      }
       if (!G.pts.has(e.pointerId)) return;
       G.pts.set(e.pointerId, e.clientX);
       if (G.pinch && G.pts.size >= 2) {
@@ -396,6 +508,7 @@
       G.moved = false;
     };
     svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointerleave", (e) => { if (!G.pts.size) clearHover(); });
     svg.addEventListener("pointercancel", end);
 
     svg.addEventListener("wheel", (e) => {
@@ -415,7 +528,7 @@
     }, { passive: false });
   }
 
-  window.Profile = { markPing, hold };
+  window.Profile = { markPing, hold, mapHover: (ll) => P.queueHover?.(ll) };
 
   document.addEventListener("DOMContentLoaded", () => {
     const svg = $("profile-svg");
