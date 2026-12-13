@@ -67,8 +67,8 @@ function drawDays() {
   applyFocus();
 }
 
-// Fades other days; in a focused day, straight (off-route) joins are hidden
-// and the actual GPS pings are shown as dots instead.
+// Fades other days. In a focused day the actual GPS pings are shown as dots;
+// off-route stretches keep their straight dot-to-dot lines, drawn thinner.
 function applyFocus() {
   const focus = window.tracker.currentDayKey;
   const map = window.tracker.map;
@@ -77,10 +77,10 @@ function applyFocus() {
 
   window.tracker.dayLines.forEach(({ line, day, casing, onRoute }) => {
     const isFocus = day === focus;
-    const hideStraight = isFocus && !onRoute;
+    const thin = isFocus && !onRoute;
     line.setOptions({
-      strokeOpacity: hideStraight ? 0 : !focus || isFocus ? (casing ? 0.85 : 1) : casing ? 0.2 : FADED_OPACITY,
-      strokeWeight: casing ? (isFocus ? 10 : 8) : isFocus ? 6 : 4.5,
+      strokeOpacity: !focus || isFocus ? (casing ? 0.85 : 1) : casing ? 0.2 : FADED_OPACITY,
+      strokeWeight: casing ? (thin ? 6 : isFocus ? 10 : 8) : thin ? 3 : isFocus ? 6 : 4.5,
       zIndex: (isFocus ? 6 : 3) + (casing ? 0 : 1),
     });
   });
