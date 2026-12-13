@@ -65,7 +65,7 @@
     $("profile-title").textContent = { both: "Elevation · ridden, then the route ahead", ridden: "Elevation · as ridden", planned: "Elevation · planned route" }[P.mode];
     $("profile-foot").textContent =
       (P.trk.length ? "Each day in its colour" + (P.future.length ? "; blue: planned route ahead" : "") : "Planned route") +
-      ". Drag or pinch to move the map; tap for details" + (matchMedia("(hover: hover)").matches ? "; ← → step through a selected day's dots" : "") + ". Elevation: GPS, recorded tracks, route files or Copernicus DEM via Open-Meteo.";
+      ". Drag or pinch to move the map; tap a day to select it, then tap for details" + (matchMedia("(hover: hover)").matches ? "; ← → step through a selected day's dots" : "") + ". Elevation: GPS, recorded tracks, route files or Copernicus DEM via Open-Meteo.";
     P.cross = null;
     P.hover = null;
     P.pool = null;
@@ -269,7 +269,13 @@
     const { x0, x1 } = P.scale;
 
     if (P.trk.length && m <= P.rideEnd + (x1 - x0) * 0.01) {
-      // Nearest GPS ping → its popup.
+      // On another day's coloured stretch → select that day (as in the day list).
+      const at = nearestIn(P.trk.filter((p) => p.e != null), m);
+      if (at && Math.abs(at.m - m) <= (x1 - x0) * 0.015 && at.key !== window.tracker.currentDayKey && typeof selectDay === "function") {
+        selectDay(at.key, true);
+        return;
+      }
+      // Within the selected day: nearest GPS ping → its popup.
       const pings = P.trk.filter((p) => p.f);
       const best = nearestIn(pings, m);
       if (best && Math.abs(best.m - m) <= Math.max(NEAR_PING_M, (x1 - x0) * 0.015)) {
