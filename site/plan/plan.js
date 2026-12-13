@@ -952,8 +952,7 @@
     S.view = null;
     renderRouteList();
     update();
-    // Show the whole chosen route: scroll back up to the map and fit it there.
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Show the whole chosen route on the (pinned) map; the page stays where it is.
     fitPoints(S.routes[i].pts, true);
   }
 
