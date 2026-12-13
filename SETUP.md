@@ -107,3 +107,22 @@ public by nature; keep them restricted in Google Cloud Console to
 Serve the **repo root** (`python -m http.server`), open
 `http://localhost:8000/site/`. The Maps key only works on the Pages
 domain, so a local map needs a temporary key with `localhost` allowed.
+
+## Offline ride planner
+
+`site/plan/` (https://profb-1111.github.io/bikepacking-tracker/site/plan/) is
+an installable web app for planning at camp with no signal: pick a ride and
+route, set two points (tap the route, drag the markers or the profile, or
+"A = my location"), and read distance, climb, descent and high/low.
+
+- **Install:** open it in Chrome on the phone → ⋮ → *Add to Home screen* /
+  *Install app*.
+- **Offline map:** the *Offline map* GitHub workflow extracts an
+  OpenStreetMap basemap (Protomaps) for a corridor around each ride's
+  routes: 5 km either side, 10 km around towns (GeoNames population ≥ 1,000),
+  15 km around cities (≥ 50,000). It runs daily for rides that aren't
+  archived and whose routes changed; run it by hand from *Actions → Offline
+  map → Run workflow* (ride id, or `all`). Files go to the `offline-maps`
+  release; the Worker's `/tiles/<rideId>.pmtiles` serves them.
+- **Before leaving signal:** open the planner, pick the ride, tap
+  *Download for offline*. Routes are stored as soon as a ride is opened.

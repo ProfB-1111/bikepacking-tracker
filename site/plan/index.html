@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Ride planner</title>
+  <meta name="theme-color" content="#14181a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="plan.css?v=202612131045" />
+</head>
+<body>
+  <header class="bar">
+    <select id="ride" aria-label="Ride"></select>
+    <span id="net" class="pill" data-state="">…</span>
+    <div class="units" role="group" aria-label="Units">
+      <button type="button" data-units="imperial">mi</button>
+      <button type="button" data-units="metric">km</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div id="map-note" class="map-note" hidden></div>
+      <button id="btn-locate" class="fab" type="button" title="Show my location" aria-label="Show my location">◎</button>
+    </div>
+
+    <section class="sheet" aria-label="Planning">
+      <div class="route-tabs" id="route-tabs" role="tablist"></div>
+
+      <div class="stats" id="stats">
+        <div class="stat big"><span class="k">Distance</span><span class="v" id="s-dist">–</span></div>
+        <div class="stat big"><span class="k">Climb</span><span class="v" id="s-up">–</span></div>
+        <div class="stat big"><span class="k">Descent</span><span class="v" id="s-down">–</span></div>
+        <div class="stat"><span class="k">High / low</span><span class="v" id="s-hilo">–</span></div>
+        <div class="stat"><span class="k">From → to</span><span class="v" id="s-pos">–</span></div>
+      </div>
+      <p id="hint" class="hint">Tap the route to set point A, then point B. Drag the markers to adjust, or drag across the profile.</p>
+
+      <div class="profile"><svg id="profile" role="img" aria-label="Elevation profile of the route"></svg></div>
+
+      <div class="row">
+        <button id="btn-a-here" type="button">A = my location</button>
+        <button id="btn-swap" type="button">Swap A/B</button>
+        <button id="btn-fit" type="button">Fit</button>
+        <button id="btn-clear" type="button">Clear</button>
+      </div>
+
+      <details class="offline" id="offline" open>
+        <summary>Offline map</summary>
+        <p id="off-status" class="hint">Checking…</p>
+        <div class="progress" id="off-progress" hidden><div id="off-bar"></div></div>
+        <div class="row">
+          <button id="btn-download" type="button" class="primary" hidden>Download for offline</button>
+          <button id="btn-remove" type="button" hidden>Remove download</button>
+        </div>
+        <p class="hint small">Downloads this ride's routes and a map of the area around them (5 km either side; 10 km around towns, 15 km around cities) so everything works with no signal. The map is rebuilt automatically within a day after its routes change.</p>
+      </details>
+      <p class="credits">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://protomaps.com">Protomaps</a> · towns: <a href="https://www.geonames.org/">GeoNames</a></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
+  <script src="../js/units.js?v=202612131045"></script>
+  <script src="../js/geo.js?v=202612131045"></script>
+  <script src="../js/progress.js?v=202612131045"></script>
+  <script src="plan.js?v=202612131045"></script>
+</body>
+</html>

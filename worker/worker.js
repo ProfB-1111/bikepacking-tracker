@@ -17,6 +17,9 @@
  *   /rides/<id>/routes/<rid>        a route as GeoJSON
  *   /rides/<id>/track               GPS pings as GeoJSON (live or archived)
  *   /rides/<id>/trail               recorded device track: [[unixSec, lon, lat, ele?], …] sorted by time
+ *   /tiles/<rideId>.pmtiles         offline map for the planner (built by the offline-map GitHub
+ *   /tiles/<rideId>.json            workflow into the repo's "offline-maps" release; proxied here
+ *                                   because GitHub's downloads have no CORS header; Range passes through)
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
@@ -38,6 +41,8 @@
 
 // Only this MapShare page can be read through the proxy.
 const MAPSHARE_ID = "EBsMap";
+// Offline planner maps live as release assets of this repo.
+const OFFLINE_MAPS_BASE = "https://github.com/ProfB-1111/bikepacking-tracker/releases/download/offline-maps/";
 
 // Short, so a viewer checking right after a scheduled ping sees it. Each
 // viewer only asks once per GPS interval, so Garmin load stays tiny.
@@ -54,6 +59,7 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean);
     try {
       if (parts[0] === "admin") return await handleAdmin(request, env, url, parts.slice(1));
+      if (parts[0] === "tiles" && parts.length === 2 && (request.method === "GET" || request.method === "HEAD")) return await offlineMap(request, parts[1]);
       if (request.method !== "GET") throw httpError(405, "GET only");
       if (parts[0] === "rides") return await handlePublic(request, env, ctx, url, parts.slice(1));
       throw httpError(404, "Not found");
@@ -422,6 +428,27 @@ function mergeTracks(a, b) {
   return { type: "FeatureCollection", features };
 }
 
+// ---------- offline planner maps ----------
+
+async function offlineMap(request, name) {
+  if (!/^[a-z0-9-]{1,100}\.(pmtiles|json)$/.test(name)) throw httpError(404, "Not found");
+  const headers = {};
+  const range = request.headers.get("Range");
+  if (range) headers.Range = range;
+  const upstream = await fetch(OFFLINE_MAPS_BASE + name + (name.endsWith(".json") ? `?t=${Date.now()}` : ""), { method: request.method, headers, redirect: "follow" });
+  if (upstream.status === 404) throw httpError(404, "No offline map for this ride yet");
+  if (!upstream.ok) throw httpError(502, `GitHub returned ${upstream.status}`);
+  const out = new Headers(corsHeaders());
+  ["Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified"].forEach((h) => {
+    const v = upstream.headers.get(h);
+    if (v) out.set(h, v);
+  });
+  out.set("Content-Type", name.endsWith(".json") ? "application/json" : "application/octet-stream");
+  out.set("Cache-Control", name.endsWith(".json") ? "no-store" : "public, max-age=3600");
+  out.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, ETag, Last-Modified");
+  return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status, headers: out });
+}
+
 // ---------- removed time ranges ----------
 
 function excludedRanges(ride) {
@@ -586,8 +613,8 @@ async function cached(cacheKey, ctx, produce) {
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, Range",
     "Access-Control-Max-Age": "86400",
   };
 }
