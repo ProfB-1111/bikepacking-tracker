@@ -125,8 +125,13 @@ function renderDayList() {
     return;
   }
 
+  // Riding days = days with GPS pings (photo-only days don't count).
   const totalMeters = days.reduce((s, d) => s + d.meters, 0);
-  if (total) total.textContent = totalMeters ? ` · ≈ ${miles(totalMeters)} mi` : "";
+  const ridingDays = days.filter((d) => d.pings.length).length;
+  const parts = [];
+  if (ridingDays) parts.push(`${ridingDays} day${ridingDays === 1 ? "" : "s"}`);
+  if (totalMeters) parts.push(`≈ ${miles(totalMeters)} mi`);
+  if (total) total.textContent = parts.length ? ` · ${parts.join(" · ")}` : "";
   const photoCounts = window.tracker.photoCountsByDay || {};
 
   days.forEach((day) => {
