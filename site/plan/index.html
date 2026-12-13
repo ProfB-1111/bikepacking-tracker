@@ -9,7 +9,7 @@
   <link rel="icon" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="plan.css?v=202612131137" />
+  <link rel="stylesheet" href="plan.css?v=202612131138" />
 </head>
 <body>
   <header class="bar">
@@ -22,15 +22,21 @@
   </header>
 
   <main class="layout">
-    <div class="map-wrap">
-      <div id="map"></div>
-      <div id="map-note" class="map-note" hidden></div>
-      <button id="btn-locate" class="fab" type="button" title="Show my location" aria-label="Show my location">◎</button>
+    <!-- Map and elevation profile stay on screen together and move together. -->
+    <div class="main-col">
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div id="map-note" class="map-note" hidden></div>
+        <button id="btn-locate" class="fab" type="button" title="Show my location" aria-label="Show my location">◎</button>
+      </div>
+      <section class="pf-band" aria-label="Elevation profile">
+  <div class="pf-head"><span id="pf-range" class="hint"></span><span class="pf-zoom"><button id="pf-out" type="button" aria-label="Zoom profile out">−</button><button id="pf-in" type="button" aria-label="Zoom profile in">+</button></span></div>
+
+        <div class="profile"><svg id="profile" role="img" aria-label="Elevation profile of the route"></svg></div>
+      </section>
     </div>
 
     <section class="sheet" aria-label="Planning">
-      <div class="rt-head"><span>Routes</span><span>Offline</span></div>
-      <div class="route-list" id="route-tabs"></div>
 
       <div class="stats" id="stats">
         <div class="stat big"><span class="k">Distance</span><span class="v" id="s-dist">–</span></div>
@@ -45,9 +51,6 @@
         </div>
       </div>
       <p id="hint" class="hint">Tap the route to set point A, then point B. Drag the markers to adjust, or drag across the profile.</p>
-      <div class="pf-head"><span id="pf-range" class="hint"></span><span class="pf-zoom"><button id="pf-out" type="button" aria-label="Zoom profile out">−</button><button id="pf-in" type="button" aria-label="Zoom profile in">+</button></span></div>
-
-      <div class="profile"><svg id="profile" role="img" aria-label="Elevation profile of the route"></svg></div>
 
       <div class="row">
         <button id="btn-a-here" type="button">A = my location</button>
@@ -57,6 +60,9 @@
         <button id="btn-whole" type="button">Whole route</button>
         <button id="btn-clear" type="button">Clear</button>
       </div>
+
+      <div class="rt-head"><span>Routes</span><span>Offline</span></div>
+      <div class="route-list" id="route-tabs"></div>
 
       <details class="offline" id="offline" open>
         <summary>Offline map</summary>
@@ -72,9 +78,9 @@
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
-  <script src="../js/units.js?v=202612131137"></script>
-  <script src="../js/geo.js?v=202612131137"></script>
-  <script src="../js/progress.js?v=202612131137"></script>
-  <script src="plan.js?v=202612131137"></script>
+  <script src="../js/units.js?v=202612131138"></script>
+  <script src="../js/geo.js?v=202612131138"></script>
+  <script src="../js/progress.js?v=202612131138"></script>
+  <script src="plan.js?v=202612131138"></script>
 </body>
 </html>
