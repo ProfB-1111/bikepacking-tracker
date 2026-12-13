@@ -26,12 +26,20 @@ window.tracker = {
 };
 
 const DATA_BASE_PATH = "../data";
-const LIVE_REFRESH_MS = 5 * 60 * 1000;
+
+// Live rides: the page checks for a new position once per GPS interval
+// (set per ride on the admin page), timed from the last ping, plus a
+// little grace for the satellite message to reach Garmin.
+const DEFAULT_INTERVAL_MIN = 10;
+const GRACE_MS = 2 * 60 * 1000;
+const PAUSED_CHECK_MS = 30 * 60 * 1000; // after "tracking turned off"
 
 // Gaps longer than this split the track into separate segments. The main
 // split signal is Garmin's "Tracking turned off from device." event; the
 // time gap catches breaks without one (dead battery, no sky view).
-const TRACK_GAP_THRESHOLD_MINUTES = 75;
+function gapThresholdMinutes() {
+  return Math.max(75, 4 * (window.tracker.ride?.intervalMin || DEFAULT_INTERVAL_MIN));
+}
 
 const ROUTE_STYLE = {
   main: { strokeColor: "#3b82c4", strokeOpacity: 0.9, strokeWeight: 4, zIndex: 2 },
@@ -203,7 +211,7 @@ function splitIntoTrackSegments(sortedFeatures) {
     if (i > 0) {
       const prev = sortedFeatures[i - 1];
       const gapMinutes = (Date.parse(f.properties.timestamp) - Date.parse(prev.properties.timestamp)) / 60000;
-      if (gapMinutes > TRACK_GAP_THRESHOLD_MINUTES || isTrackingOffEvent(prev)) {
+      if (gapMinutes > gapThresholdMinutes() || isTrackingOffEvent(prev)) {
         segments.push(current);
         current = [];
       }
@@ -358,28 +366,93 @@ async function initMap() {
     setStatus(statusText(ride, trackData), ride.status === "live");
 
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
-    if (ride.status === "live") setInterval(refreshLive, LIVE_REFRESH_MS);
+    if (ride.status === "live") startLiveUpdates();
   } catch (err) {
     console.error(err);
     setStatus(err.message || "Error loading ride");
   }
 }
 
+// ---------- live updates, timed to the GPS interval ----------
+
+const live = { timer: null, expected: 0, due: 0, checking: false, pending: false };
+
+function lastPing() {
+  return sortedTrackFeatures(window.tracker.trackData.features).at(-1) || null;
+}
+
+function startLiveUpdates() {
+  scheduleNextCheck();
+  setInterval(renderCountdown, 1000);
+  // A hidden tab skips its check and catches up the moment it's viewed again.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && live.pending) runCheck();
+  });
+}
+
+function scheduleNextCheck() {
+  clearTimeout(live.timer);
+  const now = Date.now();
+  const iv = (window.tracker.ride.intervalMin || DEFAULT_INTERVAL_MIN) * 60000;
+  const last = lastPing();
+  if (last && isTrackingOffEvent(last)) {
+    live.expected = 0;
+    live.due = now + PAUSED_CHECK_MS;
+  } else {
+    // Next ping = last ping + interval; skip slots that have already passed.
+    let expected = last ? Date.parse(last.properties.timestamp) + iv : now + iv;
+    while (expected + GRACE_MS <= now + 5000) expected += iv;
+    live.expected = expected;
+    live.due = expected + GRACE_MS;
+  }
+  live.timer = setTimeout(runCheck, live.due - now);
+  renderCountdown();
+}
+
+async function runCheck() {
+  if (document.hidden) {
+    live.pending = true;
+    return;
+  }
+  live.pending = false;
+  live.checking = true;
+  renderCountdown();
+  await refreshLive();
+  live.checking = false;
+  scheduleNextCheck();
+}
+
 async function refreshLive() {
   const { ride, map } = window.tracker;
   try {
     const track = addTimezones(await loadJSON(`${apiBase()}/rides/${ride.id}/track`));
-    if (track.features.length === window.tracker.trackData.features.length) {
-      setStatus(statusText(ride, window.tracker.trackData), true);
-      return;
+    if (track.features.length !== window.tracker.trackData.features.length) {
+      window.tracker.trackData = track;
+      renderTrack(map, track);
+      document.dispatchEvent(new CustomEvent("tracker:track-updated"));
     }
-    window.tracker.trackData = track;
-    renderTrack(map, track);
-    setStatus(statusText(ride, track), true);
-    document.dispatchEvent(new CustomEvent("tracker:track-updated"));
   } catch (err) {
     console.error(err);
   }
+  setStatus(statusText(ride, window.tracker.trackData), true);
+}
+
+function mmss(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function renderCountdown() {
+  const el = document.getElementById("next-update");
+  if (!el) return;
+  el.hidden = false;
+  const now = Date.now();
+  if (live.checking) el.textContent = "Checking for an update…";
+  else if (!live.expected) el.textContent = `Tracking paused · next check ${mmss(live.due - now)}`;
+  else if (now < live.expected) el.textContent = `Next update ~${mmss(live.expected - now)}`;
+  else el.textContent = "Update due · checking shortly";
+  // Keep "last ping N min ago" current without any network request.
+  if (now % 30000 < 1000) setStatus(statusText(window.tracker.ride, window.tracker.trackData), true);
 }
 
 // Exposed globally for the Google Maps API callback in index.html

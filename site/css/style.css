@@ -65,6 +65,17 @@ html, body {
   vertical-align: 1px;
 }
 
+.next-update {
+  font: 0.78rem var(--font-mono);
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 99px;
+  padding: 3px 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .layout { display: flex; flex-direction: column; }
 
 .map-wrap {

@@ -32,20 +32,28 @@ Free-plan limits (100,000 Worker requests/day, 100,000 KV reads/day,
 ## 2. Plan a ride (admin page, phone or computer)
 
 1. **New ride** → name it.
-2. **Add route file**: GPX or KML from My Maps, Ride with GPS, Komoot,
-   Garmin, etc. The first route becomes the **main** route (blue); later
-   ones are **alternates** (light blue). Switch roles, rename, hide or
-   remove any route at any time; route changes save immediately.
-3. **Start date**: pick it from the calendar. GPS pings count from local
-   midnight that day, in the timezone of the main route's start.
-4. **Google Drive photo folder**: paste the folder's share link. The page
+2. **Add route files**: one or several GPX/KML files at once (My Maps,
+   Ride with GPS, Komoot, Garmin…). Each starts as a **main route**
+   (blue); untick **Main route** to make it an **alternate** (light
+   blue). Untick **Shown** to hide a route from the public map. Route
+   changes save immediately.
+3. **Preview on map** shows every route over Google Maps; **Locate** (or
+   tapping a line) highlights one route in orange so you can tell which
+   file is which. The preview only loads Google Maps when you tap it.
+4. **Start date**: pick it from the calendar. GPS pings count from local
+   midnight that day, in the timezone where the first main route starts.
+5. **GPS update interval**: your device's tracking interval (usually 10
+   minutes). The public map checks for a new position once per interval,
+   about 2 minutes after each expected ping, and shows a countdown.
+6. **Google Drive photo folder**: paste the folder's share link. The page
    checks it can see the photos; the folder must be shared "Anyone with
    the link: Viewer".
-5. **Save**.
+7. **Save**.
 
-The ride goes **live** automatically on the start date: the public map
-shows it by default, pulls the whole ride from Garmin on each visit, and
-refreshes every 5 minutes.
+The ride goes **live** automatically on the start date and the public map
+opens it by default. Viewers see "Next update ~m:ss"; a tab in the
+background skips its checks and catches up when it's looked at again.
+After "Tracking turned off" the map checks every 30 minutes instead.
 
 ## 3. Before each ride: Garmin checklist
 

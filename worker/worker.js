@@ -5,7 +5,7 @@
  * public site, and proxies Garmin's MapShare feed (browsers can't read it
  * directly: no CORS header). Garmin keeps the full ping history, so a live
  * ride asks Garmin for everything since the ride's start on each request
- * (cached for 5 minutes); nothing polls.
+ * (cached for a minute); nothing polls.
  *
  * Bindings (Worker → Settings):
  *   RIDES           KV namespace binding
@@ -19,8 +19,9 @@
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
- *   POST   /admin/rides                       create  {name, startDate, startUtc, photosFolderId, note}
+ *   POST   /admin/rides                       create  {name, startDate, startUtc, intervalMin, photosFolderId, note}
  *   PUT    /admin/rides/<id>                  update  any of the above, endUtc, routes (order/name/role/visible)
+ *                                             (role: "main" or "alt"; any number of each)
  *   DELETE /admin/rides/<id>
  *   PUT    /admin/rides/<id>/routes/<rid>     upload route GeoJSON  (?name=&role=main|alt)
  *   DELETE /admin/rides/<id>/routes/<rid>
@@ -32,7 +33,9 @@
 // Only this MapShare page can be read through the proxy.
 const MAPSHARE_ID = "EBsMap";
 
-const LIVE_CACHE_SECONDS = 300;
+// Short, so a viewer checking right after a scheduled ping sees it. Each
+// viewer only asks once per GPS interval, so Garmin load stays tiny.
+const LIVE_CACHE_SECONDS = 60;
 const CHUNK_DAYS = 7;
 const MAX_RANGE_DAYS = 120;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -111,6 +114,7 @@ async function handleAdmin(request, env, url, p) {
     const ride = {
       id: `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`,
       name,
+      intervalMin: 10,
       routes: [],
       archived: false,
       created: new Date().toISOString(),
@@ -148,7 +152,7 @@ async function handleAdmin(request, env, url, p) {
       const geo = validateLines(await readJson(request));
       await env.RIDES.put(`route:${ride.id}:${rid}`, JSON.stringify(geo));
       const existing = ride.routes.find((r) => r.id === rid);
-      const role = url.searchParams.get("role") === "main" ? "main" : "alt";
+      const role = url.searchParams.get("role") === "alt" ? "alt" : "main"; // any number of main routes
       const meta = existing || { id: rid, visible: true };
       meta.name = cleanText(url.searchParams.get("name"), 80) || meta.name || rid;
       meta.role = url.searchParams.get("role") ? role : meta.role || role;
@@ -156,7 +160,6 @@ async function handleAdmin(request, env, url, p) {
       meta.firstPoint = firstPoint(geo);
       meta.version = Date.now();
       if (!existing) ride.routes.push(meta);
-      if (meta.role === "main") ride.routes.forEach((r) => r !== meta && r.role === "main" && (r.role = "alt"));
       await saveRide(env, ride);
       return json(publicRide(ride));
     }
@@ -208,6 +211,11 @@ function applyRideFields(ride, body) {
   if ("startDate" in body) ride.startDate = /^\d{4}-\d{2}-\d{2}$/.test(body.startDate || "") ? body.startDate : null;
   if ("startUtc" in body) ride.startUtc = body.startUtc ? parseDate(body.startUtc, "startUtc").toISOString() : null;
   if ("endUtc" in body) ride.endUtc = body.endUtc ? parseDate(body.endUtc, "endUtc").toISOString() : null;
+  if ("intervalMin" in body) {
+    const n = Math.round(Number(body.intervalMin));
+    if (!(n >= 1 && n <= 240)) throw httpError(400, "Update interval must be 1–240 minutes");
+    ride.intervalMin = n;
+  }
   if ("photosFolderId" in body) {
     const id = String(body.photosFolderId || "");
     if (id && !/^[A-Za-z0-9_-]{10,80}$/.test(id)) throw httpError(400, "Bad Drive folder id");
@@ -229,10 +237,6 @@ function mergeRouteMeta(current, incoming) {
     byId.delete(r.id);
   });
   byId.forEach((r) => out.push(r));
-  let seenMain = false;
-  out.forEach((r) => {
-    if (r.role === "main") seenMain ? (r.role = "alt") : (seenMain = true);
-  });
   return out;
 }
 

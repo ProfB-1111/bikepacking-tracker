@@ -87,7 +87,7 @@
   // Timezone for the ride's start: the main route's first point.
   function rideTimezone(ride) {
     const main = (ride.routes || []).find((r) => r.role === "main") || (ride.routes || [])[0];
-    if (main?.firstPoint) return { tz: Geo.tzAt(main.firstPoint[0], main.firstPoint[1]), fromRoute: true };
+    if (main?.firstPoint) return { tz: Geo.tzAt(main.firstPoint[0], main.firstPoint[1]), fromRoute: true, routeName: main.name };
     return { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, fromRoute: false };
   }
 
@@ -247,6 +247,7 @@
       return openList();
     }
     fillForm();
+    if (!$("preview-wrap").hidden) closePreview();
     renderRide();
     checkPhotos();
   }
@@ -255,6 +256,7 @@
     const r = state.ride;
     $("f-name").value = r.name || "";
     $("f-start").value = r.startDate || "";
+    $("f-interval").value = r.intervalMin || 10;
     $("f-photos").value = folderLink(r.photosFolderId);
     $("f-note").value = r.note || "";
     setDirty(false);
@@ -307,7 +309,7 @@
       return;
     }
     const utc = startUtcFor(dateStr, r);
-    hint.textContent = `Pings count from midnight ${Geo.tzLabel(Date.parse(utc), tz)} (${tz}${fromRoute ? ", from the main route" : ", your phone's zone until a main route is added"}).`;
+    hint.textContent = `Pings count from midnight ${Geo.tzLabel(Date.parse(utc), tz)} (${tz}${fromRoute ? `, from the start of "${rideTimezone(r).routeName}"` : ", your phone's zone until a main route is added"}).`;
   }
 
   // ---------- form saving ----------
@@ -317,7 +319,7 @@
     $("save-msg").textContent = d ? "Unsaved changes" : "All changes saved";
   }
 
-  ["f-name", "f-start", "f-photos", "f-note"].forEach((id) =>
+  ["f-name", "f-start", "f-interval", "f-photos", "f-note"].forEach((id) =>
     $(id).addEventListener("input", () => {
       setDirty(true);
       if (id === "f-start") renderStartHint();
@@ -330,9 +332,12 @@
       const folder = folderIdFrom($("f-photos").value);
       if (folder === null) throw new Error("That doesn't look like a Drive folder link");
       const startDate = $("f-start").value || null;
+      const intervalMin = Number($("f-interval").value);
+      if (!(intervalMin >= 1 && intervalMin <= 240)) throw new Error("Update interval must be 1–240 minutes");
       state.ride = await api("PUT", `/admin/rides/${state.ride.id}`, {
         name: $("f-name").value,
         startDate,
+        intervalMin,
         startUtc: startUtcFor(startDate, state.ride),
         photosFolderId: folder,
         note: $("f-note").value,
@@ -387,12 +392,12 @@
     if (!routes.length) {
       const p = document.createElement("p");
       p.className = "muted";
-      p.textContent = "No routes yet. The first one you add becomes the main route.";
+      p.textContent = "No routes yet. Add one or more GPX/KML files; each starts as a main route.";
       list.appendChild(p);
     }
     routes.forEach((r) => {
       const box = document.createElement("div");
-      box.className = "route";
+      box.className = "route" + (preview.highlight === r.id ? " hl" : "");
 
       const top = document.createElement("div");
       top.className = "route-top";
@@ -410,29 +415,25 @@
 
       const ctl = document.createElement("div");
       ctl.className = "route-ctl";
-      const seg = document.createElement("div");
-      seg.className = "seg";
-      ["main", "alt"].forEach((role) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = role === "main" ? "Main" : "Alternate";
-        b.className = r.role === role ? "on" : "";
-        b.addEventListener("click", () => {
-          if (r.role === role) return;
-          updateRoutes((x) => {
-            if (x.id === r.id) x.role = role;
-            else if (role === "main" && x.role === "main") x.role = "alt";
-          }, true);
-        });
-        seg.appendChild(b);
-      });
-      const sw2 = document.createElement("label");
-      sw2.className = "switch";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = r.visible !== false;
-      cb.addEventListener("change", () => updateRoutes((x) => x.id === r.id && (x.visible = cb.checked)));
-      sw2.append(cb, document.createTextNode("Shown"));
+      const check = (label, checked, onChange) => {
+        const l = document.createElement("label");
+        l.className = "switch";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = checked;
+        cb.addEventListener("change", () => onChange(cb.checked));
+        l.append(cb, document.createTextNode(label));
+        return l;
+      };
+      const mainBox = check("Main route", r.role === "main", (on) =>
+        updateRoutes((x) => x.id === r.id && (x.role = on ? "main" : "alt"), true),
+      );
+      const shownBox = check("Shown", r.visible !== false, (on) => updateRoutes((x) => x.id === r.id && (x.visible = on)));
+      const locate = document.createElement("button");
+      locate.type = "button";
+      locate.className = "small";
+      locate.textContent = "Locate";
+      locate.addEventListener("click", () => openPreview(r.id));
       const del = document.createElement("button");
       del.type = "button";
       del.className = "danger small";
@@ -442,7 +443,7 @@
       pts.className = "muted";
       pts.style.fontSize = "0.85rem";
       pts.textContent = `${(r.points || 0).toLocaleString()} pts`;
-      ctl.append(seg, sw2, del, pts);
+      ctl.append(mainBox, shownBox, locate, del, pts);
 
       box.append(top, ctl);
       list.appendChild(box);
@@ -463,56 +464,156 @@
     await busy(null, async () => {
       state.ride = await api("DELETE", `/admin/rides/${state.ride.id}/routes/${rid}`);
       routeCache.delete(rid);
+      if (preview.highlight === rid) preview.highlight = null;
       await resyncStart();
       renderRide();
       toast("Route removed");
     });
   }
 
+  // Several files can be picked at once; each is added as a main route.
   $("route-file").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
-    if (!file) return;
+    if (!files.length) return;
     const msg = $("route-msg");
     msg.className = "hint";
-    msg.textContent = `Reading ${file.name}…`;
+    const added = [];
     try {
-      const geo = Geo.parseRoute(await file.text(), file.name);
-      const pts = geo.features.reduce((s, f) => s + (f.geometry.type === "LineString" ? f.geometry.coordinates.length : 0), 0);
-      msg.textContent = `Uploading ${pts.toLocaleString()} points…`;
-      const rid = `r-${Date.now().toString(36)}`;
-      const hasMain = (state.ride.routes || []).some((r) => r.role === "main");
-      const name = file.name.replace(/\.(gpx|kml|geojson|json)$/i, "").replace(/[_-]+/g, " ").trim() || "Route";
-      state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${rid}`, geo, { name, role: hasMain ? "alt" : "main" });
-      routeCache.set(rid, geo);
+      for (const [i, file] of files.entries()) {
+        msg.textContent = `Reading ${file.name} (${i + 1} of ${files.length})…`;
+        const geo = Geo.parseRoute(await file.text(), file.name);
+        const rid = `r-${Date.now().toString(36)}${i}`;
+        const name = file.name.replace(/\.(gpx|kml|geojson|json)$/i, "").replace(/[_-]+/g, " ").trim() || "Route";
+        state.ride = await api("PUT", `/admin/rides/${state.ride.id}/routes/${rid}`, geo, { name, role: "main" });
+        routeCache.set(rid, geo);
+        added.push(name);
+      }
       await resyncStart();
       renderRide();
       msg.className = "hint ok";
-      msg.textContent = `Added "${name}" as ${hasMain ? "an alternate" : "the main route"}.`;
+      msg.textContent = `Added ${added.map((n) => `"${n}"`).join(", ")} as main route${added.length > 1 ? "s" : ""}. Untick "Main route" for alternates.`;
     } catch (err) {
+      if (added.length) renderRide();
       msg.className = "hint bad";
-      msg.textContent = err.message;
+      msg.textContent = (added.length ? `Added ${added.length}, then: ` : "") + err.message;
     }
   });
 
+  // ---------- preview on Google Maps (loaded only when asked for) ----------
+  const MAPS_KEY = "AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg";
+  const preview = { map: null, lines: [], highlight: null, loading: null };
+
+  function loadMaps() {
+    if (window.google?.maps?.Map) return Promise.resolve();
+    if (!preview.loading) {
+      preview.loading = new Promise((resolve, reject) => {
+        window.__adminMapsReady = resolve;
+        const s = document.createElement("script");
+        s.src = `https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&callback=__adminMapsReady&loading=async`;
+        s.async = true;
+        s.onerror = () => reject(new Error("Couldn't load Google Maps"));
+        document.head.appendChild(s);
+      });
+    }
+    return preview.loading;
+  }
+
+  async function openPreview(highlightId) {
+    $("preview-wrap").hidden = false;
+    $("sketch").toggleAttribute("hidden", true); // SVG has no .hidden property
+    $("btn-preview").textContent = "Hide map";
+    preview.highlight = highlightId || null;
+    try {
+      await loadMaps();
+      if (!preview.map) {
+        preview.map = new google.maps.Map($("preview-map"), {
+          center: { lat: 43, lng: -115 },
+          zoom: 5,
+          mapTypeId: "terrain",
+          gestureHandling: "greedy",
+          streetViewControl: false,
+        });
+      }
+      await drawPreview(true);
+      renderRoutes();
+      if (highlightId) $("preview-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("preview-msg").textContent = e.message;
+    }
+  }
+
+  function closePreview() {
+    $("preview-wrap").hidden = true;
+    $("sketch").toggleAttribute("hidden", false);
+    $("btn-preview").textContent = "Preview on map";
+    preview.highlight = null;
+    renderRoutes();
+  }
+
+  $("btn-preview").addEventListener("click", () => ($("preview-wrap").hidden ? openPreview() : closePreview()));
+
+  async function drawPreview(fit) {
+    if (!preview.map || $("preview-wrap").hidden) return;
+    const ride = state.ride;
+    const datas = await routeData(ride.routes || []);
+    if (state.ride !== ride) return;
+    preview.lines.forEach((l) => l.setMap(null));
+    preview.lines = [];
+    const all = new google.maps.LatLngBounds();
+    const hl = new google.maps.LatLngBounds();
+    let anyHl = false;
+    datas.forEach(({ route, geo }) => {
+      const isHl = preview.highlight === route.id;
+      const style = isHl
+        ? { strokeColor: "#c76b3e", strokeWeight: 6, strokeOpacity: 1, zIndex: 3 }
+        : route.role === "main"
+          ? { strokeColor: "#3b82c4", strokeWeight: 4, strokeOpacity: route.visible === false ? 0.35 : 0.9, zIndex: 2 }
+          : { strokeColor: "#9cc3e6", strokeWeight: 3, strokeOpacity: route.visible === false ? 0.35 : 0.9, zIndex: 1 };
+      (geo.features || []).forEach((f) => {
+        const g = f.geometry;
+        const paths = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+        paths.forEach((p) => {
+          const path = p.map((c) => ({ lat: c[1], lng: c[0] }));
+          path.forEach((pt) => { all.extend(pt); if (isHl) { hl.extend(pt); anyHl = true; } });
+          const line = new google.maps.Polyline({ path, ...style, map: preview.map });
+          line.addListener("click", () => { preview.highlight = route.id; drawPreview(false); renderRoutes(); });
+          preview.lines.push(line);
+        });
+      });
+    });
+    const target = anyHl ? hl : all;
+    if (fit && !target.isEmpty()) preview.map.fitBounds(target, 24);
+    const name = (ride.routes || []).find((r) => r.id === preview.highlight)?.name;
+    $("preview-msg").textContent = name
+      ? `Orange: "${name}". Tap another line or Locate to switch. Faded lines are hidden from the public map.`
+      : "Tap Locate on a route (or a line on the map) to highlight it in orange. Faded lines are hidden from the public map.";
+  }
+
   // ---------- route sketch (no map tiles: quick on a weak signal) ----------
   const routeCache = new Map();
-  async function renderSketch() {
-    const svg = $("sketch");
+  function routeData(routes) {
     const ride = state.ride;
-    const routes = (ride.routes || []).filter((r) => r.visible !== false);
-    svg.innerHTML = "";
-    if (!routes.length) return;
-    const datas = await Promise.all(
+    return Promise.all(
       routes.map(async (r) => {
         if (!routeCache.has(r.id)) {
           try {
             routeCache.set(r.id, await (await fetch(`${state.api}/rides/${ride.id}/routes/${r.id}?v=${r.version}`)).json());
           } catch (e) { routeCache.set(r.id, { features: [] }); }
         }
-        return { role: r.role, geo: routeCache.get(r.id) };
+        return { route: r, role: r.role, geo: routeCache.get(r.id) };
       }),
     );
+  }
+
+  async function renderSketch() {
+    drawPreview(false);
+    const svg = $("sketch");
+    const ride = state.ride;
+    const routes = (ride.routes || []).filter((r) => r.visible !== false);
+    svg.innerHTML = "";
+    if (!routes.length) return;
+    const datas = await routeData(routes);
     if (state.ride !== ride) return;
     const lines = [];
     datas.forEach((d) =>

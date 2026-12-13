@@ -19,7 +19,7 @@
   h2 { font-size: 1rem; margin: 26px 0 10px; color: var(--muted); font-weight: 600; }
   a { color: var(--alt); }
   label { display: block; font-size: 0.9rem; color: var(--muted); margin: 14px 0 6px; }
-  input[type=text], input[type=url], input[type=password], input[type=date], textarea, select {
+  input[type=text], input[type=url], input[type=password], input[type=date], input[type=number], textarea, select {
     width: 100%; font: 16px var(--font); color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; min-height: 46px;
   }
@@ -51,9 +51,9 @@
   .swatch { width: 22px; height: 6px; border-radius: 3px; flex-shrink: 0; }
   .route input[type=text] { min-height: 42px; padding: 8px 10px; }
   .route-ctl { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; min-height: 40px; padding: 8px 14px; font-weight: 500; }
-  .seg button.on { background: var(--main); color: #fff; }
+  .preview-wrap { margin-top: 10px; }
+  .preview-map { width: 100%; height: min(60svh, 420px); border-radius: 10px; border: 1px solid var(--line); background: #0f1314; }
+  .route.hl { border-color: var(--accent); }
   .switch { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; margin: 0; min-height: 40px; }
   .switch input { width: 22px; height: 22px; accent-color: var(--main); }
   .small { min-height: 40px; padding: 8px 12px; font-size: 0.9rem; }
@@ -116,15 +116,27 @@
       <input id="f-photos" type="url" placeholder="Paste the folder's share link" autocomplete="off" />
       <p id="photos-hint" class="hint">Share the folder as "Anyone with the link: Viewer".</p>
 
+      <label for="f-interval">GPS update interval (minutes)</label>
+      <input id="f-interval" type="number" inputmode="numeric" min="1" max="240" step="1" />
+      <p class="hint">Match your device's tracking interval. The public map checks for a new position once per interval and shows a countdown to the next one.</p>
+
       <label for="f-note">Note on the map (optional)</label>
       <textarea id="f-note" maxlength="300"></textarea>
     </form>
 
     <h2>Routes</h2>
     <svg id="sketch" class="sketch" role="img" aria-label="Sketch of the routes"></svg>
+    <div id="preview-wrap" class="preview-wrap" hidden>
+      <div id="preview-map" class="preview-map"></div>
+      <p id="preview-msg" class="hint">Tap <b>Locate</b> on a route to highlight it in orange.</p>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btn-preview" class="small" type="button">Preview on map</button>
+      <span class="hint" style="margin:0">Blue: main · Light blue: alternate</span>
+    </div>
     <div id="route-list" style="margin-top:10px"></div>
     <div class="row">
-      <span class="btn file-btn small">Add route file (GPX, KML)<input id="route-file" type="file" accept=".gpx,.kml,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml" /></span>
+      <span class="btn file-btn small">Add route files (GPX, KML)<input id="route-file" type="file" multiple accept=".gpx,.kml,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml" /></span>
     </div>
     <p id="route-msg" class="hint"></p>
 
