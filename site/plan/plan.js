@@ -468,7 +468,9 @@
     if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b, c: S.c } });
   }
 
-  const PM = { l: 44, r: 8, t: 8, b: 18 };
+  // Top margin = a strip above the plot for the A / B / C handles, so they never cover the profile.
+  const HANDLE_Y = 13;
+  const PM = { l: 44, r: 8, t: 32, b: 18 };
 
   function drawProfile() {
     const svg = $("profile");
@@ -524,8 +526,8 @@
     [["c", "C", "#009e8e"], ["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
       if (S[k] == null || S[k] < v0 || S[k] > v1) return;
       const x = X(S[k]);
-      out += `<line x1="${x}" x2="${x}" y1="${PM.t}" y2="${base}" stroke="${col}" stroke-width="2" stroke-dasharray="3 2"/>` +
-        `<circle cx="${x}" cy="${PM.t + 9}" r="9" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${PM.t + 13}" text-anchor="middle" style="fill:#fff;font:700 11px system-ui">${label}</text>`;
+      out += `<line x1="${x}" x2="${x}" y1="${HANDLE_Y + 9}" y2="${base}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 2" stroke-opacity="0.85"/>` +
+        `<circle cx="${x}" cy="${HANDLE_Y}" r="10" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${HANDLE_Y + 4}" text-anchor="middle" style="fill:#fff;font:700 11px system-ui">${label}</text>`;
     });
     if (S.me && S.me.route === S.routeIdx && S.me.m >= v0 && S.me.m <= v1) {
       const p = pointAt(r, S.me.m);
