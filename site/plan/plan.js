@@ -298,9 +298,16 @@
     return el;
   }
 
+  // C (the split point) stays between A and B.
+  function clampC() {
+    if (S.c == null) return;
+    if (S.a == null || S.b == null) { S.c = null; return; }
+    S.c = Math.max(Math.min(S.a, S.b), Math.min(Math.max(S.a, S.b), S.c));
+  }
+
   function syncMarkers() {
     const r = S.routes[S.routeIdx];
-    ["a", "b"].forEach((k) => {
+    ["a", "b", "c"].forEach((k) => {
       const m = S[k];
       if (m == null || !r) {
         S.markers[k]?.remove();
@@ -324,6 +331,7 @@
             S[k] = sn.m;
             keepInView(sn.m);
             update();
+            if (k === "c") { const p = pointAt(S.routes[S.routeIdx], S.c); mk.setLngLat([p.lon, p.lat]); } // C can't leave A–B
           });
         });
         mk.on("dragend", () => {
@@ -422,8 +430,14 @@
     return `${v < 100 ? v.toFixed(1) : Math.round(v).toLocaleString("en-US")} ${Units.distUnit()}`;
   }
 
+  function splitText(r, m0, m1) {
+    const st = statsBetween(r, m0, m1);
+    return `${fmtDist(st.dist)}${st.hasEle ? ` · ↑ ${Units.fmtElev(st.up)} · ↓ ${Units.fmtElev(st.down)}` : ""}`;
+  }
+
   function update() {
     const r = S.routes[S.routeIdx];
+    clampC();
     syncMarkers();
     refreshMapData();
     const set = (id, v) => ($(id).textContent = v);
@@ -442,8 +456,16 @@
       set("s-rel", S.b >= S.a ? `A 0 → B ${fmtDist(S.b - S.a)}` : `A 0 → B ${fmtDist(S.a - S.b)} back (B is before A)`);
       $("hint").hidden = true;
     }
+    const split = r && S.c != null;
+    $("split").hidden = !split;
+    $("btn-split").setAttribute("aria-pressed", String(split));
+    if (split) {
+      const ce = pointAt(r, S.c).e;
+      set("s-ac", `${splitText(r, S.a, S.c)}${ce != null ? ` · C at ${Units.fmtElev(ce)}` : ""}`);
+      set("s-cb", splitText(r, S.c, S.b));
+    }
     drawProfile();
-    if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b } });
+    if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b, c: S.c } });
   }
 
   const PM = { l: 44, r: 8, t: 8, b: 18 };
@@ -499,7 +521,7 @@
         if (sel.length > 1) out += `<path d="${sl}L${X(m1)},${base}L${X(m0)},${base}Z" fill="#ff6a00" fill-opacity="0.25"/><path d="${sl}" fill="none" stroke="#ff6a00" stroke-width="2.5"/>`;
       }
     }
-    [["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
+    [["c", "C", "#009e8e"], ["a", "A", "#ff6a00"], ["b", "B", "#b4235a"]].forEach(([k, label, col]) => {
       if (S[k] == null || S[k] < v0 || S[k] > v1) return;
       const x = X(S[k]);
       out += `<line x1="${x}" x2="${x}" y1="${PM.t}" y2="${base}" stroke="${col}" stroke-width="2" stroke-dasharray="3 2"/>` +
@@ -576,7 +598,7 @@
     const grabbed = (clientX) => {
       if (!S.profileClientX) return null;
       let best = null;
-      ["a", "b"].forEach((k) => {
+      ["a", "b", "c"].forEach((k) => {
         if (S[k] == null) return;
         const d = Math.abs(S.profileClientX(S[k]) - clientX);
         if (d <= 24 && (!best || d < best.d)) best = { k, d };
@@ -793,6 +815,7 @@
     const savedIdx = S.routes.findIndex((r) => routeKeyOf(r) === sel.route);
     S.routeIdx = savedIdx >= 0 ? savedIdx : 0;
     S.a = sel.a ?? null;
+    S.c = sel.c ?? null;
     S.b = sel.b ?? null;
     S.me = null;
     S.byRoute = {};
@@ -866,14 +889,16 @@
       return sn && sn.d <= 2000 ? sn.m : null;
     };
     S.byRoute = S.byRoute || {};
-    S.byRoute[S.routeIdx] = { a: S.a, b: S.b };
+    S.byRoute[S.routeIdx] = { a: S.a, b: S.b, c: S.c };
     const back = S.byRoute[i];
     if (back && (back.a != null || back.b != null)) {
       S.a = back.a;
       S.b = back.b;
+      S.c = back.c ?? null;
     } else {
       S.a = move(S.a);
       S.b = move(S.b);
+      S.c = move(S.c);
       if (S.a == null && S.b != null) [S.a, S.b] = [S.b, null];
       if (S.a != null && S.b != null && Math.abs(S.a - S.b) < 50) S.b = null;
     }
@@ -897,7 +922,13 @@
     $("btn-a-here").addEventListener("click", () => locate(true));
     $("btn-locate").addEventListener("click", () => locate(false));
     $("btn-swap").addEventListener("click", () => { [S.a, S.b] = [S.b, S.a]; update(); });
-    $("btn-clear").addEventListener("click", () => { S.a = S.b = null; update(); });
+    $("btn-clear").addEventListener("click", () => { S.a = S.b = S.c = null; update(); });
+    $("btn-split").addEventListener("click", () => {
+      if (S.c != null) S.c = null;
+      else if (S.a == null || S.b == null) return toast("Set A and B first");
+      else S.c = (S.a + S.b) / 2;
+      update();
+    });
     $("btn-fit").addEventListener("click", fitSelection);
     $("btn-whole").addEventListener("click", () => { S.view = null; S.holdMap = Date.now(); drawProfile(); fitPoints(S.routes[S.routeIdx]?.pts || [], true); });
     document.addEventListener("tracker:units-changed", () => { renderRouteList(); update(); });
