@@ -142,3 +142,7 @@ the admin page's sign-in on the same device; routes get the same clean-up as
 an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
+
+## Where the ride starts (loops)
+
+The tracker chains the main route files start→finish. By default the start is the loose end farthest from the other files, which is ambiguous on a loop. On the admin page, **Ride starts at** picks the file the ride begins with and which way it's ridden (from its start as drawn, or from its end); miles, days, the elevation profile and the start time zone count from there. Stored as `ride.start = {route, reverse}` by the Worker (needs the Worker version with this setting; removing that route sets it back to automatic).
