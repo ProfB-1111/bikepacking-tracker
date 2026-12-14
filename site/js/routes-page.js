@@ -31,9 +31,17 @@
   const fmt = (m) => Units.fmtDist(m);
   const fmtGap = (m) => (m < 1000 ? `${Math.round(Units.metric ? m : m * 3.28084).toLocaleString("en-US")} ${Units.metric ? "m" : "ft"}` : fmt(m));
 
-  function toast(msg, ms = 2600) {
+  function toast(msg, ms = 2600, undo) {
     const t = $("toast");
     t.textContent = msg;
+    if (undo) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Undo";
+      b.style.cssText = "margin-left:10px;min-height:30px;padding:2px 10px";
+      b.addEventListener("click", () => { t.hidden = true; undo(); });
+      t.appendChild(b);
+    }
     t.hidden = false;
     clearTimeout(toast.t);
     toast.t = setTimeout(() => (t.hidden = true), ms);
@@ -52,7 +60,9 @@
   async function save() {
     try {
       const d = await db();
-      d.transaction("kv", "readwrite").objectStore("kv").put(W.files.map(({ id, name, color, partColors, visible, parts }) => ({ id, name, color, partColors, visible, parts })), "files");
+      const tx = d.transaction("kv", "readwrite").objectStore("kv");
+      tx.put(W.files.map(({ id, name, color, partColors, visible, parts }) => ({ id, name, color, partColors, visible, parts })), "files");
+      tx.put(W.pois || [], "pois");
     } catch (e) { /* private mode: works for this visit only */ }
   }
   async function restore() {
@@ -66,6 +76,11 @@
       W.files = files.map((f) => ({ ...f, history: [] }));
       W.files.forEach(ensurePartColors);
       W.seq = Math.max(1, ...W.files.map((f) => f.id + 1));
+      W.pois = await new Promise((res) => {
+        const r = d.transaction("kv").objectStore("kv").get("pois");
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => res([]);
+      });
     } catch (e) { W.files = []; }
   }
 
@@ -74,7 +89,9 @@
   async function addFiles(list) {
     for (const file of list) {
       try {
-        const geo = Geo.parseRoute(await file.text(), file.name);
+        const text = await file.text();
+        importWaypoints(text);
+        const geo = Geo.parseRoute(text, file.name);
         const parts = [];
         geo.features.forEach((f) => {
           const g = f.geometry || {};
@@ -118,7 +135,7 @@
       f.parts.forEach((part, pi) => {
         const pc = partColor(f, pi);
         const line = new google.maps.Polyline({ map: W.map, path: part.map(ll), strokeColor: pc, strokeOpacity: W.sel && !isSel ? 0.55 : 0.95, strokeWeight: isSel ? 5 : 3.5, zIndex: isSel ? 4 : 3 });
-        line.addListener("click", (e) => onLineClick(f, e.latLng));
+        line.addListener("click", (e) => (W.adding ? placePoi(e.latLng) : onLineClick(f, e.latLng)));
         W.objs.push(line);
         // Start: hollow circle; end: solid.
         [[part[0], false], [part[part.length - 1], true]].forEach(([c, end]) => W.objs.push(new google.maps.Marker({
@@ -171,6 +188,7 @@
 
     renderOverlaps(overlaps);
     renderEdit();
+    renderPois();
     renderProfile();
     if (fit) fitTo(shown);
   }
@@ -637,10 +655,11 @@
 
   const esc = (s) => String(s).replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
 
-  function gpx(files) {
+  function gpx(files, pois) {
+    const wpt = (pois || []).map((q) => `  <wpt lat="${q.lat.toFixed(6)}" lon="${q.lng.toFixed(6)}"><name>${esc(q.title || KINDS[q.kind].label)}</name>${q.note ? `<desc>${esc(q.note)}</desc>` : ""}<sym>${KINDS[q.kind].sym}</sym><type>${esc(KINDS[q.kind].label)}</type></wpt>\n`).join("");
     const trk = files.map((f) => `  <trk><name>${esc(f.name.replace(/\.[^.]+$/, ""))}</name>\n${f.parts.map((p) =>
       `    <trkseg>\n${p.map((c) => `      <trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}">${Number.isFinite(c[2]) ? `<ele>${c[2].toFixed(1)}</ele>` : ""}</trkpt>`).join("\n")}\n    </trkseg>`).join("\n")}\n  </trk>`).join("\n");
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Route workshop" xmlns="http://www.topografix.com/GPX/1/1">\n${trk}\n</gpx>\n`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Route workshop" xmlns="http://www.topografix.com/GPX/1/1">\n${wpt}${trk}\n</gpx>\n`;
   }
 
   function download(text, base) {
@@ -653,6 +672,167 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast(`Downloaded ${name}`);
+  }
+
+  // ---------- notes and points of interest ----------
+  // Pins with a kind, a title and a note. They belong to the map, not to one
+  // file; a download includes those within NEAR_M of the files in it.
+
+  const KINDS = {
+    note: { label: "Note", letter: "i", color: "#ffd400", sym: "Flag, Blue" },
+    alt: { label: "Alternate / bypass", letter: "⇄", color: "#c084fc", sym: "Flag, Red" },
+    water: { label: "Water", letter: "W", color: "#38bdf8", sym: "Drinking Water" },
+    food: { label: "Food / shop", letter: "F", color: "#fb923c", sym: "Restaurant" },
+    lodging: { label: "Lodging", letter: "H", color: "#f472b6", sym: "Lodging" },
+    camp: { label: "Camp", letter: "C", color: "#4ade80", sym: "Campground" },
+    hazard: { label: "Hazard / closure", letter: "!", color: "#f87171", sym: "Danger Area" },
+    other: { label: "Other", letter: "•", color: "#e5e7eb", sym: "Pin, Blue" },
+  };
+  const SYM_KIND = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.sym.toLowerCase(), k]));
+  const NEAR_M = 2000;
+  W.pois = W.pois || [];
+  W.poiObjs = [];
+
+  // Nearest spot on a file to a point: { d (m), x (m along the file) }.
+  function nearOnFile(f, lat, lng) {
+    let best = null, x = 0;
+    f.parts.forEach((p) => p.forEach((c, i) => {
+      if (i) x += distM(p[i - 1], c);
+      const d = distM(c, [lng, lat]);
+      if (!best || d < best.d) best = { d, x };
+    }));
+    return best;
+  }
+  const poisFor = (files) => W.pois.filter((q) => files.some((f) => (nearOnFile(f, q.lat, q.lng)?.d ?? Infinity) <= NEAR_M));
+
+  function setAdding(on) {
+    W.adding = on;
+    document.body.classList.toggle("adding-poi", on);
+    $("btn-add-poi").classList.toggle("on", on);
+    $("btn-add-poi").textContent = on ? "Cancel note" : "+ Note on map";
+    let ban = document.querySelector(".adding-banner");
+    if (on && !ban) { ban = document.createElement("div"); ban.className = "adding-banner"; ban.textContent = "Tap the map where the note goes"; document.querySelector(".map-wrap").appendChild(ban); }
+    if (!on && ban) ban.remove();
+  }
+
+  function placePoi(latLng) {
+    const q = { id: `p${Date.now().toString(36)}`, lat: latLng.lat(), lng: latLng.lng(), kind: W.lastKind || "note", title: "", note: "" };
+    W.pois.push(q);
+    W.poiOpen = q.id;
+    setAdding(false);
+    save();
+    renderPois();
+    renderProfile();
+    const t = document.querySelector(`.poi[data-id="${q.id}"] .poi-title`);
+    if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
+  }
+
+  function importWaypoints(text) {
+    if (!/<wpt\b/i.test(text)) return;
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    let n = 0;
+    doc.querySelectorAll("wpt").forEach((w) => {
+      const lat = parseFloat(w.getAttribute("lat")), lng = parseFloat(w.getAttribute("lon"));
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const get = (tag) => w.getElementsByTagName(tag)[0]?.textContent.trim() || "";
+      const title = get("name"), note = get("desc") || get("cmt");
+      if (W.pois.some((q) => Math.abs(q.lat - lat) < 1e-5 && Math.abs(q.lng - lng) < 1e-5 && q.title === title)) return;
+      W.pois.push({ id: `p${Date.now().toString(36)}${n}`, lat, lng, kind: SYM_KIND[get("sym").toLowerCase()] || "note", title, note });
+      n++;
+    });
+    if (n) toast(`${n} waypoint${n > 1 ? "s" : ""} added as notes`);
+  }
+
+  function renderPois() {
+    // map pins
+    W.poiObjs.forEach((m) => m.setMap(null));
+    W.poiObjs = [];
+    if (W.map) W.pois.forEach((q) => {
+      const k = KINDS[q.kind] || KINDS.note;
+      const m = new google.maps.Marker({
+        map: W.map, position: { lat: q.lat, lng: q.lng }, zIndex: 8, draggable: true, title: q.title || k.label,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: W.poiOpen === q.id ? 12 : 10, fillColor: k.color, fillOpacity: 1, strokeColor: W.poiOpen === q.id ? "#ffffff" : "#14181a", strokeWeight: 2 },
+        label: { text: k.letter, color: "#14181a", fontWeight: "700", fontSize: "12px" },
+      });
+      m.addListener("click", () => {
+        W.poiOpen = q.id;
+        renderPois();
+        document.querySelector(`.poi[data-id="${q.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+      m.addListener("dragend", (e) => { q.lat = e.latLng.lat(); q.lng = e.latLng.lng(); save(); renderPois(); renderProfile(); });
+      W.poiObjs.push(m);
+    });
+    // list
+    const box = $("poi-list");
+    box.textContent = "";
+    const sel = W.files.find((f) => f.id === W.sel);
+    const along = (q) => { if (!sel) return null; const n = nearOnFile(sel, q.lat, q.lng); return n && n.d <= NEAR_M ? n : null; };
+    const list = W.pois.map((q) => ({ q, n: along(q) }));
+    if (sel) list.sort((a, b) => (a.n ? a.n.x : Infinity) - (b.n ? b.n.x : Infinity));
+    list.forEach(({ q, n }) => {
+      const k = KINDS[q.kind] || KINDS.note;
+      const card = document.createElement("div");
+      card.className = `poi${W.poiOpen === q.id ? " open" : ""}`;
+      card.dataset.id = q.id;
+      const row = document.createElement("div");
+      row.className = "poi-row";
+      const dot = document.createElement("span");
+      dot.className = "pk";
+      dot.style.background = k.color;
+      dot.textContent = k.letter;
+      const t = document.createElement("div");
+      t.className = "pt";
+      const b = document.createElement("b");
+      b.textContent = q.title || k.label;
+      const sub = document.createElement("span");
+      const where = n ? `${fmt(n.x)} along${n.d > 150 ? `, ${fmtGap(n.d)} off route` : ""}` : sel ? "not near this file" : "";
+      sub.textContent = [where, q.note].filter(Boolean).join(" · ") || k.label;
+      t.append(b, sub);
+      t.addEventListener("click", () => { W.poiOpen = W.poiOpen === q.id ? null : q.id; renderPois(); });
+      const show = document.createElement("button");
+      show.type = "button";
+      show.textContent = "Show";
+      show.addEventListener("click", () => { W.map.panTo({ lat: q.lat, lng: q.lng }); if (W.map.getZoom() < 13) W.map.setZoom(13); W.poiOpen = q.id; renderPois(); });
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "x";
+      del.textContent = "✕";
+      del.title = "Delete this note";
+      del.addEventListener("click", () => {
+        const i = W.pois.indexOf(q);
+        W.pois.splice(i, 1);
+        save(); renderPois(); renderProfile();
+        toast(`Deleted "${q.title || k.label}"`, 6000, () => { W.pois.splice(i, 0, q); save(); renderPois(); renderProfile(); });
+      });
+      row.append(dot, t, show, del);
+      card.appendChild(row);
+      if (W.poiOpen === q.id) {
+        const ed = document.createElement("div");
+        ed.className = "poi-edit";
+        const ks = document.createElement("select");
+        Object.entries(KINDS).forEach(([key, v]) => ks.append(new Option(v.label, key)));
+        ks.value = q.kind;
+        ks.addEventListener("change", () => { q.kind = W.lastKind = ks.value; save(); renderPois(); renderProfile(); });
+        const ti = document.createElement("input");
+        ti.className = "poi-title";
+        ti.placeholder = "Title, e.g. Gravel bypass around the closure";
+        ti.value = q.title;
+        ti.addEventListener("input", () => { q.title = ti.value; b.textContent = q.title || k.label; save(); });
+        ti.addEventListener("change", () => renderPois());
+        const no = document.createElement("textarea");
+        no.placeholder = "Note to yourself";
+        no.value = q.note;
+        no.addEventListener("input", () => { q.note = no.value; save(); });
+        no.addEventListener("change", () => renderPois());
+        const h = document.createElement("p");
+        h.className = "hint small";
+        h.textContent = "Drag the pin on the map to move it.";
+        ed.append(ks, ti, no, h);
+        card.appendChild(ed);
+      }
+      box.appendChild(card);
+    });
+    $("poi-hint").hidden = W.pois.length > 0;
   }
 
   // ---------- joining and merging ----------
@@ -833,6 +1013,13 @@
       if (!k) return;
       const x = X(k.x);
       svg += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-width="2"/><text x="${x}" y="${T - 4}" text-anchor="middle" class="read" style="fill:${col}">${lab}</text>`;
+    });
+    // notes near this file, at their spot along it
+    W.pois.forEach((q) => {
+      const n = nearOnFile(f, q.lat, q.lng);
+      if (!n || n.d > NEAR_M) return;
+      const k = KINDS[q.kind] || KINDS.note, x = X(n.x);
+      svg += `<line x1="${x}" x2="${x}" y1="${T + 8}" y2="${H - B}" stroke="${k.color}" stroke-opacity="0.5" stroke-dasharray="1 3"/><circle cx="${x}" cy="${T + 2}" r="7" fill="${k.color}" stroke="#14181a" stroke-width="1.5"><title>${esc(q.title || k.label)}</title></circle><text x="${x}" y="${T + 6}" text-anchor="middle" style="fill:#14181a;stroke:none;font-weight:700;font-size:10px">${esc(k.letter)}</text>`;
     });
     // hover
     if (P.hover && P.hover.e != null) {
@@ -1038,6 +1225,7 @@
       streetViewControl: false, fullscreenControl: false, clickableIcons: false,
       mapTypeControlOptions: { mapTypeIds: ["roadmap", "terrain", "hybrid"] },
     });
+    W.map.addListener("click", (e) => { if (W.adding) placePoi(e.latLng); });
     renderAll(true);
   };
 
@@ -1077,10 +1265,11 @@
     $("btn-merge-before").addEventListener("click", () => merge("before"));
     $("btn-export-sel").addEventListener("click", () => {
       const f = W.files.find((x) => x.id === W.sel);
-      if (f) download(gpx([f]), `${f.name.replace(/\.[^.]+$/, "")}_edited`);
+      if (f) download(gpx([f], poisFor([f])), `${f.name.replace(/\.[^.]+$/, "")}_edited`);
     });
-    $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible)), "route_set"));
+    $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible), W.pois), "route_set"));
     $("btn-done").addEventListener("click", () => select(null));
+    $("btn-add-poi").addEventListener("click", () => setAdding(!W.adding));
     const pbox = $("wprof-box");
     let downAt = null;
     pbox.addEventListener("pointermove", (e) => { if (P.f && P.pts.length) showHover(nearestAt(e.clientX)); });
@@ -1130,6 +1319,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (e.target.id === "edit-rename") return;
+      if (W.adding) { setAdding(false); return; }
       if (W.palette) { W.palette = null; renderList(); }
       else if (W.partPal != null) { W.partPal = null; renderAll(false); }
       else if (W.sel) select(null);

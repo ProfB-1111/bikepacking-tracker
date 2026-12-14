@@ -4,11 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140755" />
+<link rel="stylesheet" href="css/routes.css?v=202612140825" />
 </head>
 <body>
   <header class="wbar">
     <strong>Route workshop</strong>
+    <button id="btn-add-poi" type="button" class="poi-add">+ Note on map</button>
     <label class="add btn">Add GPX / KML files<input id="file-in" type="file" multiple accept=".gpx,.kml,.geojson,.json" /></label>
     <div class="units" role="group" aria-label="Units">
       <button type="button" data-units="imperial">mi</button>
@@ -68,6 +69,10 @@
         </div>
       </section>
 
+      <h2>Notes and points of interest</h2>
+      <p class="hint small" id="poi-hint">Tap <b>+ Note on map</b>, then tap the map where it goes. Notes within 2 km of a file go into its GPX download as waypoints (Garmin shows them).</p>
+      <div id="poi-list" class="pois"></div>
+
       <h2>Overlaps</h2>
       <div id="overlaps" class="overlaps"><p class="hint">None found.</p></div>
 
@@ -94,9 +99,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140755"></script>
-  <script src="js/geo.js?v=202612140755"></script>
-  <script src="js/routes-page.js?v=202612140755"></script>
+  <script src="js/units.js?v=202612140825"></script>
+  <script src="js/geo.js?v=202612140825"></script>
+  <script src="js/routes-page.js?v=202612140825"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
