@@ -108,3 +108,13 @@ body.adding-poi #map { cursor: crosshair; }
 .poi.other { opacity: 0.6; }
 button.primary { background: #1e4fb4; border-color: #1e4fb4; color: #fff; }
 .send button.primary { white-space: normal; text-align: left; }
+.fmt { display: grid; gap: 6px; margin: 4px 0 8px; }
+.fmt label { display: flex; gap: 8px; align-items: flex-start; font-size: 0.86rem; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; }
+.fmt label:has(input:checked) { border-color: #1e4fb4; color: var(--text); background: rgba(30,79,180,.15); }
+.fmt input { margin-top: 2px; width: 18px; height: 18px; flex: 0 0 auto; }
+.fmt b { color: var(--text); }
+.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 16px; max-width: min(440px, 92vw); }
+.dlg::backdrop { background: rgba(0,0,0,.55); }
+.dlg h3 { margin: 0 0 8px; }
+.dlg p { margin: 6px 0; font-size: 0.92rem; }
+.dlg input { font: 16px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 7em; min-height: 40px; }

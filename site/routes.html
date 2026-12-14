@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140912" />
+<link rel="stylesheet" href="css/routes.css?v=202612140929" />
 </head>
 <body>
   <header class="wbar">
@@ -77,11 +77,16 @@
       <div id="overlaps" class="overlaps"><p class="hint">None found.</p></div>
 
       <h2>Download</h2>
+      <div class="fmt" role="radiogroup" aria-label="Download as">
+        <label><input type="radio" name="fmt" value="track" checked /><span><b>Track</b> for your Garmin: full detail, split into parts over 10,000 points</span></label>
+        <label><input type="radio" name="fmt" value="route" /><span><b>Route</b> for MapShare: up to 200 points per route, keeping the shape</span></label>
+      </div>
       <div class="row">
         <button id="btn-export-sel" type="button" disabled>Each checked file (.gpx)</button>
         <button id="btn-export-all" type="button" disabled>Checked files in one .gpx</button>
       </div>
-      <p class="hint small">Downloads and sending use the files with their box checked in the Files list. Each file's notes go with it.</p>
+      <p class="hint small">Downloads and sending use the files with their box checked in the Files list. Each file's notes go with it as waypoints.</p>
+      <p class="hint small" id="fmt-info"></p>
 
       <h2>Send to the tracker</h2>
       <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">admin page</a> on this device first, then come back here.</p>
@@ -96,11 +101,24 @@
     </aside>
   </main>
 
+  <dialog id="parts-dlg" class="dlg">
+    <form method="dialog">
+      <h3 id="parts-title">Split into parts</h3>
+      <p id="parts-text"></p>
+      <label class="rename">Parts <input id="parts-n" type="number" min="1" step="1" inputmode="numeric" /></label>
+      <p class="hint" id="parts-effect"></p>
+      <div class="row">
+        <button value="ok" class="primary" id="parts-ok">Download</button>
+        <button value="cancel" type="submit">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140912"></script>
-  <script src="js/geo.js?v=202612140912"></script>
-  <script src="js/routes-page.js?v=202612140912"></script>
+  <script src="js/units.js?v=202612140929"></script>
+  <script src="js/geo.js?v=202612140929"></script>
+  <script src="js/routes-page.js?v=202612140929"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

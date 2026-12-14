@@ -355,7 +355,10 @@
     });
     const checked = W.files.filter((f) => f.visible);
     $("btn-export-sel").disabled = !checked.length;
-    $("btn-export-sel").textContent = checked.length === 1 ? `${checked[0].name.replace(/\.[^.]+$/, "")} (.gpx)` : `Each checked file (${checked.length} .gpx)`;
+    const kind = fmtNow() === "route" ? "route" : "track";
+    $("btn-export-sel").textContent = checked.length === 1 ? `${baseName(checked[0])} as a ${kind}` : `Each checked file as a ${kind}`;
+    $("btn-export-all").textContent = `Checked files in one ${kind} .gpx`;
+    renderFmtInfo();
     $("btn-export-all").disabled = checked.length < 2;
     if (typeof updateSendButtons === "function" && $("send-target").options.length) updateSendButtons();
   }
@@ -872,6 +875,216 @@
     $("poi-hint").hidden = W.pois.length > 0;
   }
 
+  // ---------- download formats: track or route ----------
+  // Track: every point, for the Garmin. Garmin keeps tracks of up to 10,000
+  // points, so a longer file is cut into consecutive parts that share their
+  // end points; past ASK_ABOVE parts you choose how many, and the line is
+  // thinned evenly (straightest stretches first) to fit.
+  // Route: for MapShare, which keeps up to 200 points per route; thinned the
+  // same way, so bends and switchbacks keep their points.
+
+  const TRACK_MAX = 10000, ROUTE_MAX = 200, ASK_ABOVE = 3;
+  const fmtNow = () => document.querySelector('input[name="fmt"]:checked')?.value || "track";
+  const baseName = (f) => f.name.replace(/\.[^.]+$/, "");
+  const pointCount = (segs) => segs.reduce((n, p) => n + p.length, 0);
+
+  // How much each point matters to the shape (Douglas–Peucker, metres),
+  // capped by its parent so "keep the N largest" is always a clean
+  // simplification. End points are kept always.
+  function significance(pts) {
+    const n = pts.length, sig = new Float64Array(n);
+    if (!n) return sig;
+    const lat0 = (pts[0][1] * Math.PI) / 180, kx = 111320 * Math.cos(lat0), ky = 110540;
+    const xy = pts.map((c) => [c[0] * kx, c[1] * ky]);
+    sig[0] = sig[n - 1] = Infinity;
+    const st = [[0, n - 1, Infinity]];
+    while (st.length) {
+      const [a, b, cap] = st.pop();
+      if (b - a < 2) continue;
+      const [ax, ay] = xy[a], [bx, by] = xy[b];
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      let md = -1, mi = -1;
+      for (let i = a + 1; i < b; i++) {
+        const [px, py] = xy[i];
+        let t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const d = Math.hypot(ax + t * dx - px, ay + t * dy - py);
+        if (d > md) { md = d; mi = i; }
+      }
+      const v = Math.min(md, cap);
+      sig[mi] = v;
+      st.push([a, mi, v], [mi, b, v]);
+    }
+    return sig;
+  }
+
+  // Thin segments to at most `max` points in total. Returns the new segments
+  // and roughly how far (m) the thinned line strays from the original.
+  function thin(segs, max, sigs) {
+    if (pointCount(segs) <= max) return { segs, dev: 0 };
+    sigs = sigs || segs.map(significance);
+    const ends = segs.reduce((n, p) => n + Math.min(2, p.length), 0);
+    const all = [];
+    sigs.forEach((sg) => sg.forEach((v) => { if (Number.isFinite(v)) all.push(v); }));
+    all.sort((a, b) => b - a);
+    const k = Math.max(0, max - ends);
+    const thr = k > 0 ? all[k - 1] : Infinity;
+    let budget = k - all.filter((v) => v > thr).length; // ties at the threshold
+    const out = segs.map((p, si) => p.filter((c, i) => {
+      const v = sigs[si][i];
+      if (v > thr) return true;
+      if (v === thr && budget > 0) { budget--; return true; }
+      return false;
+    }));
+    return { segs: out, dev: all[k] || 0 };
+  }
+
+  // n consecutive pieces of about equal size; each starts where the last ended.
+  function splitSegs(segs, n) {
+    const per = Math.ceil((pointCount(segs) + n) / n);
+    const pieces = [];
+    let cur = [], count = 0;
+    segs.forEach((seg) => {
+      let i = 0;
+      while (i < seg.length) {
+        const take = seg.slice(i, i + (per - count));
+        cur.push(take);
+        count += take.length;
+        i += take.length;
+        if (count >= per && pieces.length < n - 1) {
+          pieces.push(cur);
+          cur = [];
+          count = 0;
+          if (i < seg.length) i -= 1; // share the join point
+        }
+      }
+    });
+    if (cur.length) pieces.push(cur);
+    return pieces.map((pc) => pc.filter((p) => p.length > 1)).filter((pc) => pc.length);
+  }
+
+  const fmtDev = (m) => (Units.metric ? `${Math.round(m)} m` : `${Math.round(m * 3.28084).toLocaleString("en-US")} ft`);
+
+  // Ask how many parts for a very long track. Resolves to a number or null.
+  function askParts(f, P, n) {
+    return new Promise((resolve) => {
+      const dlg = $("parts-dlg"), inp = $("parts-n");
+      const sigs = f.parts.map(significance);
+      $("parts-title").textContent = `Split ${f.name}`;
+      $("parts-text").textContent = `This track has ${P.toLocaleString("en-US")} points. Garmin keeps tracks of up to 10,000 points, so at full detail it needs ${n} parts. How many parts would you like? With fewer parts, each part keeps fewer points: the straightest stretches lose points first, bends keep theirs.`;
+      inp.max = String(n);
+      inp.value = String(n);
+      const effect = () => {
+        const k = Math.max(1, Math.min(n, Math.round(Number(inp.value) || 1)));
+        if (k >= n) { $("parts-effect").textContent = `${n} parts at full detail, about ${Math.ceil(P / n).toLocaleString("en-US")} points each.`; return; }
+        const t = thin(f.parts, k * (TRACK_MAX - 2), sigs);
+        $("parts-effect").textContent = `${k} part${k > 1 ? "s" : ""} of about ${Math.ceil(pointCount(t.segs) / k).toLocaleString("en-US")} points; the line moves at most about ${fmtDev(t.dev)} from the original.`;
+      };
+      inp.oninput = effect;
+      effect();
+      dlg.onclose = () => {
+        if (dlg.returnValue !== "ok") return resolve(null);
+        resolve(Math.max(1, Math.min(n, Math.round(Number(inp.value) || 1))));
+      };
+      dlg.returnValue = "";
+      dlg.showModal();
+      inp.focus();
+      inp.select();
+    });
+  }
+
+  // A file as track pieces: [{ name, segs, i, of }], or null if cancelled.
+  async function trackPieces(f) {
+    const P = pointCount(f.parts);
+    if (P <= TRACK_MAX) return [{ name: baseName(f), segs: f.parts, i: 1, of: 1 }];
+    const n = Math.ceil(P / (TRACK_MAX - 2));
+    let k = n;
+    if (n > ASK_ABOVE) { k = await askParts(f, P, n); if (k == null) return null; }
+    const segs = k < n ? thin(f.parts, k * (TRACK_MAX - 2)).segs : f.parts;
+    const pieces = k > 1 ? splitSegs(segs, k) : [segs];
+    return pieces.map((sg, i) => ({ name: pieces.length > 1 ? `${baseName(f)} (part ${i + 1} of ${pieces.length})` : baseName(f), segs: sg, i: i + 1, of: pieces.length }));
+  }
+
+  // A file as routes: one per part, each at most 200 points.
+  function routePieces(f) {
+    let dev = 0;
+    const rtes = f.parts.map((p, pi) => {
+      const t = thin([p], ROUTE_MAX);
+      dev = Math.max(dev, t.dev);
+      return { name: f.parts.length > 1 ? `${baseName(f)} (part ${pi + 1})` : baseName(f), pts: t.segs[0] };
+    });
+    return { rtes, dev };
+  }
+
+  const ptXml = (tag, c) => `<${tag} lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}">${Number.isFinite(c[2]) ? `<ele>${c[2].toFixed(1)}</ele>` : ""}</${tag}>`;
+  function gpxDoc({ trks = [], rtes = [], pois = [] }) {
+    const wpt = pois.map((q) => `  <wpt lat="${q.lat.toFixed(6)}" lon="${q.lng.toFixed(6)}"><name>${esc(q.title || KINDS[q.kind].label)}</name>${q.note ? `<desc>${esc(q.note)}</desc>` : ""}<sym>${KINDS[q.kind].sym}</sym><type>${esc(KINDS[q.kind].label)}</type></wpt>\n`).join("");
+    const rte = rtes.map((r) => `  <rte><name>${esc(r.name)}</name>\n${r.pts.map((c) => `    ${ptXml("rtept", c)}`).join("\n")}\n  </rte>\n`).join("");
+    const trk = trks.map((t) => `  <trk><name>${esc(t.name)}</name>\n${t.segs.map((p) => `    <trkseg>\n${p.map((c) => `      ${ptXml("trkpt", c)}`).join("\n")}\n    </trkseg>`).join("\n")}\n  </trk>\n`).join("");
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Route workshop" xmlns="http://www.topografix.com/GPX/1/1">\n${wpt}${rte}${trk}</gpx>\n`;
+  }
+
+  // Notes for one piece of a split file: those nearest to it.
+  function notesForPiece(f, pieces, idx) {
+    return poisFor([f]).filter((q) => {
+      let best = 0, bd = Infinity;
+      pieces.forEach((pc, i) => { const n = nearOnFile({ parts: pc.segs }, q.lat, q.lng); if (n && n.d < bd) { bd = n.d; best = i; } });
+      return best === idx;
+    });
+  }
+
+  async function downloadEach() {
+    const files = W.files.filter((f) => f.visible);
+    const out = []; // [text, base]
+    const routeNotes = [];
+    for (const f of files) {
+      if (fmtNow() === "route") {
+        const { rtes, dev } = routePieces(f);
+        out.push([gpxDoc({ rtes, pois: poisFor([f]) }), `${baseName(f)}_route`]);
+        if (dev > 0) routeNotes.push(`${baseName(f)}: within ${fmtDev(dev)}`);
+      } else {
+        const pieces = await trackPieces(f);
+        if (!pieces) continue;
+        pieces.forEach((pc, i) => out.push([
+          gpxDoc({ trks: [pc], pois: pieces.length > 1 ? notesForPiece(f, pieces, i) : poisFor([f]) }),
+          `${baseName(f)}_track${pc.of > 1 ? `_part${pc.i}of${pc.of}` : ""}`,
+        ]));
+      }
+    }
+    out.forEach(([text, base], i) => setTimeout(() => download(text, base), i * 400));
+    if (routeNotes.length) setTimeout(() => toast(`Routes thinned to ${ROUTE_MAX} points (${routeNotes.join("; ")} of the original line)`, 6000), out.length * 400);
+  }
+
+  async function downloadCombined() {
+    const files = W.files.filter((f) => f.visible);
+    if (fmtNow() === "route") {
+      const rtes = files.flatMap((f) => routePieces(f).rtes);
+      return download(gpxDoc({ rtes, pois: poisForAll(files) }), "route_set_route");
+    }
+    const trks = [];
+    for (const f of files) {
+      const pieces = await trackPieces(f);
+      if (!pieces) return;
+      trks.push(...pieces);
+    }
+    download(gpxDoc({ trks, pois: poisForAll(files) }), "route_set_track");
+  }
+
+  function renderFmtInfo() {
+    const files = W.files.filter((f) => f.visible);
+    const el = $("fmt-info");
+    if (!el) return;
+    if (!files.length) { el.textContent = ""; return; }
+    const route = fmtNow() === "route";
+    el.textContent = files.map((f) => {
+      const P = pointCount(f.parts);
+      if (route) return `${baseName(f)}: ${P.toLocaleString("en-US")} points → ${f.parts.length > 1 ? `${f.parts.length} routes` : "1 route"} of up to ${ROUTE_MAX}`;
+      if (P <= TRACK_MAX) return `${baseName(f)}: ${P.toLocaleString("en-US")} points, 1 track`;
+      const n = Math.ceil(P / (TRACK_MAX - 2));
+      return `${baseName(f)}: ${P.toLocaleString("en-US")} points → ${n} parts${n > ASK_ABOVE ? " (you'll be asked how many)" : ""}`;
+    }).join(" · ");
+  }
+
   // ---------- joining and merging ----------
 
   // In the order listed, each part flipped if that makes its start nearer the
@@ -1315,11 +1528,13 @@
     });
     $("btn-merge-after").addEventListener("click", () => merge("after"));
     $("btn-merge-before").addEventListener("click", () => merge("before"));
-    $("btn-export-sel").addEventListener("click", () => {
-      // one GPX per checked file, a moment apart so the browser keeps them all
-      W.files.filter((f) => f.visible).forEach((f, i) => setTimeout(() => download(gpx([f], poisFor([f])), `${f.name.replace(/\.[^.]+$/, "")}_edited`), i * 400));
-    });
-    $("btn-export-all").addEventListener("click", () => { const shown = W.files.filter((f) => f.visible); download(gpx(shown, poisForAll(shown)), "route_set"); });
+    $("btn-export-sel").addEventListener("click", downloadEach);
+    $("btn-export-all").addEventListener("click", downloadCombined);
+    try { const f0 = localStorage.getItem("workshop.fmt"); if (f0) document.querySelector(`input[name="fmt"][value="${f0}"]`).checked = true; } catch (e) { /* ignore */ }
+    document.querySelectorAll('input[name="fmt"]').forEach((r) => r.addEventListener("change", () => {
+      try { localStorage.setItem("workshop.fmt", fmtNow()); } catch (e) { /* ignore */ }
+      renderAll(false);
+    }));
     $("btn-done").addEventListener("click", () => select(null));
     $("btn-add-poi").addEventListener("click", () => setAdding(!W.adding));
     const pbox = $("wprof-box");
