@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Go somewhere</title>
+<link rel="stylesheet" href="css/go.css?v=202612141328" />
+</head>
+<body>
+  <header class="gbar">
+    <strong>Go somewhere</strong>
+    <a href="routes.html">Route workshop</a>
+    <div class="units" role="group" aria-label="Units">
+      <button type="button" data-units="imperial">mi</button>
+      <button type="button" data-units="metric">km</button>
+    </div>
+  </header>
+
+  <main class="glayout">
+    <div class="mapcol">
+      <div id="map"></div>
+      <div class="layers" role="group" aria-label="Map layers">
+        <button type="button" id="ly-bike" aria-pressed="false">Biking</button>
+        <button type="button" id="ly-traffic" aria-pressed="false">Traffic</button>
+        <button type="button" id="ly-sat" aria-pressed="false">Satellite</button>
+      </div>
+      <button type="button" id="btn-me" class="me" title="My location">◎</button>
+    </div>
+
+    <section class="panel">
+      <form id="search" class="search">
+        <input id="q" type="search" placeholder="Search: bike shop, hostel, supermarket…" autocomplete="off" enterkeyhint="search" />
+        <button type="submit">Search</button>
+      </form>
+      <p id="msg" class="hint">Finding your location… Search for a place, or tap the map to pick a spot.</p>
+      <ol id="results" class="results"></ol>
+
+      <div id="plan" hidden>
+        <div class="trip">
+          <div><span class="lbl">From</span> <span id="from-txt">My location</span></div>
+          <div><span class="lbl">To</span> <span id="to-txt">—</span></div>
+        </div>
+        <label class="prof">Ride style
+          <select id="profile">
+            <option value="trekking">Touring (balanced)</option>
+            <option value="safety">Quiet roads</option>
+            <option value="fastbike">Fast, on roads</option>
+            <option value="gravel">Gravel OK</option>
+          </select>
+        </label>
+        <div id="routes" class="routes"></div>
+        <svg id="prof" class="profile" hidden></svg>
+        <div class="save">
+          <label>File name <input id="fname" maxlength="20" /></label>
+          <div class="row">
+            <button type="button" id="dl-trk" class="go">Download track</button>
+            <button type="button" id="dl-rte">Download route</button>
+          </div>
+          <p class="hint small">Track: every turn, best for following the line. Route: up to 200 points for the unit's own turn prompts. On your phone, open the file with Garmin Explore to sync it to the GPSMAP.</p>
+        </div>
+      </div>
+      <p class="hint small credit">Routes by <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> using OpenStreetMap data. Search and map by Google.</p>
+    </section>
+  </main>
+
+  <script src="js/units.js?v=202612141328"></script>
+  <script src="js/geo.js?v=202612141328"></script>
+  <script src="js/go.js?v=202612141328"></script>
+  <script
+    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initGoMap&loading=async"
+    async defer>
+  </script>
+</body>
+</html>
