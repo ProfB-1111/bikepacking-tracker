@@ -15,7 +15,7 @@ Cloudflare's dashboard wording shifts now and then; the pieces are the same.
    **Deploy**.
 5. Worker → **Settings → Bindings → Add → KV namespace**:
    variable name `RIDES`, namespace `bikepacking-rides`. Save / deploy.
-6. Worker → **Settings → Variables and Secrets → Add**: type **Secret**,
+6. Worker → **Settings → Runtime variables and secrets → + Add Variable**: type **Secret**,
    name `ADMIN_PASSWORD`, value = the password you'll use on the admin page.
    Save / deploy.
 7. Copy the Worker's URL (`https://bikepacking-feed.<account>.workers.dev`)
@@ -146,3 +146,7 @@ ride preselected. Files stay in that browser only.
 ## Where the ride starts (loops)
 
 The tracker chains the main route files start→finish. By default the start is the loose end farthest from the other files, which is ambiguous on a loop. On the admin page, **Ride starts at** picks the file the ride begins with and which way it's ridden (from its start as drawn, or from its end); miles, days, the elevation profile and the start time zone count from there. Stored as `ride.start = {route, reverse}` by the Worker (needs the Worker version with this setting; removing that route sets it back to automatic).
+
+## Password-protected MapShare (optional)
+
+To keep MapShare private, set its password at explore.garmin.com (Social → MapShare) and add the same password to the Worker: Settings → Runtime variables and secrets → + Add Variable, type **Secret**, name `MAPSHARE_PASSWORD`, then Deploy. Garmin accepts it as Basic auth with a blank user name (tested). Check with `/mapshare-check` on the Worker.
