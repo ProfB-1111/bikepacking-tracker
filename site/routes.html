@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140635" />
+<link rel="stylesheet" href="css/routes.css?v=202612140755" />
 </head>
 <body>
   <header class="wbar">
@@ -56,6 +56,16 @@
             <button id="btn-join-parts" type="button">Join parts into one line</button>
           </div>
         </div>
+        <div id="merge" class="merge">
+          <h3>Merge another file into this one</h3>
+          <label class="rename">File <select id="merge-file"></select></label>
+          <label class="check"><input id="merge-join" type="checkbox" checked /> Join into one continuous line</label>
+          <div class="row">
+            <button id="btn-merge-after" type="button">Add after the end</button>
+            <button id="btn-merge-before" type="button">Add before the start</button>
+          </div>
+          <p class="hint small">The other file is hidden afterwards, not deleted. Undo takes the merge back out of this file.</p>
+        </div>
       </section>
 
       <h2>Overlaps</h2>
@@ -84,9 +94,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140635"></script>
-  <script src="js/geo.js?v=202612140635"></script>
-  <script src="js/routes-page.js?v=202612140635"></script>
+  <script src="js/units.js?v=202612140755"></script>
+  <script src="js/geo.js?v=202612140755"></script>
+  <script src="js/routes-page.js?v=202612140755"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

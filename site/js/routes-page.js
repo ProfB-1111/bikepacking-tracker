@@ -590,6 +590,7 @@
     $("edit").hidden = !f;
     if (!f) return;
     $("edit-name").textContent = f.name;
+    renderMerge(f);
     const rn = $("edit-rename");
     if (document.activeElement !== rn) rn.value = f.name.replace(/\.(gpx|kml|geojson|json)$/i, "");
     $("btn-undo").disabled = !f.history.length;
@@ -652,6 +653,68 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast(`Downloaded ${name}`);
+  }
+
+  // ---------- joining and merging ----------
+
+  // In the order listed, each part flipped if that makes its start nearer the
+  // line so far. Returns the largest gap bridged (metres).
+  function joinParts(f) {
+    let line = f.parts[0].slice(), gap = 0;
+    f.parts.slice(1).forEach((p) => {
+      const end = line[line.length - 1];
+      const flip = distM(end, p[p.length - 1]) < distM(end, p[0]);
+      const q = flip ? p.slice().reverse() : p;
+      gap = Math.max(gap, distM(end, q[0]));
+      line = line.concat(distM(end, q[0]) < 1 ? q.slice(1) : q);
+    });
+    f.parts = [line];
+    return gap;
+  }
+
+  function renderMerge(f) {
+    const sel = $("merge-file");
+    const others = W.files.filter((x) => x.id !== f.id);
+    const keep = sel.value;
+    sel.textContent = "";
+    if (!others.length) sel.append(new Option("Add another file first", ""));
+    others.forEach((x) => sel.append(new Option(`${x.name} (${fmt(fileLength(x))})`, String(x.id))));
+    if (others.some((x) => String(x.id) === keep)) sel.value = keep;
+    $("btn-merge-after").disabled = $("btn-merge-before").disabled = !others.length;
+  }
+
+  function merge(where) {
+    const f = W.files.find((x) => x.id === W.sel);
+    const other = W.files.find((x) => String(x.id) === $("merge-file").value);
+    if (!f || !other) return;
+    const join = $("merge-join").checked;
+    const added = JSON.parse(JSON.stringify(other.parts)); // its own copy: edits here don't touch the other file
+    const addedCols = other.parts.map((_, i) => partColor(other, i));
+    let gap = 0;
+    edit((g) => {
+      // Where the files meet, turn the added file round if it's drawn the other way.
+      if (where === "after") {
+        const end = g.parts[g.parts.length - 1].at(-1);
+        if (distM(end, added.at(-1).at(-1)) < distM(end, added[0][0])) { added.reverse(); added.forEach((p) => p.reverse()); addedCols.reverse(); }
+        g.parts.push(...added);
+      } else {
+        const start = g.parts[0][0];
+        if (distM(start, added[0][0]) < distM(start, added.at(-1).at(-1))) { added.reverse(); added.forEach((p) => p.reverse()); addedCols.reverse(); }
+        g.parts.unshift(...added);
+      }
+      if (join) gap = joinParts(g);
+    }, "Merged");
+    if (!join) {
+      // the added parts keep the colours they had
+      const at = where === "after" ? f.parts.length - added.length : 0;
+      addedCols.forEach((c, i) => { if (f.partColors && f.partColors[at + i] != null) f.partColors[at + i] = c; });
+    }
+    other.visible = false;
+    W.a = W.b = null;
+    save();
+    renderAll(false);
+    const how = join ? `joined into one line${gap > 50 ? ` (gap bridged with a straight line: ${fmtGap(gap)})` : ""}` : `added as part${added.length > 1 ? "s" : ""}`;
+    toast(`${other.name} ${how}. ${other.name} is now hidden.`, 5000);
   }
 
   // ---------- elevation profile ----------
@@ -1005,15 +1068,13 @@
       renderAll(false);
       toast(`${f.name}: split into ${made.length} files`);
     });
-    $("btn-join-parts").addEventListener("click", () => edit((f) => {
-      // In the order listed, each part flipped if that makes its start nearer the line so far.
-      let line = f.parts[0].slice();
-      f.parts.slice(1).forEach((p) => {
-        const end = line[line.length - 1];
-        line = line.concat(distM(end, p[p.length - 1]) < distM(end, p[0]) ? p.slice().reverse() : p);
-      });
-      f.parts = [line];
-    }, "Parts joined into one line"));
+    $("btn-join-parts").addEventListener("click", () => {
+      let gap = 0;
+      edit((f) => { gap = joinParts(f); }, "Parts joined into one line");
+      if (gap > 50) toast(`Parts joined into one line (largest gap bridged with a straight line: ${fmtGap(gap)})`, 5000);
+    });
+    $("btn-merge-after").addEventListener("click", () => merge("after"));
+    $("btn-merge-before").addEventListener("click", () => merge("before"));
     $("btn-export-sel").addEventListener("click", () => {
       const f = W.files.find((x) => x.id === W.sel);
       if (f) download(gpx([f]), `${f.name.replace(/\.[^.]+$/, "")}_edited`);

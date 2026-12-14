@@ -84,3 +84,8 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
   .mapcol { flex: 1; }
   .panel { flex: 0 0 400px; border-top: 0; border-left: 1px solid var(--line); }
 }
+.merge { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.merge h3 { margin: 0 0 4px; font-size: 0.9rem; }
+.merge select { flex: 1; font: 14px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 40px; }
+.merge .check { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; margin: 6px 0; }
+.merge .check input { width: 20px; height: 20px; }
