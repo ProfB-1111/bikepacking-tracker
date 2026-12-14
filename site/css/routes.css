@@ -43,7 +43,9 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .parts h3 { font-size: 0.9rem; margin: 10px 0 4px; }
 .part { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; margin-bottom: 4px; }
 .part.on { border-color: var(--sel); }
-.part .pn { width: 24px; height: 24px; border-radius: 50%; color: #fff; font: 700 12px/24px var(--font); text-align: center; flex: 0 0 auto; }
+.rename { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: 0.88rem; }
+.rename input { flex: 1; font: 15px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 40px; }
+.part .pn { border: 2px solid rgba(255,255,255,.35); padding: 0; min-height: 0; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; color: #fff; font: 700 12px/1 var(--font); text-align: center; flex: 0 0 auto; }
 .part .pt { flex: 1; font-size: 0.85rem; }
 .part button { min-height: 34px; padding: 4px 9px; font-size: 13px; }
 .overlaps { display: flex; flex-direction: column; gap: 4px; }

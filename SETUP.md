@@ -136,7 +136,7 @@ where two files cover the same ground are shaded red and listed under
 *Overlaps* (*Select* marks that stretch). Tap a file to edit it: tap its line
 for A (and B), then delete before/after A, split at A, delete A–B or keep
 only A–B; reverse; undo; ✕ (or Esc) stops editing. Tap a file's colour dot
-to recolour it (palette or any colour). Download the result as GPX (versioned
+to recolour it (palette or any colour). Parts inside a file get their own colours automatically (tap a part's number to change it); colours follow their parts through splits, deletes and undo. The Name box in the Edit panel renames a file (used for downloads and for the route name sent to the tracker). Download the result as GPX (versioned
 names) for the Garmin, and/or **Send to the tracker**: pick a ride and send
 the selected file as a new main or alternate route, replace an existing route
 (keeps its name and role), or send all shown files as new routes. Sending uses

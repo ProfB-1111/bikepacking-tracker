@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140616" />
+<link rel="stylesheet" href="css/routes.css?v=202612140622" />
 </head>
 <body>
   <header class="wbar">
@@ -27,6 +27,7 @@
 
       <section id="edit" class="edit" hidden>
         <h2 class="edit-head"><span>Edit <span id="edit-name"></span></span><button id="btn-done" type="button" class="x" title="Stop editing (Esc)" aria-label="Stop editing">✕</button></h2>
+        <label class="rename">Name <input id="edit-rename" type="text" autocomplete="off" spellcheck="false" /><span class="hint">.gpx</span></label>
         <p class="hint" id="edit-hint">Tap the selected file's line to set point A; tap again for B.</p>
         <div class="row" id="edit-actions"></div>
         <div class="row">
@@ -35,7 +36,7 @@
           <button id="btn-clear-ab" type="button">Clear A/B</button>
         </div>
         <div id="parts" class="parts" hidden>
-          <h3>Parts <span class="hint">(separate lines inside this file, numbered on the map)</span></h3>
+          <h3>Parts <span class="hint">(separate lines inside this file, numbered on the map; tap a number to change its colour)</span></h3>
           <div id="part-list"></div>
           <div class="row">
             <button id="btn-split-all" type="button">Make each part its own file</button>
@@ -70,9 +71,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140616"></script>
-  <script src="js/geo.js?v=202612140616"></script>
-  <script src="js/routes-page.js?v=202612140616"></script>
+  <script src="js/units.js?v=202612140622"></script>
+  <script src="js/geo.js?v=202612140622"></script>
+  <script src="js/routes-page.js?v=202612140622"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

@@ -52,7 +52,7 @@
   async function save() {
     try {
       const d = await db();
-      d.transaction("kv", "readwrite").objectStore("kv").put(W.files.map(({ id, name, color, visible, parts }) => ({ id, name, color, visible, parts })), "files");
+      d.transaction("kv", "readwrite").objectStore("kv").put(W.files.map(({ id, name, color, partColors, visible, parts }) => ({ id, name, color, partColors, visible, parts })), "files");
     } catch (e) { /* private mode: works for this visit only */ }
   }
   async function restore() {
@@ -64,6 +64,7 @@
         r.onerror = () => res([]);
       });
       W.files = files.map((f) => ({ ...f, history: [] }));
+      W.files.forEach(ensurePartColors);
       W.seq = Math.max(1, ...W.files.map((f) => f.id + 1));
     } catch (e) { W.files = []; }
   }
@@ -83,7 +84,9 @@
         const usable = parts.filter((p) => p.length > 1);
         if (!usable.length) throw new Error("no route or track lines in it");
         const id = W.seq++;
-        W.files.push({ id, name: file.name, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: usable, history: [] });
+        const nf = { id, name: file.name, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: usable, history: [] };
+        ensurePartColors(nf);
+        W.files.push(nf);
       } catch (err) {
         toast(`${file.name}: ${err.message}`, 5000);
       }
@@ -113,14 +116,15 @@
     shown.forEach((f) => {
       const isSel = W.sel === f.id;
       f.parts.forEach((part, pi) => {
-        const line = new google.maps.Polyline({ map: W.map, path: part.map(ll), strokeColor: f.color, strokeOpacity: W.sel && !isSel ? 0.55 : 0.95, strokeWeight: isSel ? 5 : 3.5, zIndex: isSel ? 4 : 3 });
+        const pc = partColor(f, pi);
+        const line = new google.maps.Polyline({ map: W.map, path: part.map(ll), strokeColor: pc, strokeOpacity: W.sel && !isSel ? 0.55 : 0.95, strokeWeight: isSel ? 5 : 3.5, zIndex: isSel ? 4 : 3 });
         line.addListener("click", (e) => onLineClick(f, e.latLng));
         W.objs.push(line);
         // Start: hollow circle; end: solid.
         [[part[0], false], [part[part.length - 1], true]].forEach(([c, end]) => W.objs.push(new google.maps.Marker({
           map: W.map, position: ll(c), zIndex: 6, clickable: false,
           title: `${f.name}${f.parts.length > 1 ? ` (part ${pi + 1})` : ""}: ${end ? "end" : "start"}`,
-          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: end ? f.color : "#ffffff", fillOpacity: 1, strokeColor: f.color, strokeWeight: 3 },
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: end ? pc : "#ffffff", fillOpacity: 1, strokeColor: pc, strokeWeight: 3 },
         })));
       });
     });
@@ -145,7 +149,7 @@
         W.objs.push(new google.maps.Marker({
           map: W.map, position: ll(p[0]), zIndex: 8, clickable: false,
           label: { text: String(pi + 1), color: "#ffffff", fontWeight: "700", fontSize: "12px" },
-          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: sf.color, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: partColor(sf, pi), fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
         }));
         if (W.part === pi) W.objs.push(new google.maps.Polyline({ map: W.map, path: p.map(ll), strokeColor: "#ffffff", strokeOpacity: 0.9, strokeWeight: 9, zIndex: 3, clickable: false }));
       });
@@ -318,7 +322,7 @@
       });
       row.append(sw, pick, vis, x);
       box.appendChild(row);
-      if (W.palette === f.id) box.appendChild(palette(f));
+      if (W.palette === f.id) box.appendChild(palette(f.color, (c) => setColor(f, c, true)));
     });
     $("btn-export-sel").disabled = !W.sel;
     $("btn-export-all").disabled = !W.files.some((f) => f.visible);
@@ -328,13 +332,43 @@
   // Colour choices for a file: a few strong colours that read on every map
   // style, plus any colour from the device's own picker.
   const PALETTE = ["#1e4fb4", "#00a3e0", "#009e8e", "#3d8f2b", "#9acd32", "#ffd400", "#ff9f00", "#e6194b", "#d6007c", "#7b2ff7", "#8a5a00", "#ffffff", "#111111"];
+  // Parts of one file get their own colours so they're easy to tell apart.
+  const AUTO = PALETTE.filter((c) => c !== "#ffffff" && c !== "#111111");
+  function partColor(f, pi) {
+    return (f.parts.length > 1 && f.partColors && f.partColors[pi]) || f.color;
+  }
+  function ensurePartColors(f) {
+    if (f.parts.length < 2) { delete f.partColors; return; }
+    const cols = f.parts.map((_, i) => (f.partColors && f.partColors[i]) || null);
+    if (!cols[0]) cols[0] = f.color;
+    const used = new Set(cols.filter(Boolean).map((c) => c.toLowerCase()));
+    let k = AUTO.indexOf(String(f.color).toLowerCase()) + 1;
+    cols.forEach((c, i) => {
+      if (c) return;
+      let pick = null;
+      for (let n = 0; n < AUTO.length && !pick; n++) { const cand = AUTO[(k + n) % AUTO.length]; if (!used.has(cand)) pick = cand; }
+      pick = pick || AUTO[(k + i) % AUTO.length];
+      k = AUTO.indexOf(pick) + 1;
+      used.add(pick);
+      cols[i] = pick;
+    });
+    f.partColors = cols;
+  }
   function setColor(f, c, done) {
+    if (f.partColors && f.partColors[0] === f.color) f.partColors[0] = c;
     f.color = c;
     if (done) W.palette = null;
     save();
     renderAll(false);
   }
-  function palette(f) {
+  function setPartColor(f, pi, c) {
+    ensurePartColors(f);
+    f.partColors[pi] = c;
+    W.partPal = null;
+    save();
+    renderAll(false);
+  }
+  function palette(current, pick) {
     const pal = document.createElement("div");
     pal.className = "pal";
     PALETTE.forEach((c) => {
@@ -342,16 +376,16 @@
       b.type = "button";
       b.style.background = c;
       b.title = c;
-      if (c.toLowerCase() === String(f.color).toLowerCase()) b.className = "on";
-      b.addEventListener("click", () => setColor(f, c, true));
+      if (c.toLowerCase() === String(current).toLowerCase()) b.className = "on";
+      b.addEventListener("click", () => pick(c));
       pal.appendChild(b);
     });
     const lab = document.createElement("label");
     lab.textContent = "Any colour";
     const inp = document.createElement("input");
     inp.type = "color";
-    inp.value = /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : "#1e4fb4";
-    inp.addEventListener("change", () => setColor(f, inp.value, true));
+    inp.value = /^#[0-9a-f]{6}$/i.test(current) ? current : "#1e4fb4";
+    inp.addEventListener("change", () => pick(inp.value));
     lab.appendChild(inp);
     pal.appendChild(lab);
     return pal;
@@ -414,6 +448,7 @@
 
   function select(id) {
     W.sel = id;
+    W.partPal = null;
     W.part = null;
     W.a = W.b = null;
     renderAll(false);
@@ -454,7 +489,7 @@
   }
 
   function snapshot(f) {
-    f.history.push(JSON.stringify(f.parts));
+    f.history.push(JSON.stringify({ parts: f.parts, partColors: f.partColors || null }));
     if (f.history.length > 30) f.history.shift();
   }
 
@@ -462,8 +497,22 @@
     const f = W.files.find((x) => x.id === W.sel);
     if (!f) return;
     snapshot(f);
+    // Remember which part each point came from, so colours follow their parts
+    // (a part cut in two keeps its colour on the first piece; the rest get new ones).
+    const owner = new Map();
+    f.parts.forEach((p, i) => p.forEach((c) => owner.set(c, i)));
+    const oldCols = f.parts.map((_, i) => partColor(f, i));
     fn(f);
     f.parts = f.parts.filter((p) => p.length > 1);
+    const taken = new Set();
+    f.partColors = f.parts.map((p) => {
+      const o = owner.has(p[0]) ? owner.get(p[0]) : owner.get(p[p.length - 1]);
+      if (o == null || taken.has(o)) return null;
+      taken.add(o);
+      return oldCols[o];
+    });
+    if (f.parts.length === 1 && f.partColors[0]) f.color = f.partColors[0];
+    ensurePartColors(f);
     W.a = W.b = null;
     if (!f.parts.length) {
       W.files = W.files.filter((o) => o !== f);
@@ -482,10 +531,13 @@
     f.parts.forEach((p, pi) => {
       const row = document.createElement("div");
       row.className = "part" + (W.part === pi ? " on" : "");
-      const n = document.createElement("span");
+      const n = document.createElement("button");
+      n.type = "button";
       n.className = "pn";
-      n.style.background = f.color;
+      n.style.background = partColor(f, pi);
       n.textContent = String(pi + 1);
+      n.title = `Change the colour of part ${pi + 1}`;
+      n.addEventListener("click", () => { W.partPal = W.partPal === pi ? null : pi; renderParts(f); });
       const t = document.createElement("span");
       t.className = "pt";
       t.textContent = `${fmt(lengthOf(p))} · ${p.length.toLocaleString("en-US")} points`;
@@ -508,9 +560,12 @@
       });
       const own = btn("Own file", "Move this part out into a separate file", () => {
         snapshot(f);
+        const col = partColor(f, pi);
         const [moved] = f.parts.splice(pi, 1);
+        if (f.partColors) { f.partColors.splice(pi, 1); if (f.parts.length === 1) f.color = f.partColors[0]; }
+        ensurePartColors(f);
         const id = W.seq++;
-        W.files.splice(W.files.indexOf(f) + 1, 0, { id, name: `${f.name.replace(/\.[^.]+$/, "")} part ${pi + 1}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [moved], history: [] });
+        W.files.splice(W.files.indexOf(f) + 1, 0, { id, name: `${f.name.replace(/\.[^.]+$/, "")} part ${pi + 1}.gpx`, color: col, visible: true, parts: [moved], history: [] });
         W.part = null;
         W.a = W.b = null;
         save();
@@ -525,6 +580,7 @@
       del.className = "danger";
       row.append(n, t, show, own, del);
       box.appendChild(row);
+      if (W.partPal === pi) box.appendChild(palette(partColor(f, pi), (c) => setPartColor(f, pi, c)));
     });
   }
 
@@ -533,6 +589,8 @@
     $("edit").hidden = !f;
     if (!f) return;
     $("edit-name").textContent = f.name;
+    const rn = $("edit-rename");
+    if (document.activeElement !== rn) rn.value = f.name.replace(/\.(gpx|kml|geojson|json)$/i, "");
     $("btn-undo").disabled = !f.history.length;
     renderParts(f);
     const box = $("edit-actions");
@@ -721,7 +779,10 @@
     $("btn-undo").addEventListener("click", () => {
       const f = W.files.find((x) => x.id === W.sel);
       if (!f?.history.length) return;
-      f.parts = JSON.parse(f.history.pop());
+      const h = JSON.parse(f.history.pop());
+      f.parts = h.parts;
+      f.partColors = h.partColors || undefined;
+      ensurePartColors(f);
       W.a = W.b = null;
       save();
       renderAll(false);
@@ -732,7 +793,7 @@
       if (!f || f.parts.length < 2) return;
       const base = f.name.replace(/\.[^.]+$/, "");
       const at = W.files.indexOf(f);
-      const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [p], history: [] }; });
+      const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: partColor(f, pi), visible: true, parts: [p], history: [] }; });
       W.files.splice(at, 1, ...made);
       W.sel = null; W.part = null; W.a = W.b = null;
       save();
@@ -754,9 +815,24 @@
     });
     $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible)), "route_set"));
     $("btn-done").addEventListener("click", () => select(null));
+    const rename = () => {
+      const f = W.files.find((x) => x.id === W.sel);
+      const v = $("edit-rename").value.trim().replace(/[\\/:*?"<>|]+/g, "");
+      if (!f || !v) { if (f) $("edit-rename").value = f.name.replace(/\.(gpx|kml|geojson|json)$/i, ""); return; }
+      const name = `${v}.gpx`;
+      if (name === f.name) return;
+      f.name = name;
+      save();
+      renderAll(false);
+      toast(`Renamed to ${name}`);
+    };
+    $("edit-rename").addEventListener("change", rename);
+    $("edit-rename").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (e.target.id === "edit-rename") return;
       if (W.palette) { W.palette = null; renderList(); }
+      else if (W.partPal != null) { W.partPal = null; renderAll(false); }
       else if (W.sel) select(null);
     });
     $("send-ride").addEventListener("change", loadSendRide);
