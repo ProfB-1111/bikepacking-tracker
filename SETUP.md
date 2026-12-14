@@ -143,9 +143,9 @@ an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
 
-## All ride pages (site/links.html)
+## Ride Studio (site/studio.html)
 
-One page listing every page and service (public map, album, MapShare, admin,
+One page (bookmark it) listing every page and service (public map, album, MapShare, admin,
 workshop, planner, Go somewhere, Cloudflare, Google keys, GitHub, these notes).
 Linked at the bottom of the admin, workshop, planner and Go pages.
 
