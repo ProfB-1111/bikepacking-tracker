@@ -74,8 +74,9 @@
 
   // One chained route: lines [{coords, cum, offset}], totalM; plus a flat
   // point list for the profile and stats.
-  function chainRoute(features, name, role) {
-    const days = Progress.build([], features, () => []);
+  // start: { features, reverse } — where the ride starts (set on the admin page)
+  function chainRoute(features, name, role, start) {
+    const days = Progress.build([], features, () => [], [], start);
     const route = days.route;
     const pts = [];
     route.lines.forEach((l) => l.coords.forEach((c, i) => pts.push({ m: l.offset + l.cum[i], lon: c[0], lat: c[1], e: Number.isFinite(c[2]) ? c[2] : null })));
@@ -200,7 +201,7 @@
     m.addSource("routes", { type: "geojson", data: routesGeoJson() });
     m.addSource("sel", { type: "geojson", data: selGeoJson() });
     m.addLayer({ id: "routes-casing", type: "line", source: "routes", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": ["case", ["get", "active"], 7, 5], "line-opacity": ["case", ["get", "active"], 0.9, 0.5] } });
-    m.addLayer({ id: "routes-alt", type: "line", source: "routes", filter: ["==", ["get", "role"], "alt"], layout: { "line-join": "round" }, paint: { "line-color": "#4a90e2", "line-width": ["case", ["get", "active"], 4, 3], "line-dasharray": [2, 1.5], "line-opacity": ["case", ["get", "active"], 1, 0.55] } });
+    m.addLayer({ id: "routes-alt", type: "line", source: "routes", filter: ["==", ["get", "role"], "alt"], layout: { "line-join": "round" }, paint: { "line-color": Geo.ROUTE_COLORS.alt, "line-width": ["case", ["get", "active"], 4, 3], "line-opacity": ["case", ["get", "active"], 1, 0.6] } });
     m.addLayer({ id: "routes-main", type: "line", source: "routes", filter: ["!=", ["get", "role"], "alt"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#1e4fb4", "line-width": ["case", ["get", "active"], 4.5, 3], "line-opacity": ["case", ["get", "active"], 1, 0.55] } });
     m.addLayer({ id: "sel-casing", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } });
     m.addLayer({ id: "sel", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff6a00", "line-width": 6 } });
@@ -847,8 +848,11 @@
     const mains = ok.filter((x) => x.meta.role !== "alt");
     S.routes = [];
     const labelOf = (meta) => meta.fileName || meta.name || meta.id;
-    if (mains.length === 1) S.routes.push(Object.assign(chainRoute(mains[0].geo.features, labelOf(mains[0].meta), "main"), { rid: mains[0].meta.id, label: labelOf(mains[0].meta) }));
-    if (mains.length > 1) S.routes.push(Object.assign(chainRoute(mains.flatMap((x) => x.geo.features), "Whole main route", "main"), { rid: null, label: "Whole main route" }));
+    // Where the ride starts, as chosen on the admin page (else worked out).
+    const st = S.ride.start && mains.find((x) => x.meta.id === S.ride.start.route);
+    const start = st ? { features: st.geo.features, reverse: !!S.ride.start.reverse } : null;
+    if (mains.length === 1) S.routes.push(Object.assign(chainRoute(mains[0].geo.features, labelOf(mains[0].meta), "main", start), { rid: mains[0].meta.id, label: labelOf(mains[0].meta) }));
+    if (mains.length > 1) S.routes.push(Object.assign(chainRoute(mains.flatMap((x) => x.geo.features), "Whole main route", "main", start), { rid: null, label: "Whole main route" }));
     if (mains.length > 1) {
       // Each main route file on its own, in route order (by where it starts along the whole route).
       const whole = S.routes[0];
