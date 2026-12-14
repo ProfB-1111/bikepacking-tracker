@@ -683,9 +683,11 @@
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Route workshop" xmlns="http://www.topografix.com/GPX/1/1">\n${wpt}${trk}\n</gpx>\n`;
   }
 
-  function download(text, base) {
+  // exact: use the name as given (short names for GPS units), no _V number
+  function download(text, base, exact) {
     const n = (W.exports[base] = (W.exports[base] || 0) + 1);
-    const name = `${base.replace(/[^A-Za-z0-9 ._-]+/g, "_")}_V${n}.gpx`;
+    const clean = base.replace(/[^A-Za-z0-9 ._-]+/g, "_");
+    const name = exact ? `${clean}.gpx` : `${clean}_V${n}.gpx`;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "application/gpx+xml" }));
     a.download = name;
@@ -1002,7 +1004,7 @@
     if (n > ASK_ABOVE) { k = await askParts(f, P, n); if (k == null) return null; }
     const segs = k < n ? thin(f.parts, k * (TRACK_MAX - 2)).segs : f.parts;
     const pieces = k > 1 ? splitSegs(segs, k) : [segs];
-    return pieces.map((sg, i) => ({ name: pieces.length > 1 ? `${baseName(f)} (part ${i + 1} of ${pieces.length})` : baseName(f), segs: sg, i: i + 1, of: pieces.length }));
+    return pieces.map((sg, i) => ({ name: pieces.length > 1 ? `${baseName(f)}_${i + 1}of${pieces.length}` : baseName(f), segs: sg, i: i + 1, of: pieces.length }));
   }
 
   // A file as routes: one per part, each at most 200 points.
@@ -1011,7 +1013,7 @@
     const rtes = f.parts.map((p, pi) => {
       const t = thin([p], ROUTE_MAX);
       dev = Math.max(dev, t.dev);
-      return { name: f.parts.length > 1 ? `${baseName(f)} (part ${pi + 1})` : baseName(f), pts: t.segs[0] };
+      return { name: f.parts.length > 1 ? `${baseName(f)}_${pi + 1}of${f.parts.length}` : baseName(f), pts: t.segs[0] };
     });
     return { rtes, dev };
   }
@@ -1040,18 +1042,18 @@
     for (const f of files) {
       if (fmtNow() === "route") {
         const { rtes, dev } = routePieces(f);
-        out.push([gpxDoc({ rtes, pois: poisFor([f]) }), `${baseName(f)}_route`]);
+        out.push([gpxDoc({ rtes, pois: poisFor([f]) }), `${baseName(f)}_rte`]);
         if (dev > 0) routeNotes.push(`${baseName(f)}: within ${fmtDev(dev)}`);
       } else {
         const pieces = await trackPieces(f);
         if (!pieces) continue;
         pieces.forEach((pc, i) => out.push([
           gpxDoc({ trks: [pc], pois: pieces.length > 1 ? notesForPiece(f, pieces, i) : poisFor([f]) }),
-          `${baseName(f)}_track${pc.of > 1 ? `_part${pc.i}of${pc.of}` : ""}`,
+          `${pc.name}_trk`,
         ]));
       }
     }
-    out.forEach(([text, base], i) => setTimeout(() => download(text, base), i * 400));
+    out.forEach(([text, base], i) => setTimeout(() => download(text, base, true), i * 400));
     if (routeNotes.length) setTimeout(() => toast(`Routes thinned to ${ROUTE_MAX} points (${routeNotes.join("; ")} of the original line)`, 6000), out.length * 400);
   }
 
@@ -1059,7 +1061,7 @@
     const files = W.files.filter((f) => f.visible);
     if (fmtNow() === "route") {
       const rtes = files.flatMap((f) => routePieces(f).rtes);
-      return download(gpxDoc({ rtes, pois: poisForAll(files) }), "route_set_route");
+      return download(gpxDoc({ rtes, pois: poisForAll(files) }), "Routes_rte", true);
     }
     const trks = [];
     for (const f of files) {
@@ -1067,7 +1069,7 @@
       if (!pieces) return;
       trks.push(...pieces);
     }
-    download(gpxDoc({ trks, pois: poisForAll(files) }), "route_set_track");
+    download(gpxDoc({ trks, pois: poisForAll(files) }), "Routes_trk", true);
   }
 
   function renderFmtInfo() {
