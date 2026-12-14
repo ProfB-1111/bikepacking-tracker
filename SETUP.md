@@ -40,7 +40,7 @@ Free-plan limits (100,000 Worker requests/day, 100,000 KV reads/day,
    Files without elevation (e.g. My Maps KML) get it looked up during the
    upload (Copernicus DEM via Open-Meteo); routes added earlier show an
    **Add elevation** button. Elevation drives the profile under the map.
-3. **Preview on map** shows every route over Google Maps; **Show** (or
+3. **Preview on map** shows every route over Google Maps; **View** (or
    tapping a line) highlights one route in orange so you can tell which
    file is which. The preview only loads Google Maps when you tap it.
 4. **Start date**: pick it from the calendar. GPS pings count from local
