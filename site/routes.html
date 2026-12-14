@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612131525" />
+<link rel="stylesheet" href="css/routes.css?v=202612140616" />
 </head>
 <body>
   <header class="wbar">
@@ -26,7 +26,7 @@
       <div id="files" class="files"></div>
 
       <section id="edit" class="edit" hidden>
-        <h2>Edit <span id="edit-name"></span></h2>
+        <h2 class="edit-head"><span>Edit <span id="edit-name"></span></span><button id="btn-done" type="button" class="x" title="Stop editing (Esc)" aria-label="Stop editing">✕</button></h2>
         <p class="hint" id="edit-hint">Tap the selected file's line to set point A; tap again for B.</p>
         <div class="row" id="edit-actions"></div>
         <div class="row">
@@ -52,15 +52,27 @@
         <button id="btn-export-sel" type="button" disabled>Selected file (.gpx)</button>
         <button id="btn-export-all" type="button" disabled>All shown files in one .gpx</button>
       </div>
-      <p class="hint small">Edited files download as GPX. Add them to a ride on the admin page as usual.</p>
+      <p class="hint small">Edited files download as GPX (for your Garmin, Ride with GPS and so on).</p>
+
+      <h2>Send to the tracker</h2>
+      <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">admin page</a> on this device first, then come back here.</p>
+      <div id="send-form" class="send" hidden>
+        <label>Ride <select id="send-ride"></select></label>
+        <label>Send as <select id="send-target"></select></label>
+        <div class="row">
+          <button id="btn-send-sel" type="button" disabled>Send selected file</button>
+          <button id="btn-send-all" type="button" disabled>Send all shown files</button>
+        </div>
+        <p class="hint" id="send-msg"></p>
+      </div>
     </aside>
   </main>
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612131525"></script>
-  <script src="js/geo.js?v=202612131525"></script>
-  <script src="js/routes-page.js?v=202612131525"></script>
+  <script src="js/units.js?v=202612140616"></script>
+  <script src="js/geo.js?v=202612140616"></script>
+  <script src="js/routes-page.js?v=202612140616"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

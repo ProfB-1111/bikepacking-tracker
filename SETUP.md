@@ -135,5 +135,12 @@ Google map. Ends that nearly meet show a dashed join and the gap; stretches
 where two files cover the same ground are shaded red and listed under
 *Overlaps* (*Select* marks that stretch). Tap a file to edit it: tap its line
 for A (and B), then delete before/after A, split at A, delete A–B or keep
-only A–B; reverse; undo. Download the result as GPX (versioned names) and add
-it to a ride on the admin page. Files stay in that browser only.
+only A–B; reverse; undo; ✕ (or Esc) stops editing. Tap a file's colour dot
+to recolour it (palette or any colour). Download the result as GPX (versioned
+names) for the Garmin, and/or **Send to the tracker**: pick a ride and send
+the selected file as a new main or alternate route, replace an existing route
+(keeps its name and role), or send all shown files as new routes. Sending uses
+the admin page's sign-in on the same device; routes get the same clean-up as
+an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
+the admin page). Each ride on the admin page links to the workshop with that
+ride preselected. Files stay in that browser only.

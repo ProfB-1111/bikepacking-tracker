@@ -280,9 +280,13 @@
     W.files.forEach((f) => {
       const row = document.createElement("div");
       row.className = "file" + (W.sel === f.id ? " sel" : "");
-      const sw = document.createElement("span");
+      const sw = document.createElement("button");
+      sw.type = "button";
       sw.className = "sw";
       sw.style.background = f.color;
+      sw.title = "Change colour";
+      sw.setAttribute("aria-label", `Change colour of ${f.name}`);
+      sw.addEventListener("click", () => { W.palette = W.palette === f.id ? null : f.id; renderList(); });
       const pick = document.createElement("button");
       pick.type = "button";
       pick.className = "pick";
@@ -314,9 +318,43 @@
       });
       row.append(sw, pick, vis, x);
       box.appendChild(row);
+      if (W.palette === f.id) box.appendChild(palette(f));
     });
     $("btn-export-sel").disabled = !W.sel;
     $("btn-export-all").disabled = !W.files.some((f) => f.visible);
+    if (typeof updateSendButtons === "function" && $("send-target").options.length) updateSendButtons();
+  }
+
+  // Colour choices for a file: a few strong colours that read on every map
+  // style, plus any colour from the device's own picker.
+  const PALETTE = ["#1e4fb4", "#00a3e0", "#009e8e", "#3d8f2b", "#9acd32", "#ffd400", "#ff9f00", "#e6194b", "#d6007c", "#7b2ff7", "#8a5a00", "#ffffff", "#111111"];
+  function setColor(f, c, done) {
+    f.color = c;
+    if (done) W.palette = null;
+    save();
+    renderAll(false);
+  }
+  function palette(f) {
+    const pal = document.createElement("div");
+    pal.className = "pal";
+    PALETTE.forEach((c) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.background = c;
+      b.title = c;
+      if (c.toLowerCase() === String(f.color).toLowerCase()) b.className = "on";
+      b.addEventListener("click", () => setColor(f, c, true));
+      pal.appendChild(b);
+    });
+    const lab = document.createElement("label");
+    lab.textContent = "Any colour";
+    const inp = document.createElement("input");
+    inp.type = "color";
+    inp.value = /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : "#1e4fb4";
+    inp.addEventListener("change", () => setColor(f, inp.value, true));
+    lab.appendChild(inp);
+    pal.appendChild(lab);
+    return pal;
   }
 
   function renderOverlaps(list) {
@@ -557,6 +595,115 @@
     toast(`Downloaded ${name}`);
   }
 
+  // ---------- send to the tracker ----------
+  // Uses the admin page's sign-in on this device (same site), so routes go
+  // straight into a ride without downloading and re-uploading.
+
+  const T = { api: "", pw: "", rides: [], ride: null };
+  const read = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+
+  async function tapi(method, path, body, query) {
+    const q = query ? `?${new URLSearchParams(query)}` : "";
+    const res = await fetch(`${T.api}${path}${q}`, {
+      method,
+      headers: { Authorization: `Bearer ${T.pw}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(res.status === 401 ? "The admin sign-in on this device has expired. Sign in on the admin page again." : data.error || `Error ${res.status}`);
+    return data;
+  }
+
+  async function initSend() {
+    T.api = read("admin.api").replace(/\/$/, "");
+    T.pw = read("admin.pw");
+    const signedOut = () => { $("send-signin").hidden = false; $("send-form").hidden = true; };
+    if (!T.api || !T.pw) return signedOut();
+    try {
+      await tapi("GET", "/admin/check");
+      T.rides = await (await fetch(`${T.api}/rides`, { cache: "no-store" })).json();
+    } catch (e) {
+      return signedOut();
+    }
+    $("send-signin").hidden = true;
+    $("send-form").hidden = false;
+    const sel = $("send-ride");
+    sel.textContent = "";
+    if (!T.rides.length) sel.append(new Option("No rides yet: make one on the admin page", ""));
+    T.rides.forEach((r) => sel.append(new Option(r.name || r.id, r.id)));
+    const want = new URLSearchParams(location.search).get("ride");
+    if (want && T.rides.some((r) => r.id === want)) sel.value = want;
+    await loadSendRide();
+  }
+
+  async function loadSendRide() {
+    const id = $("send-ride").value;
+    T.ride = null;
+    if (id) {
+      try { T.ride = await tapi("GET", `/rides/${encodeURIComponent(id)}`); } catch (e) { $("send-msg").className = "hint bad"; $("send-msg").textContent = e.message; }
+    }
+    const tgt = $("send-target");
+    const keep = tgt.value;
+    tgt.textContent = "";
+    tgt.append(new Option("New main route", "new:main"), new Option("New alternate route", "new:alt"));
+    (T.ride?.routes || []).forEach((r) => tgt.append(new Option(`Replace: ${r.name}${r.role === "alt" ? " (alternate)" : ""}`, `rep:${r.id}`)));
+    if ([...tgt.options].some((o) => o.value === keep)) tgt.value = keep;
+    updateSendButtons();
+  }
+
+  function updateSendButtons() {
+    const ok = !!T.ride;
+    const rep = $("send-target").value.startsWith("rep:");
+    $("btn-send-sel").disabled = !ok || !W.sel;
+    $("btn-send-all").disabled = !ok || rep || !W.files.some((f) => f.visible);
+    $("btn-send-all").title = rep ? "Replace works one file at a time: select a file and use Send selected file" : "";
+  }
+
+  // Route name as the admin page makes it from a file name.
+  const routeName = (f) => f.name.replace(/\.(gpx|kml|geojson|json)$/i, "").replace(/(_edited)?(_V\d+)?$/i, "").replace(/[_-]+/g, " ").trim() || "Route";
+
+  async function send(files) {
+    const msg = $("send-msg");
+    const target = $("send-target").value;
+    const ride = T.ride;
+    msg.className = "hint";
+    const done = [], noEle = [];
+    try {
+      for (const [i, f] of files.entries()) {
+        msg.textContent = `Sending ${f.name} (${i + 1} of ${files.length})…`;
+        const fileName = `${routeName(f)}.gpx`;
+        const geo = Geo.parseRoute(gpx([f]), fileName); // same clean-up as an upload on the admin page
+        let rid, meta;
+        if (target.startsWith("rep:")) {
+          const old = ride.routes.find((r) => r.id === target.slice(4));
+          rid = old.id;
+          meta = { name: old.name, role: old.role, file: fileName };
+        } else {
+          rid = `r-${Date.now().toString(36)}${i}`;
+          meta = { name: routeName(f), role: target === "new:alt" ? "alt" : "main", file: fileName };
+        }
+        T.ride = await tapi("PUT", `/admin/rides/${ride.id}/routes/${rid}`, geo, meta);
+        done.push(meta.name);
+        if (!Geo.hasElevation(geo)) noEle.push(meta.name);
+      }
+      await loadSendRide();
+      msg.className = "hint ok";
+      const adminLink = `admin.html#ride=${encodeURIComponent(ride.id)}`;
+      msg.innerHTML = "";
+      msg.append(`${target.startsWith("rep:") ? "Replaced" : "Sent"} ${done.map((n) => `"${n}"`).join(", ")} in ${ride.name}. `);
+      if (noEle.length) msg.append(`No elevation in ${noEle.map((n) => `"${n}"`).join(", ")}: tap Add elevation on the `);
+      const a = document.createElement("a");
+      a.href = adminLink;
+      a.textContent = noEle.length ? "admin page" : "Open the ride on the admin page";
+      msg.append(a, noEle.length ? "." : "");
+      toast(`${done.length} route${done.length > 1 ? "s" : ""} sent to ${ride.name}`);
+    } catch (err) {
+      msg.className = "hint bad";
+      msg.textContent = (done.length ? `Sent ${done.length}, then: ` : "") + err.message;
+      if (done.length) loadSendRide();
+    }
+  }
+
   // ---------- start ----------
 
   window.initWorkshopMap = function () {
@@ -606,6 +753,17 @@
       if (f) download(gpx([f]), `${f.name.replace(/\.[^.]+$/, "")}_edited`);
     });
     $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible)), "route_set"));
+    $("btn-done").addEventListener("click", () => select(null));
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (W.palette) { W.palette = null; renderList(); }
+      else if (W.sel) select(null);
+    });
+    $("send-ride").addEventListener("change", loadSendRide);
+    $("send-target").addEventListener("change", updateSendButtons);
+    $("btn-send-sel").addEventListener("click", () => { const f = W.files.find((x) => x.id === W.sel); if (f) send([f]); });
+    $("btn-send-all").addEventListener("click", () => send(W.files.filter((f) => f.visible)));
+    initSend();
     document.addEventListener("tracker:units-changed", () => renderAll(false));
     await restore();
     renderAll(true);

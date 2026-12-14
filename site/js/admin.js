@@ -246,6 +246,10 @@
       toast(e.message, true);
       return openList();
     }
+    // Routes may arrive from the Route workshop; keep the start time in step
+    // with the first route's time zone, as an upload here would.
+    try { await resyncStart(); } catch (e) { /* not critical */ }
+    $("workshop-link").href = `routes.html?ride=${encodeURIComponent(id)}`;
     fillForm();
     if (!$("preview-wrap").hidden) closePreview();
     renderRide();
