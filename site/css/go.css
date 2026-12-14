@@ -46,7 +46,13 @@ button.go { background: var(--go); border-color: var(--go); color: #fff; }
 .results .ad { color: var(--muted); font-size: 0.8rem; }
 .results .d { color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
 
-.trip { display: grid; gap: 2px; margin: 10px 0 6px; font-size: 0.9rem; }
+.trip { display: grid; gap: 4px; margin: 8px 0; font-size: 0.9rem; }
+.tline { display: flex; align-items: center; gap: 6px; }
+.tval { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbtns { display: flex; gap: 4px; }
+button.small { min-height: 32px; padding: 3px 9px; font-size: 12.5px; }
+.mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.85rem; margin: 6px 0; padding: 6px 8px; border: 1px solid #2f7d3b; border-radius: 8px; background: rgba(47, 125, 59, 0.15); }
+.results.start .n { background: #16a843; }
 .lbl { display: inline-block; width: 3em; color: var(--muted); }
 .prof { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--muted); }
 .prof select { font: 15px var(--font); color: var(--text); background: #0f1214; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 38px; }

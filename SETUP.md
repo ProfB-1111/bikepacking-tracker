@@ -148,7 +148,9 @@ ride preselected. Files stay in that browser only.
 Quick bike route to a place mid-ride: search Google's map (bike shop, hostel,
 supermarket), tap a result, pick one of up to 3 BRouter bike routes, download
 `Name_trk.gpx` or `Name_rte.gpx` and open it in Garmin Explore to sync to the
-GPSMAP. Biking / Traffic / Satellite buttons on the map. Search needs
+GPSMAP. Start defaults to your location; From → Search (or tap the map →
+Start here) sets another start, ⇅ Swap reverses the trip.
+Biking / Traffic / Satellite buttons on the map. Search needs
 "Places API (New)" enabled on the Google key; tapping the map works without it.
 Routes come from the public BRouter server (OpenStreetMap), so the GPX holds no
 Google content. Not part of the friend's kit.

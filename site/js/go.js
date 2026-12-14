@@ -18,6 +18,7 @@
   let fromMarker = null, toMarker = null;
   let resultMarkers = [], results = [];
   let routes = [], lines = [], sel = 0, reqId = 0;
+  let searchFor = "to";                    // what the next search result sets: "to" or "from"
 
   const msg = (t, bad) => { const m = $("msg"); m.textContent = t; m.classList.toggle("bad", !!bad); };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -87,7 +88,7 @@
     go.onclick = () => { info.close(); setTo({ ...p, label: "Dropped pin" }, "Pin"); };
     const st = document.createElement("button");
     st.type = "button"; st.textContent = "Start here";
-    st.onclick = () => { info.close(); setFrom({ ...p, label: "Dropped pin" }); };
+    st.onclick = () => { info.close(); setMode("to"); setFrom({ ...p, label: "Dropped pin" }); };
     box.append(go, st);
     info.setContent(box);
     info.setPosition(p);
@@ -101,6 +102,8 @@
     if (p.label === "My location") { if (fromMarker) fromMarker.setMap(null); fromMarker = null; }
     else if (!fromMarker) fromMarker = new google.maps.Marker({ map, position: p, icon: icons.start, clickable: false, zIndex: 950, title: "Start" });
     else { fromMarker.setPosition(p); fromMarker.setMap(map); }
+    $("from-me").hidden = p.label === "My location";
+    $("swap").disabled = !to;
     if (!quiet || to) route();
   }
 
@@ -112,6 +115,7 @@
     else { toMarker.setPosition(p); toMarker.setMap(map); }
     $("fname").value = shortName(name || p.label);
     $("plan").hidden = false;
+    $("swap").disabled = !from;
     route();
   }
 
@@ -143,9 +147,9 @@
     const ol = $("results");
     ol.innerHTML = "";
     if (!list.length) { msg("Nothing found nearby. Try other words, or move the map and search again."); return; }
-    msg(`${list.length} found. Tap one to get routes.`);
+    msg(`${list.length} found. ${searchFor === "from" ? "Tap one to start there." : "Tap one to get routes."}`);
     const b = new google.maps.LatLngBounds();
-    const base = from || me;
+    const base = searchFor === "from" ? me : from || me;
     list.forEach((r, i) => {
       const li = document.createElement("li");
       li.innerHTML = `<span class="n">${i + 1}</span><span><span class="nm">${esc(r.name)}</span><br><span class="ad">${esc(r.addr)}</span></span><span class="d">${base ? esc(Units.fmtDist(metres(base, r.pos))) : ""}</span>`;
@@ -167,8 +171,33 @@
   function choose(i) {
     const r = results[i];
     [...$("results").children].forEach((li, k) => li.classList.toggle("on", k === i));
-    setTo({ ...r.pos, label: r.name }, r.name);
+    if (searchFor === "from") { setMode("to"); setFrom({ ...r.pos, label: r.name }); clearResults(); msg(to ? "Start set." : "Start set. Now search for where you're going, or tap the map."); }
+    else setTo({ ...r.pos, label: r.name }, r.name);
   }
+
+  function clearResults() {
+    resultMarkers.forEach((m) => m.setMap(null));
+    resultMarkers = []; results = [];
+    $("results").innerHTML = "";
+  }
+
+  // Start / destination controls.
+  function setMode(m) {
+    searchFor = m;
+    $("mode").hidden = m !== "from";
+    $("results").classList.toggle("start", m === "from");
+    $("q").placeholder = m === "from" ? "Search for the start: town, hotel, junction…" : "Search: bike shop, hostel, supermarket…";
+  }
+  $("from-search").addEventListener("click", () => { setMode("from"); clearResults(); $("q").value = ""; $("q").focus(); });
+  $("mode-cancel").addEventListener("click", () => { setMode("to"); clearResults(); });
+  $("from-me").addEventListener("click", () => { if (me) setFrom(me); else locate(false); });
+  $("swap").addEventListener("click", () => {
+    if (!from || !to) return;
+    const a = from, b = to;
+    to = null; from = null;
+    setFrom({ lat: b.lat, lng: b.lng, label: b.label }, true);
+    setTo({ lat: a.lat, lng: a.lng, label: a.label }, a.label === "My location" ? "Back" : a.label);
+  });
 
   // ---------- routing (BRouter) ----------
 
