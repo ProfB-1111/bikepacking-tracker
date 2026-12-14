@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140622" />
+<link rel="stylesheet" href="css/routes.css?v=202612140635" />
 </head>
 <body>
   <header class="wbar">
@@ -17,7 +17,20 @@
   </header>
 
   <main class="wlayout">
-    <div class="map-wrap"><div id="map"></div></div>
+    <div class="mapcol">
+      <div class="map-wrap"><div id="map"></div></div>
+      <section id="wprof" class="wprof" hidden>
+        <div class="wprof-head">
+          <span id="wprof-title" class="wprof-title"></span>
+          <span id="wprof-stats" class="wprof-stats"></span>
+        </div>
+        <div id="wprof-box" class="wprof-box"></div>
+        <div id="wprof-none" class="wprof-none" hidden>
+          <span id="wprof-none-text">No elevation in this file.</span>
+          <button id="btn-ele" type="button">Look up elevation</button>
+        </div>
+      </section>
+    </div>
 
     <aside class="panel">
       <p class="hint" id="intro">Add route or track files (yours or someone else's). They stay on this device only. Ends that nearly meet are joined with a dashed line and the gap; stretches where two files run over the same ground are shaded red.</p>
@@ -71,9 +84,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140622"></script>
-  <script src="js/geo.js?v=202612140622"></script>
-  <script src="js/routes-page.js?v=202612140622"></script>
+  <script src="js/units.js?v=202612140635"></script>
+  <script src="js/geo.js?v=202612140635"></script>
+  <script src="js/routes-page.js?v=202612140635"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

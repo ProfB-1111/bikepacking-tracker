@@ -171,6 +171,7 @@
 
     renderOverlaps(overlaps);
     renderEdit();
+    renderProfile();
     if (fit) fitTo(shown);
   }
 
@@ -540,7 +541,7 @@
       n.addEventListener("click", () => { W.partPal = W.partPal === pi ? null : pi; renderParts(f); });
       const t = document.createElement("span");
       t.className = "pt";
-      t.textContent = `${fmt(lengthOf(p))} · ${p.length.toLocaleString("en-US")} points`;
+      t.textContent = `${fmt(lengthOf(p))} · ${hasEle(p) ? `${fmtUpDown(climb(p))} · ` : ""}${p.length.toLocaleString("en-US")} points`;
       const btn = (label, title, fn) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -651,6 +652,210 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast(`Downloaded ${name}`);
+  }
+
+  // ---------- elevation profile ----------
+  // The selected file's parts end to end, each in its own colour. Hover or
+  // drag to see a spot on the map; tap to set A, tap again for B.
+
+  const hasEle = (p) => p.filter((c) => Number.isFinite(c[2])).length >= p.length * 0.9;
+  // Climb and descent with a small dead band so GPS/DEM noise doesn't add up.
+  function climb(pts) {
+    let up = 0, down = 0, ref = null;
+    pts.forEach((c) => {
+      const e = c[2];
+      if (!Number.isFinite(e)) return;
+      if (ref == null) { ref = e; return; }
+      if (e - ref >= 3) { up += e - ref; ref = e; }
+      else if (ref - e >= 3) { down += ref - e; ref = e; }
+    });
+    return { up, down };
+  }
+  const fmtUpDown = (c) => `↑ ${Units.fmtElev(c.up)} ↓ ${Units.fmtElev(c.down)}`;
+
+  const P = { f: null, pts: [], total: 0, ro: null, hover: null, busy: false };
+
+  function profileData(f) {
+    const pts = [];
+    let x = 0;
+    f.parts.forEach((p, pi) => {
+      const ok = hasEle(p);
+      p.forEach((c, i) => {
+        if (i) x += distM(p[i - 1], c);
+        pts.push({ x, e: ok && Number.isFinite(c[2]) ? c[2] : null, part: pi, idx: i, c });
+      });
+    });
+    return { pts, total: x };
+  }
+
+  function renderProfile() {
+    const f = W.files.find((x) => x.id === W.sel);
+    const box = $("wprof");
+    box.hidden = !f;
+    if (!f) { P.f = null; hideHover(); return; }
+    P.f = f;
+    Object.assign(P, profileData(f));
+    const anyEle = P.pts.some((q) => q.e != null);
+    const allEle = f.parts.every(hasEle);
+    $("wprof-title").textContent = `Elevation · ${f.name}`;
+    $("wprof-none").hidden = allEle && !P.busy;
+    $("wprof-box").hidden = !anyEle;
+    if (!P.busy) {
+      $("wprof-none-text").textContent = anyEle ? "Some parts have no elevation." : "No elevation in this file.";
+      $("btn-ele").hidden = false;
+    }
+    let stats = `${fmt(P.total)} · ${fmtUpDown(climb(f.parts.flat()))}`;
+    if (W.a && W.b && W.a.part === W.b.part) {
+      const [i, j] = [Math.min(W.a.idx, W.b.idx), Math.max(W.a.idx, W.b.idx)];
+      const seg = f.parts[W.a.part].slice(i, j + 1);
+      stats = `A–B ${fmt(lengthOf(seg))} · ${fmtUpDown(climb(seg))} · whole file ${fmt(P.total)}`;
+    }
+    $("wprof-stats").textContent = stats;
+    if (anyEle) drawProfile();
+  }
+
+  function niceStep(span, n) {
+    const raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), r = raw / mag;
+    return (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  }
+
+  function drawProfile() {
+    const el = $("wprof-box"), f = P.f;
+    if (!f || el.hidden) return;
+    const W_ = el.clientWidth, H = el.clientHeight;
+    if (!W_ || !H) return;
+    const L = 44, R = 8, T = 16, B = 18;
+    const es = P.pts.filter((q) => q.e != null).map((q) => q.e);
+    let lo = Math.min(...es), hi = Math.max(...es);
+    const pad = Math.max(10, (hi - lo) * 0.08);
+    lo -= pad; hi += pad;
+    const X = (x) => L + (P.total ? (x / P.total) * (W_ - L - R) : 0);
+    const Y = (e) => T + (1 - (e - lo) / (hi - lo)) * (H - T - B);
+    P.X = X; P.L = L; P.R = R; P.W = W_;
+    let svg = "";
+    // grid + axes (in display units)
+    const toU = (m) => Units.elev(m), fromU = (u) => (Units.metric ? u : u / 3.28084);
+    const es0 = niceStep(toU(hi) - toU(lo), 3);
+    for (let u = Math.ceil(toU(lo) / es0) * es0; u <= toU(hi); u += es0) {
+      const y = Y(fromU(u));
+      svg += `<line x1="${L}" x2="${W_ - R}" y1="${y}" y2="${y}" stroke="#2f383c"/><text x="${L - 4}" y="${y + 4}" text-anchor="end">${Math.round(u).toLocaleString("en-US")}</text>`;
+    }
+    const dU = Units.dist(P.total), ds = niceStep(dU || 1, Math.max(2, Math.floor((W_ - L) / 90)));
+    for (let u = 0; u <= dU + 1e-9; u += ds) {
+      const x = X((u / (dU || 1)) * P.total);
+      svg += `<text x="${x}" y="${H - 3}" text-anchor="middle">${+u.toFixed(2)}</text>`;
+    }
+    svg += `<text x="${W_ - R}" y="${H - 3}" text-anchor="end">${Units.distUnit()}</text><text x="${L - 4}" y="${T - 5}" text-anchor="end">${Units.elevUnit()}</text>`;
+    // A–B band
+    if (W.a && W.b && W.a.part === W.b.part) {
+      const q = (p) => P.pts.find((k) => k.part === p.part && k.idx === p.idx);
+      const xa = X(q(W.a).x), xb = X(q(W.b).x);
+      svg += `<rect x="${Math.min(xa, xb)}" y="${T}" width="${Math.abs(xb - xa)}" height="${H - T - B}" fill="#ff6a00" opacity="0.18"/>`;
+    }
+    // each part: filled area + line, in its colour
+    f.parts.forEach((_, pi) => {
+      const q = P.pts.filter((k) => k.part === pi && k.e != null);
+      if (q.length < 2) return;
+      const col = partColor(f, pi);
+      const line = q.map((k, i) => `${i ? "L" : "M"}${X(k.x).toFixed(1)},${Y(k.e).toFixed(1)}`).join("");
+      svg += `<path d="${line}L${X(q[q.length - 1].x).toFixed(1)},${H - B}L${X(q[0].x).toFixed(1)},${H - B}Z" fill="${col}" opacity="0.22"/>`;
+      svg += `<path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+      if (pi > 0) { const x = X(q[0].x); svg += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="#9aa4a8" stroke-dasharray="3 3"/>`; }
+      if (f.parts.length > 1) svg += `<text x="${X(q[0].x) + 4}" y="${T + 10}" style="fill:${col}">${pi + 1}</text>`;
+    });
+    // A / B
+    [["A", W.a, "#ff6a00"], ["B", W.b, "#b4235a"]].forEach(([lab, p, col]) => {
+      if (!p) return;
+      const k = P.pts.find((q) => q.part === p.part && q.idx === p.idx);
+      if (!k) return;
+      const x = X(k.x);
+      svg += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-width="2"/><text x="${x}" y="${T - 4}" text-anchor="middle" class="read" style="fill:${col}">${lab}</text>`;
+    });
+    // hover
+    if (P.hover && P.hover.e != null) {
+      const x = X(P.hover.x), y = Y(P.hover.e);
+      const txt = `${fmt(P.hover.x)} · ${Units.fmtElev(P.hover.e)}`;
+      const right = x > W_ * 0.6;
+      svg += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="#e7e9e5" stroke-dasharray="2 3"/><circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#14181a" stroke-width="2"/>`;
+      svg += `<text x="${right ? x - 6 : x + 6}" y="${T + 10}" text-anchor="${right ? "end" : "start"}" class="read">${txt}</text>`;
+    }
+    el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+  }
+
+  function nearestAt(clientX) {
+    const r = $("wprof-box").getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - r.left - P.L) / (P.W - P.L - P.R)));
+    const x = frac * P.total;
+    let lo = 0, hi = P.pts.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P.pts[m].x < x) lo = m; else hi = m; }
+    return Math.abs(P.pts[lo].x - x) <= Math.abs(P.pts[hi].x - x) ? P.pts[lo] : P.pts[hi];
+  }
+
+  function showHover(k) {
+    P.hover = k;
+    drawProfile();
+    if (!W.map) return;
+    const pos = { lat: k.c[1], lng: k.c[0] };
+    if (!W.hoverMarker) W.hoverMarker = new google.maps.Marker({ map: W.map, zIndex: 10, clickable: false, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: "#ffffff", fillOpacity: 1, strokeColor: "#14181a", strokeWeight: 3 } });
+    W.hoverMarker.setPosition(pos);
+    W.hoverMarker.setMap(W.map);
+    if (!W.map.getBounds()?.contains(pos)) W.map.panTo(pos);
+  }
+  function hideHover() {
+    P.hover = null;
+    if (W.hoverMarker) W.hoverMarker.setMap(null);
+    if (P.f) drawProfile();
+  }
+
+  function setABAt(k) {
+    const pt = { part: k.part, idx: k.idx };
+    if (!W.a || (W.a && W.b)) { W.a = pt; W.b = null; }
+    else W.b = pt;
+    renderAll(false);
+  }
+
+  // Elevation lookup for files without it (Copernicus DEM via Open-Meteo, as
+  // on the admin page): sampled along the line, then filled in between.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function lookUpElevation(f, onProgress) {
+    const lines = f.parts.filter((p) => !hasEle(p));
+    const cums = lines.map((line) => { const c = [0]; for (let i = 1; i < line.length; i++) c.push(c[i - 1] + distM(line[i - 1], line[i])); return c; });
+    const totalM = cums.reduce((s, c) => s + c[c.length - 1], 0);
+    const spacing = Math.max(150, totalM / 1500);
+    const jobs = [];
+    lines.forEach((line, li) => {
+      let next = 0;
+      line.forEach((c, i) => { if (cums[li][i] >= next || i === line.length - 1) { jobs.push({ line, i }); next = cums[li][i] + spacing; } });
+    });
+    const batches = [];
+    for (let k = 0; k < jobs.length; k += 100) batches.push(jobs.slice(k, k + 100));
+    for (let b = 0; b < batches.length; b++) {
+      const batch = batches[b];
+      const started = Date.now();
+      onProgress(`Looking up elevation: ${b * 100} of ${jobs.length} points, about ${Math.ceil(((batches.length - b) * 12000) / 60000)} min left…`);
+      let res;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${batch.map((j) => j.line[j.i][1].toFixed(5)).join(",")}&longitude=${batch.map((j) => j.line[j.i][0].toFixed(5)).join(",")}`);
+        if (res.status !== 429) break;
+        onProgress("The elevation service asked us to slow down; retrying in a minute…");
+        await sleep(65000);
+      }
+      if (!res.ok) throw new Error(res.status === 429 ? "the elevation service's free limit is used up for now; try again in an hour" : `elevation service returned ${res.status}`);
+      const { elevation } = await res.json();
+      batch.forEach((j, k) => (j.ele = elevation[k]));
+      if (b < batches.length - 1) await sleep(Math.max(0, 12000 - (Date.now() - started)));
+    }
+    lines.forEach((line, li) => {
+      const cum = cums[li], samples = jobs.filter((j) => j.line === line);
+      let s = 0;
+      line.forEach((c, i) => {
+        while (s < samples.length - 2 && cum[samples[s + 1].i] < cum[i]) s++;
+        const a = samples[s], b = samples[Math.min(s + 1, samples.length - 1)];
+        const span = cum[b.i] - cum[a.i];
+        const t = span > 0 ? Math.min(1, Math.max(0, (cum[i] - cum[a.i]) / span)) : 0;
+        c[2] = Math.round((a.ele + (b.ele - a.ele) * t) * 10) / 10;
+      });
+    });
   }
 
   // ---------- send to the tracker ----------
@@ -815,6 +1020,39 @@
     });
     $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible)), "route_set"));
     $("btn-done").addEventListener("click", () => select(null));
+    const pbox = $("wprof-box");
+    let downAt = null;
+    pbox.addEventListener("pointermove", (e) => { if (P.f && P.pts.length) showHover(nearestAt(e.clientX)); });
+    pbox.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideHover(); });
+    pbox.addEventListener("pointerdown", (e) => { downAt = e.clientX; if (P.f && P.pts.length) showHover(nearestAt(e.clientX)); });
+    pbox.addEventListener("pointerup", (e) => {
+      if (downAt != null && Math.abs(e.clientX - downAt) < 6 && P.f && P.pts.length) setABAt(nearestAt(e.clientX));
+      downAt = null;
+    });
+    P.ro = new ResizeObserver(() => drawProfile());
+    P.ro.observe(pbox);
+    $("btn-ele").addEventListener("click", async () => {
+      const f = W.files.find((x) => x.id === W.sel);
+      if (!f || P.busy) return;
+      P.busy = true;
+      $("btn-ele").hidden = true;
+      $("wprof-none").hidden = false;
+      const say = (t) => ($("wprof-none-text").textContent = t);
+      try {
+        snapshot(f);
+        const copy = JSON.parse(JSON.stringify(f.parts));
+        await lookUpElevation({ parts: copy }, say);
+        f.parts = copy; // only the elevation changes, so A/B stay valid
+        save();
+        toast(`Elevation added to ${f.name}`);
+      } catch (err) {
+        f.history.pop();
+        toast(`No elevation: ${err.message}`, 5000);
+      } finally {
+        P.busy = false;
+        renderAll(false);
+      }
+    });
     const rename = () => {
       const f = W.files.find((x) => x.id === W.sel);
       const v = $("edit-rename").value.trim().replace(/[\\/:*?"<>|]+/g, "");

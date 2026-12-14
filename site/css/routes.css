@@ -21,7 +21,18 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .units button.on { background: #1e4fb4; color: #fff; }
 
 .wlayout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.map-wrap { flex: 1 1 55%; min-height: 220px; position: relative; }
+.mapcol { flex: 1 1 55%; min-height: 0; display: flex; flex-direction: column; }
+.map-wrap { flex: 1 1 auto; min-height: 200px; position: relative; }
+.wprof { flex: 0 0 auto; border-top: 1px solid var(--line); padding: 6px max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left)); background: var(--bg); }
+.wprof-head { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; font-size: 0.8rem; }
+.wprof-title { font-weight: 700; overflow-wrap: anywhere; }
+.wprof-stats { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+.wprof-box { position: relative; height: 150px; touch-action: none; cursor: crosshair; }
+.wprof-box svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wprof-box text { font: 11px var(--font); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.wprof-box .read { fill: var(--text); font-weight: 700; }
+.wprof-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 899px) { .wprof-box { height: 120px; } }
 #map { position: absolute; inset: 0; background: #2a3033; }
 .panel { flex: 0 1 45%; overflow-y: auto; padding: 6px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); }
 .panel h2 { font-size: 0.95rem; margin: 14px 0 6px; }
@@ -70,6 +81,6 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 
 @media (min-width: 900px) {
   .wlayout { flex-direction: row; }
-  .map-wrap { flex: 1; }
+  .mapcol { flex: 1; }
   .panel { flex: 0 0 400px; border-top: 0; border-left: 1px solid var(--line); }
 }
