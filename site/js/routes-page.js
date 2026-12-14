@@ -81,6 +81,7 @@
         r.onsuccess = () => res(r.result || []);
         r.onerror = () => res([]);
       });
+      W.pois.forEach((q) => { if (q.fileId === undefined) q.fileId = nearestFileId(q); });
     } catch (e) { W.files = []; }
   }
 
@@ -90,7 +91,6 @@
     for (const file of list) {
       try {
         const text = await file.text();
-        importWaypoints(text);
         const geo = Geo.parseRoute(text, file.name);
         const parts = [];
         geo.features.forEach((f) => {
@@ -102,6 +102,7 @@
         if (!usable.length) throw new Error("no route or track lines in it");
         const id = W.seq++;
         const nf = { id, name: file.name, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: usable, history: [] };
+        importWaypoints(text, id);
         ensurePartColors(nf);
         W.files.push(nf);
       } catch (err) {
@@ -334,10 +335,14 @@
       x.title = "Remove from the workshop";
       x.addEventListener("click", () => {
         if (x.dataset.armed !== "1") { x.dataset.armed = "1"; x.textContent = "Remove?"; setTimeout(() => { x.dataset.armed = ""; x.textContent = "✕"; }, 2500); return; }
+        const at = W.files.indexOf(f);
+        const notes = W.pois.filter((q) => q.fileId === f.id);
         W.files = W.files.filter((o) => o !== f);
+        W.pois = W.pois.filter((q) => q.fileId !== f.id);
         if (W.sel === f.id) select(null);
         save();
         renderAll(false);
+        if (notes.length) toast(`Removed ${f.name} and its ${notes.length} note${notes.length > 1 ? "s" : ""}`, 6000, () => { W.files.splice(at, 0, f); W.pois.push(...notes); save(); renderAll(false); });
       });
       row.append(sw, pick, vis, x);
       box.appendChild(row);
@@ -581,6 +586,12 @@
         snapshot(f);
         const col = partColor(f, pi);
         const [moved] = f.parts.splice(pi, 1);
+        const newId = W.seq;
+        W.pois.filter((q) => q.fileId === f.id).forEach((q) => {
+          const dMoved = nearOnFile({ parts: [moved] }, q.lat, q.lng).d;
+          const dRest = f.parts.length ? nearOnFile(f, q.lat, q.lng).d : Infinity;
+          if (dMoved < dRest) q.fileId = newId;
+        });
         if (f.partColors) { f.partColors.splice(pi, 1); if (f.parts.length === 1) f.color = f.partColors[0]; }
         ensurePartColors(f);
         const id = W.seq++;
@@ -703,7 +714,16 @@
     }));
     return best;
   }
-  const poisFor = (files) => W.pois.filter((q) => files.some((f) => (nearOnFile(f, q.lat, q.lng)?.d ?? Infinity) <= NEAR_M));
+  // Every note belongs to one file (or to none). Downloads take a file's own
+  // notes; "All shown files" takes the shown files' notes plus unattached ones.
+  const fileOf = (q) => W.files.find((f) => f.id === q.fileId) || null;
+  function nearestFileId(q) {
+    let best = null;
+    W.files.filter((f) => f.visible).forEach((f) => { const n = nearOnFile(f, q.lat, q.lng); if (n && (!best || n.d < best.d)) best = { d: n.d, id: f.id }; });
+    return best && best.d <= NEAR_M ? best.id : null;
+  }
+  const poisFor = (files) => W.pois.filter((q) => files.some((f) => f.id === q.fileId));
+  const poisForAll = (files) => W.pois.filter((q) => q.fileId == null || !fileOf(q) || files.some((f) => f.id === q.fileId));
 
   function setAdding(on) {
     W.adding = on;
@@ -717,6 +737,8 @@
 
   function placePoi(latLng) {
     const q = { id: `p${Date.now().toString(36)}`, lat: latLng.lat(), lng: latLng.lng(), kind: W.lastKind || "note", title: "", note: "" };
+    // the file being edited, otherwise the nearest shown file within 2 km
+    q.fileId = W.sel != null ? W.sel : nearestFileId(q);
     W.pois.push(q);
     W.poiOpen = q.id;
     setAdding(false);
@@ -727,7 +749,7 @@
     if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
   }
 
-  function importWaypoints(text) {
+  function importWaypoints(text, fileId) {
     if (!/<wpt\b/i.test(text)) return;
     const doc = new DOMParser().parseFromString(text, "application/xml");
     let n = 0;
@@ -737,7 +759,7 @@
       const get = (tag) => w.getElementsByTagName(tag)[0]?.textContent.trim() || "";
       const title = get("name"), note = get("desc") || get("cmt");
       if (W.pois.some((q) => Math.abs(q.lat - lat) < 1e-5 && Math.abs(q.lng - lng) < 1e-5 && q.title === title)) return;
-      W.pois.push({ id: `p${Date.now().toString(36)}${n}`, lat, lng, kind: SYM_KIND[get("sym").toLowerCase()] || "note", title, note });
+      W.pois.push({ id: `p${Date.now().toString(36)}${n}`, lat, lng, kind: SYM_KIND[get("sym").toLowerCase()] || "note", title, note, fileId });
       n++;
     });
     if (n) toast(`${n} waypoint${n > 1 ? "s" : ""} added as notes`);
@@ -750,7 +772,8 @@
     if (W.map) W.pois.forEach((q) => {
       const k = KINDS[q.kind] || KINDS.note;
       const m = new google.maps.Marker({
-        map: W.map, position: { lat: q.lat, lng: q.lng }, zIndex: 8, draggable: true, title: q.title || k.label,
+        map: W.map, position: { lat: q.lat, lng: q.lng }, zIndex: W.sel == null || q.fileId === W.sel ? 9 : 7, draggable: true, title: q.title || k.label,
+        opacity: W.sel == null || q.fileId === W.sel ? 1 : 0.4,
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: W.poiOpen === q.id ? 12 : 10, fillColor: k.color, fillOpacity: 1, strokeColor: W.poiOpen === q.id ? "#ffffff" : "#14181a", strokeWeight: 2 },
         label: { text: k.letter, color: "#14181a", fontWeight: "700", fontSize: "12px" },
       });
@@ -766,10 +789,10 @@
     const box = $("poi-list");
     box.textContent = "";
     const sel = W.files.find((f) => f.id === W.sel);
-    const along = (q) => { if (!sel) return null; const n = nearOnFile(sel, q.lat, q.lng); return n && n.d <= NEAR_M ? n : null; };
-    const list = W.pois.map((q) => ({ q, n: along(q) }));
-    if (sel) list.sort((a, b) => (a.n ? a.n.x : Infinity) - (b.n ? b.n.x : Infinity));
-    list.forEach(({ q, n }) => {
+    const list = W.pois.map((q) => { const o = fileOf(q); return { q, o, n: o ? nearOnFile(o, q.lat, q.lng) : null }; });
+    const rank = (e) => (sel ? (e.o === sel ? 0 : 1) : 0);
+    list.sort((a, b) => rank(a) - rank(b) || (a.o ? W.files.indexOf(a.o) : 1e9) - (b.o ? W.files.indexOf(b.o) : 1e9) || (a.n ? a.n.x : 0) - (b.n ? b.n.x : 0));
+    list.forEach(({ q, o, n }) => {
       const k = KINDS[q.kind] || KINDS.note;
       const card = document.createElement("div");
       card.className = `poi${W.poiOpen === q.id ? " open" : ""}`;
@@ -785,7 +808,9 @@
       const b = document.createElement("b");
       b.textContent = q.title || k.label;
       const sub = document.createElement("span");
-      const where = n ? `${fmt(n.x)} along${n.d > 150 ? `, ${fmtGap(n.d)} off route` : ""}` : sel ? "not near this file" : "";
+      const owner = o ? (o === sel ? "" : `${o.name.replace(/\.[^.]+$/, "")}: `) : "No route: ";
+      const where = owner + (n ? `${fmt(n.x)} along${n.d > 150 ? `, ${fmtGap(n.d)} off route` : ""}` : "only in All shown files");
+      if (sel && o !== sel) card.classList.add("other");
       sub.textContent = [where, q.note].filter(Boolean).join(" · ") || k.label;
       t.append(b, sub);
       t.addEventListener("click", () => { W.poiOpen = W.poiOpen === q.id ? null : q.id; renderPois(); });
@@ -824,10 +849,15 @@
         no.value = q.note;
         no.addEventListener("input", () => { q.note = no.value; save(); });
         no.addEventListener("change", () => renderPois());
+        const fs = document.createElement("select");
+        fs.append(new Option("No route (only in All shown files)", ""));
+        W.files.forEach((x) => fs.append(new Option(`Belongs to: ${x.name}`, String(x.id))));
+        fs.value = q.fileId == null || !fileOf(q) ? "" : String(q.fileId);
+        fs.addEventListener("change", () => { q.fileId = fs.value === "" ? null : Number(fs.value); save(); renderPois(); renderProfile(); });
         const h = document.createElement("p");
         h.className = "hint small";
-        h.textContent = "Drag the pin on the map to move it.";
-        ed.append(ks, ti, no, h);
+        h.textContent = "Drag the pin on the map to move it. It goes into the download of the route it belongs to.";
+        ed.append(fs, ks, ti, no, h);
         card.appendChild(ed);
       }
       box.appendChild(card);
@@ -889,6 +919,8 @@
       const at = where === "after" ? f.parts.length - added.length : 0;
       addedCols.forEach((c, i) => { if (f.partColors && f.partColors[at + i] != null) f.partColors[at + i] = c; });
     }
+    const moved = W.pois.filter((q) => q.fileId === other.id);
+    moved.forEach((q) => (q.fileId = f.id));
     other.visible = false;
     W.a = W.b = null;
     save();
@@ -1016,8 +1048,9 @@
     });
     // notes near this file, at their spot along it
     W.pois.forEach((q) => {
+      if (q.fileId !== f.id) return;
       const n = nearOnFile(f, q.lat, q.lng);
-      if (!n || n.d > NEAR_M) return;
+      if (!n) return;
       const k = KINDS[q.kind] || KINDS.note, x = X(n.x);
       svg += `<line x1="${x}" x2="${x}" y1="${T + 8}" y2="${H - B}" stroke="${k.color}" stroke-opacity="0.5" stroke-dasharray="1 3"/><circle cx="${x}" cy="${T + 2}" r="7" fill="${k.color}" stroke="#14181a" stroke-width="1.5"><title>${esc(q.title || k.label)}</title></circle><text x="${x}" y="${T + 6}" text-anchor="middle" style="fill:#14181a;stroke:none;font-weight:700;font-size:10px">${esc(k.letter)}</text>`;
     });
@@ -1250,6 +1283,11 @@
       const base = f.name.replace(/\.[^.]+$/, "");
       const at = W.files.indexOf(f);
       const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: partColor(f, pi), visible: true, parts: [p], history: [] }; });
+      W.pois.filter((q) => q.fileId === f.id).forEach((q) => {
+        let best = null;
+        made.forEach((m) => { const d = nearOnFile(m, q.lat, q.lng).d; if (!best || d < best.d) best = { d, id: m.id }; });
+        q.fileId = best.id;
+      });
       W.files.splice(at, 1, ...made);
       W.sel = null; W.part = null; W.a = W.b = null;
       save();
@@ -1267,7 +1305,7 @@
       const f = W.files.find((x) => x.id === W.sel);
       if (f) download(gpx([f], poisFor([f])), `${f.name.replace(/\.[^.]+$/, "")}_edited`);
     });
-    $("btn-export-all").addEventListener("click", () => download(gpx(W.files.filter((f) => f.visible), W.pois), "route_set"));
+    $("btn-export-all").addEventListener("click", () => { const shown = W.files.filter((f) => f.visible); download(gpx(shown, poisForAll(shown)), "route_set"); });
     $("btn-done").addEventListener("click", () => select(null));
     $("btn-add-poi").addEventListener("click", () => setAdding(!W.adding));
     const pbox = $("wprof-box");

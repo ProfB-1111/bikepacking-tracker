@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140825" />
+<link rel="stylesheet" href="css/routes.css?v=202612140837" />
 </head>
 <body>
   <header class="wbar">
@@ -70,7 +70,7 @@
       </section>
 
       <h2>Notes and points of interest</h2>
-      <p class="hint small" id="poi-hint">Tap <b>+ Note on map</b>, then tap the map where it goes. Notes within 2 km of a file go into its GPX download as waypoints (Garmin shows them).</p>
+      <p class="hint small" id="poi-hint">Tap <b>+ Note on map</b>, then tap the map where it goes. Each note belongs to one route: the one you're editing, or else the nearest. It goes into that route's GPX download as a waypoint, and nowhere else.</p>
       <div id="poi-list" class="pois"></div>
 
       <h2>Overlaps</h2>
@@ -99,9 +99,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140825"></script>
-  <script src="js/geo.js?v=202612140825"></script>
-  <script src="js/routes-page.js?v=202612140825"></script>
+  <script src="js/units.js?v=202612140837"></script>
+  <script src="js/geo.js?v=202612140837"></script>
+  <script src="js/routes-page.js?v=202612140837"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
