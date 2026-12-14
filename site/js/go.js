@@ -132,7 +132,8 @@
       showResults((places || []).map((pl) => ({ name: pl.displayName || "Place", addr: pl.formattedAddress || "", pos: ll(pl.location) })));
     } catch (err) {
       console.warn(err);
-      msg("Search isn't working (Places API may need enabling for this key). You can still tap the map to pick a spot.", true);
+      const why = String((err && (err.message || err)) || "").replace(/\s+/g, " ").slice(0, 220);
+      msg(`Search isn't working. Google says: ${why || "no reason given"}. You can still tap the map to pick a spot.`, true);
     }
   });
 
