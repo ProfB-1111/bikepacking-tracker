@@ -120,7 +120,7 @@ route, set two points (tap the route, drag the markers or the profile, or
 - **Offline map:** the *Offline map* GitHub workflow extracts an
   OpenStreetMap basemap (Protomaps) for a corridor around each ride's
   routes: 5 km either side, 10 km around towns (GeoNames population ≥ 1,000),
-  15 km around cities (≥ 50,000). It runs daily for rides that aren't
+  15 km around cities (≥ 50,000). It runs hourly (GitHub may delay it) for rides that aren't
   archived and whose routes changed; run it by hand from *Actions → Offline
   map → Run workflow* (ride id, or `all`). Files go to the `offline-maps`
   release; the Worker's `/tiles/<rideId>.pmtiles` serves them.
