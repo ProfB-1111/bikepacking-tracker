@@ -327,7 +327,12 @@
       vis.type = "checkbox";
       vis.checked = f.visible;
       vis.title = "Show on the map";
-      vis.addEventListener("change", () => { f.visible = vis.checked; save(); renderAll(false); });
+      vis.addEventListener("change", () => {
+        f.visible = vis.checked;
+        save();
+        if (!f.visible && W.sel === f.id) select(null); // hidden: stop editing it
+        else renderAll(false);
+      });
       const x = document.createElement("button");
       x.type = "button";
       x.className = "x";
@@ -349,6 +354,8 @@
       if (W.palette === f.id) box.appendChild(palette(f.color, (c) => setColor(f, c, true)));
     });
     $("btn-export-sel").disabled = !W.sel;
+    const selF = W.files.find((x) => x.id === W.sel);
+    $("btn-export-sel").textContent = selF ? `${selF.name.replace(/\.[^.]+$/, "")} (.gpx)` : "Selected file (.gpx)";
     $("btn-export-all").disabled = !W.files.some((f) => f.visible);
     if (typeof updateSendButtons === "function" && $("send-target").options.length) updateSendButtons();
   }
@@ -1197,12 +1204,37 @@
     updateSendButtons();
   }
 
+  // Which file(s) the Send button sends: picked by name here (it follows the
+  // file you open for editing), or every ticked file.
+  function renderSendFiles() {
+    const sel = $("send-file");
+    const ticked = W.files.filter((f) => f.visible);
+    let want = sel.value;
+    if (W.sendFollow !== W.sel && W.sel != null) { want = String(W.sel); W.sendFollow = W.sel; }
+    sel.textContent = "";
+    W.files.forEach((f) => sel.append(new Option(`${f.name} (${fmt(fileLength(f))})`, String(f.id))));
+    if (ticked.length > 1) sel.append(new Option(`All ticked files (${ticked.length})`, "ticked"));
+    if ([...sel.options].some((o) => o.value === want)) sel.value = want;
+    else if (W.sel != null) sel.value = String(W.sel);
+  }
+  function sendFiles() {
+    const v = $("send-file").value;
+    if (v === "ticked") return W.files.filter((f) => f.visible);
+    const f = W.files.find((x) => String(x.id) === v);
+    return f ? [f] : [];
+  }
   function updateSendButtons() {
-    const ok = !!T.ride;
-    const rep = $("send-target").value.startsWith("rep:");
-    $("btn-send-sel").disabled = !ok || !W.sel;
-    $("btn-send-all").disabled = !ok || rep || !W.files.some((f) => f.visible);
-    $("btn-send-all").title = rep ? "Replace works one file at a time: select a file and use Send selected file" : "";
+    if (!$("send-form") || $("send-form").hidden) return;
+    renderSendFiles();
+    const files = sendFiles();
+    const target = $("send-target").value;
+    const rep = target.startsWith("rep:");
+    const btn = $("btn-send");
+    const what = files.length === 1 ? `"${routeName(files[0])}"` : `${files.length} files`;
+    const old = rep ? T.ride?.routes.find((r) => r.id === target.slice(4)) : null;
+    btn.textContent = !files.length ? "Send" : rep ? `Replace "${old?.name}" with ${what}` : `Send ${what} as new ${target === "new:alt" ? "alternate" : "main"} route${files.length > 1 ? "s" : ""}`;
+    btn.disabled = !T.ride || !files.length || (rep && files.length > 1);
+    btn.title = rep && files.length > 1 ? "Replace works with one file at a time" : "";
   }
 
   // Route name as the admin page makes it from a file name.
@@ -1364,8 +1396,8 @@
     });
     $("send-ride").addEventListener("change", loadSendRide);
     $("send-target").addEventListener("change", updateSendButtons);
-    $("btn-send-sel").addEventListener("click", () => { const f = W.files.find((x) => x.id === W.sel); if (f) send([f]); });
-    $("btn-send-all").addEventListener("click", () => send(W.files.filter((f) => f.visible)));
+    $("send-file").addEventListener("change", updateSendButtons);
+    $("btn-send").addEventListener("click", () => { const files = sendFiles(); if (files.length) send(files); });
     initSend();
     document.addEventListener("tracker:units-changed", () => renderAll(false));
     await restore();

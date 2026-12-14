@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612140859" />
+<link rel="stylesheet" href="css/routes.css?v=202612140907" />
 </head>
 <body>
   <header class="wbar">
@@ -86,11 +86,11 @@
       <h2>Send to the tracker</h2>
       <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">admin page</a> on this device first, then come back here.</p>
       <div id="send-form" class="send" hidden>
-        <label>Ride <select id="send-ride"></select></label>
+        <label>File <select id="send-file"></select></label>
+        <label>To ride <select id="send-ride"></select></label>
         <label>Send as <select id="send-target"></select></label>
         <div class="row">
-          <button id="btn-send-sel" type="button" disabled>Send selected file</button>
-          <button id="btn-send-all" type="button" disabled>Send all shown files</button>
+          <button id="btn-send" type="button" class="primary" disabled>Send</button>
         </div>
         <p class="hint" id="send-msg"></p>
       </div>
@@ -99,9 +99,9 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/units.js?v=202612140859"></script>
-  <script src="js/geo.js?v=202612140859"></script>
-  <script src="js/routes-page.js?v=202612140859"></script>
+  <script src="js/units.js?v=202612140907"></script>
+  <script src="js/geo.js?v=202612140907"></script>
+  <script src="js/routes-page.js?v=202612140907"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
