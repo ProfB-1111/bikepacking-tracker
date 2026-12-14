@@ -120,7 +120,7 @@ route, set two points (tap the route, drag the markers or the profile, or
 - **Offline map:** the *Offline map* GitHub workflow extracts an
   OpenStreetMap basemap (Protomaps) for a corridor around each ride's
   routes: 5 km either side, 10 km around towns (GeoNames population ≥ 1,000),
-  15 km around cities (≥ 50,000). It runs hourly (GitHub may delay it) for rides that aren't
+  15 km around cities (≥ 50,000). It runs daily (GitHub may run it hours late) for rides that aren't
   archived and whose routes changed; run it by hand from *Actions → Offline
   map → Run workflow* (ride id, or `all`). Files go to the `offline-maps`
   release; the Worker's `/tiles/<rideId>.pmtiles` serves them.
@@ -142,6 +142,27 @@ the admin page's sign-in on the same device; routes get the same clean-up as
 an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
+
+## Build maps now (planner button)
+
+The planner's **Offline map → Build maps now** starts the Offline map workflow
+right away (2–5 min) and loads the new maps when it's done. It asks for the
+admin password once per phone. It needs a GitHub token on the Worker:
+
+1. GitHub → profile photo → Settings → Developer settings → Personal access
+   tokens → **Fine-grained tokens** → Generate new token.
+2. Name: `Ride tracker map builds`. Expiration: up to a year (put a reminder
+   in the calendar). Repository access: **Only select repositories** →
+   `bikepacking-tracker`.
+3. Permissions → Repository permissions → **Actions: Read and write**.
+   Nothing else.
+4. Generate, copy the token.
+5. Cloudflare → the Worker → Settings → Runtime variables and secrets →
+   + Add Variable → type **Secret**, name `GITHUB_TOKEN`, paste → Deploy.
+
+Without the token the button links to GitHub's own Run workflow page.
+Worker endpoints: `POST /admin/build-maps` (start), `GET /admin/build-maps`
+(latest run).
 
 ## Ride Studio (site/studio.html)
 
