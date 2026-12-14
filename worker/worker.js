@@ -25,6 +25,8 @@
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
  *   POST   /admin/rides                       create  {name, startDate, startUtc, intervalMin, photosFolderId, note}
+ *   GET    /mapshare-check                    does Garmin answer? (tests MAPSHARE_PASSWORD, an optional secret
+ *                                             for a password-protected MapShare)
  *   PUT    /admin/rides/<id>                  update  any of the above, endUtc, routes (order/name/role/visible),
  *                                             start {route, reverse} | null — where the ride starts,
  *                                             excluded [{from, to, label}] — removed time ranges: their pings,
@@ -56,6 +58,7 @@ const MAX_TRAIL_POINTS = 400000; // ~12 MB in KV; far above a month of thinned r
 
 export default {
   async fetch(request, env, ctx) {
+    MAPSHARE_PASSWORD = String(env.MAPSHARE_PASSWORD || "");
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean);
@@ -63,6 +66,7 @@ export default {
       if (parts[0] === "admin") return await handleAdmin(request, env, url, parts.slice(1));
       if (parts[0] === "tiles" && parts.length === 2 && (request.method === "GET" || request.method === "HEAD")) return await offlineMap(request, parts[1]);
       if (request.method !== "GET") throw httpError(405, "GET only");
+      if (parts[0] === "mapshare-check" && parts.length === 1) return json(await mapshareCheck(), 200, { "Cache-Control": "no-store" });
       if (parts[0] === "rides") return await handlePublic(request, env, ctx, url, parts.slice(1));
       throw httpError(404, "Not found");
     } catch (err) {
@@ -519,9 +523,40 @@ function garminDate(d) {
   return d.toISOString().slice(0, 16) + "z"; // 2026-07-04T00:00z
 }
 
+// A MapShare with a password: Garmin's feed takes it as Basic auth. The user
+// name isn't documented, so try a blank one, then the MapShare name, and
+// remember which worked.
+let MAPSHARE_PASSWORD = "";
+let garminUser = null; // "" or the MapShare name, once one has worked
+async function garminFetch(url) {
+  const plain = { "User-Agent": "bikepacking-feed" };
+  if (!MAPSHARE_PASSWORD) return fetch(url, { headers: plain });
+  const users = garminUser != null ? [garminUser] : ["", MAPSHARE_ID];
+  let res;
+  for (const u of users) {
+    res = await fetch(url, { headers: { ...plain, Authorization: `Basic ${btoa(`${u}:${MAPSHARE_PASSWORD}`)}` } });
+    if (res.status !== 401 && res.status !== 403) { garminUser = u; res.authUser = u; return res; }
+  }
+  garminUser = null;
+  return res;
+}
+
+// Does Garmin answer (with the password, if set)? For testing a private MapShare.
+async function mapshareCheck() {
+  const res = await garminFetch(`https://share.garmin.com/Feed/Share/${encodeURIComponent(MAPSHARE_ID)}`);
+  const how = !MAPSHARE_PASSWORD ? "no password set in Cloudflare" : res.authUser === "" ? "password, blank user name" : res.authUser ? "password, MapShare name as user name" : "password not accepted";
+  if (res.status === 401 || res.status === 403) return { ok: false, problem: "password", status: res.status, how };
+  if (!res.ok) return { ok: false, problem: "not-found", status: res.status, how };
+  const text = await res.text();
+  if (!/<kml/i.test(text)) return { ok: false, problem: "not-found", status: res.status, how };
+  const pts = parseGarminKml(text);
+  const last = pts.sort((a, b) => b.properties.timestamp.localeCompare(a.properties.timestamp))[0];
+  return { ok: true, points: pts.length, last: last ? last.properties.timestamp : null, how };
+}
+
 async function fetchGarmin(d1, d2) {
   const u = `https://share.garmin.com/Feed/Share/${MAPSHARE_ID}?d1=${garminDate(d1)}&d2=${garminDate(d2)}`;
-  const res = await fetch(u, { headers: { "User-Agent": "bikepacking-feed" } });
+  const res = await garminFetch(u);
   if (!res.ok) throw httpError(502, `Garmin returned ${res.status}`);
   return res.text();
 }
