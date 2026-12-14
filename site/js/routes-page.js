@@ -1035,33 +1035,97 @@
     });
   }
 
+  // ---------- saving into a folder you choose ----------
+  // Chrome and Edge on a computer can save into a folder: the Download button
+  // opens the folder picker, starting in the folder used last time for that
+  // format (tracks and routes are remembered separately). Elsewhere the
+  // browser's own Downloads folder is used.
+  const canPickFolder = typeof window.showDirectoryPicker === "function";
+  async function kvGet(key) {
+    const d = await db();
+    return new Promise((res) => { const r = d.transaction("kv").objectStore("kv").get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
+  }
+  async function kvPut(key, val) {
+    const d = await db();
+    d.transaction("kv", "readwrite").objectStore("kv").put(val, key);
+  }
+  async function pickFolder(fmt) {
+    if (!canPickFolder) return null;
+    let start;
+    try { start = await kvGet(`dir.${fmt}`); } catch (e) { /* none yet */ }
+    const opts = { id: `workshop-${fmt}`, mode: "readwrite" };
+    if (start) opts.startIn = start;
+    try {
+      const dir = await window.showDirectoryPicker(opts);
+      try { await kvPut(`dir.${fmt}`, dir); } catch (e) { /* can't remember it */ }
+      renderFolderInfo();
+      return dir;
+    } catch (e) {
+      if (e.name === "AbortError") return "cancel";
+      return null; // not allowed here: fall back to Downloads
+    }
+  }
+  // files: [{ name, text }] → into dir, or the browser's Downloads
+  async function saveFiles(dir, files) {
+    if (!files.length) return 0;
+    if (dir) {
+      const exists = [];
+      for (const f of files) { try { await dir.getFileHandle(f.name); exists.push(f.name); } catch (e) { /* new */ } }
+      if (exists.length && !confirm(`${exists.length === 1 ? `${exists[0]} is` : `${exists.length} files are`} already in "${dir.name}":\n\n${exists.join("\n")}\n\nReplace ${exists.length === 1 ? "it" : "them"}?`)) return 0;
+      for (const f of files) {
+        const h = await dir.getFileHandle(f.name, { create: true });
+        const w = await h.createWritable();
+        await w.write(f.text);
+        await w.close();
+      }
+      toast(`Saved ${files.length === 1 ? files[0].name : `${files.length} files`} to "${dir.name}"`, 5000);
+      return files.length;
+    }
+    files.forEach((f, i) => setTimeout(() => download(f.text, f.name.replace(/\.gpx$/, ""), true), i * 400));
+    return files.length;
+  }
+  async function renderFolderInfo() {
+    const el = $("folder-info");
+    if (!el) return;
+    if (!canPickFolder) { el.textContent = "Saves to your browser's Downloads folder. (Choosing a folder works in Chrome or Edge on a computer.)"; return; }
+    let t, r;
+    try { [t, r] = await Promise.all([kvGet("dir.track"), kvGet("dir.route")]); } catch (e) { /* none */ }
+    el.textContent = `You'll pick the folder each time, starting in the last one used. Tracks: ${t ? `"${t.name}"` : "not chosen yet"} · Routes: ${r ? `"${r.name}"` : "not chosen yet"}.`;
+  }
+
   async function downloadEach() {
+    const fmt = fmtNow();
+    const dir = await pickFolder(fmt); // first, while the click still counts
+    if (dir === "cancel") return;
     const files = W.files.filter((f) => f.visible);
-    const out = []; // [text, base]
+    const out = []; // { name, text }
     const routeNotes = [];
     for (const f of files) {
-      if (fmtNow() === "route") {
+      if (fmt === "route") {
         const { rtes, dev } = routePieces(f);
-        out.push([gpxDoc({ rtes, pois: poisFor([f]) }), `${baseName(f)}_rte`]);
+        out.push({ text: gpxDoc({ rtes, pois: poisFor([f]) }), name: `${baseName(f)}_rte.gpx` });
         if (dev > 0) routeNotes.push(`${baseName(f)}: within ${fmtDev(dev)}`);
       } else {
         const pieces = await trackPieces(f);
         if (!pieces) continue;
-        pieces.forEach((pc, i) => out.push([
-          gpxDoc({ trks: [pc], pois: pieces.length > 1 ? notesForPiece(f, pieces, i) : poisFor([f]) }),
-          `${pc.name}_trk`,
-        ]));
+        pieces.forEach((pc, i) => out.push({
+          text: gpxDoc({ trks: [pc], pois: pieces.length > 1 ? notesForPiece(f, pieces, i) : poisFor([f]) }),
+          name: `${pc.name}_trk.gpx`,
+        }));
       }
     }
-    out.forEach(([text, base], i) => setTimeout(() => download(text, base, true), i * 400));
-    if (routeNotes.length) setTimeout(() => toast(`Routes thinned to ${ROUTE_MAX} points (${routeNotes.join("; ")} of the original line)`, 6000), out.length * 400);
+    const n = await saveFiles(dir, out);
+    if (n && routeNotes.length) setTimeout(() => toast(`Routes thinned to ${ROUTE_MAX} points (${routeNotes.join("; ")} of the original line)`, 6000), dir ? 5200 : out.length * 400);
   }
 
   async function downloadCombined() {
+    const fmt = fmtNow();
+    const dir = await pickFolder(fmt);
+    if (dir === "cancel") return;
     const files = W.files.filter((f) => f.visible);
-    if (fmtNow() === "route") {
+    if (fmt === "route") {
       const rtes = files.flatMap((f) => routePieces(f).rtes);
-      return download(gpxDoc({ rtes, pois: poisForAll(files) }), "Routes_rte", true);
+      return saveFiles(dir, [{ text: gpxDoc({ rtes, pois: poisForAll(files) }), name: "Routes_rte.gpx" }]);
     }
     const trks = [];
     for (const f of files) {
@@ -1069,7 +1133,7 @@
       if (!pieces) return;
       trks.push(...pieces);
     }
-    download(gpxDoc({ trks, pois: poisForAll(files) }), "Routes_trk", true);
+    saveFiles(dir, [{ text: gpxDoc({ trks, pois: poisForAll(files) }), name: "Routes_trk.gpx" }]);
   }
 
   function renderFmtInfo() {
@@ -1532,6 +1596,7 @@
     $("btn-merge-before").addEventListener("click", () => merge("before"));
     $("btn-export-sel").addEventListener("click", downloadEach);
     $("btn-export-all").addEventListener("click", downloadCombined);
+    renderFolderInfo();
     try { const f0 = localStorage.getItem("workshop.fmt"); if (f0) document.querySelector(`input[name="fmt"][value="${f0}"]`).checked = true; } catch (e) { /* ignore */ }
     document.querySelectorAll('input[name="fmt"]').forEach((r) => r.addEventListener("change", () => {
       try { localStorage.setItem("workshop.fmt", fmtNow()); } catch (e) { /* ignore */ }
