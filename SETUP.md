@@ -143,6 +143,16 @@ an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
 
+## Go somewhere (site/go.html)
+
+Quick bike route to a place mid-ride: search Google's map (bike shop, hostel,
+supermarket), tap a result, pick one of up to 3 BRouter bike routes, download
+`Name_trk.gpx` or `Name_rte.gpx` and open it in Garmin Explore to sync to the
+GPSMAP. Biking / Traffic / Satellite buttons on the map. Search needs
+"Places API (New)" enabled on the Google key; tapping the map works without it.
+Routes come from the public BRouter server (OpenStreetMap), so the GPX holds no
+Google content. Not part of the friend's kit.
+
 ## Where the ride starts (loops)
 
 The tracker chains the main route files start→finish. By default the start is the loose end farthest from the other files, which is ambiguous on a loop. On the admin page, tick **Use as the starting route** on the file the ride begins with, and use **⇄** to ride it the other way (the preview map shows a green dot at each route's start and a checkered flag at its finish); miles, days, the elevation profile and the start time zone count from there. Stored as `ride.start = {route, reverse}` by the Worker (needs the Worker version with this setting; removing that route sets it back to automatic).
