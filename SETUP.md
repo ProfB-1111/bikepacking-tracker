@@ -143,6 +143,12 @@ an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
 
+## All ride pages (site/links.html)
+
+One page listing every page and service (public map, album, MapShare, admin,
+workshop, planner, Go somewhere, Cloudflare, Google keys, GitHub, these notes).
+Linked at the bottom of the admin, workshop, planner and Go pages.
+
 ## Go somewhere (site/go.html)
 
 Quick bike route to a place mid-ride: search Google's map (bike shop, hostel,
