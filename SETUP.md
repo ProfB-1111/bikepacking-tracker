@@ -151,8 +151,8 @@ admin password once per phone. It needs a GitHub token on the Worker:
 
 1. GitHub → profile photo → Settings → Developer settings → Personal access
    tokens → **Fine-grained tokens** → Generate new token.
-2. Name: `Ride tracker map builds`. Expiration: up to a year (put a reminder
-   in the calendar). Repository access: **Only select repositories** →
+2. Name: `Ride tracker map builds`. Expiration: up to a year (the admin page
+   warns 30 days before it runs out, with the renewal steps). Repository access: **Only select repositories** →
    `bikepacking-tracker`.
 3. Permissions → Repository permissions → **Actions: Read and write**.
    Nothing else.
