@@ -461,6 +461,7 @@ function mergeTracks(a, b) {
 
 async function offlineMap(request, name) {
   if (!/^[a-z0-9-]{1,100}\.(pmtiles|json)$/.test(name)) throw httpError(404, "Not found");
+  /** @type {Record<string, string>} */
   const headers = {};
   const range = request.headers.get("Range");
   if (range) headers.Range = range;
@@ -534,14 +535,16 @@ function garminDate(d) {
 // remember which worked.
 let MAPSHARE_PASSWORD = "";
 let garminUser = null; // "" or the MapShare name, once one has worked
+let lastAuthUser = null; // user name the latest garminFetch got in with (null: none)
 async function garminFetch(url) {
   const plain = { "User-Agent": "bikepacking-feed" };
+  lastAuthUser = null;
   if (!MAPSHARE_PASSWORD) return fetch(url, { headers: plain });
   const users = garminUser != null ? [garminUser] : ["", MAPSHARE_ID];
   let res;
   for (const u of users) {
     res = await fetch(url, { headers: { ...plain, Authorization: `Basic ${btoa(`${u}:${MAPSHARE_PASSWORD}`)}` } });
-    if (res.status !== 401 && res.status !== 403) { garminUser = u; res.authUser = u; return res; }
+    if (res.status !== 401 && res.status !== 403) { garminUser = u; lastAuthUser = u; return res; }
   }
   garminUser = null;
   return res;
@@ -550,7 +553,7 @@ async function garminFetch(url) {
 // Does Garmin answer (with the password, if set)? For testing a private MapShare.
 async function mapshareCheck() {
   const res = await garminFetch(`https://share.garmin.com/Feed/Share/${encodeURIComponent(MAPSHARE_ID)}`);
-  const how = !MAPSHARE_PASSWORD ? "no password set in Cloudflare" : res.authUser === "" ? "password, blank user name" : res.authUser ? "password, MapShare name as user name" : "password not accepted";
+  const how = !MAPSHARE_PASSWORD ? "no password set in Cloudflare" : lastAuthUser === "" ? "password, blank user name" : lastAuthUser ? "password, MapShare name as user name" : "password not accepted";
   if (res.status === 401 || res.status === 403) return { ok: false, problem: "password", status: res.status, how };
   if (!res.ok) return { ok: false, problem: "not-found", status: res.status, how };
   const text = await res.text();
@@ -723,7 +726,5 @@ function json(body, status = 200, extra = {}) {
 }
 
 function httpError(status, message) {
-  const e = new Error(message);
-  e.status = status;
-  return e;
+  return Object.assign(new Error(message), { status });
 }
