@@ -118,3 +118,6 @@ button.primary { background: #1e4fb4; border-color: #1e4fb4; color: #fff; }
 .dlg h3 { margin: 0 0 8px; }
 .dlg p { margin: 6px 0; font-size: 0.92rem; }
 .dlg input { font: 16px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 7em; min-height: 40px; }
+
+/* A notes file has no line, so line tools are hidden while editing it. */
+.edit.notes-file > .row, .edit.notes-file #parts, .edit.notes-file #merge { display: none; }

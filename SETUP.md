@@ -143,6 +143,17 @@ an admin upload (elevation is kept; if a file has none, tap *Add elevation* on
 the admin page). Each ride on the admin page links to the workshop with that
 ride preselected. Files stay in that browser only.
 
+## Notes for the planner (workshop → planner)
+
+Workshop: **+ New notes file** (a file with no line), right-click the map
+(long-press on a phone) to add notes. **Notes only** download gives
+`Name_wpt.gpx` (waypoints only) for the GPSMAP without touching loaded routes.
+**Send notes to the planner** stores the checked files' notes on the ride
+(KV `notes:<ride>`; sending a file again replaces that file's notes). They are
+private: `GET/PUT /admin/rides/:id/notes` needs the admin password, the
+planner fetches them only on devices signed in on the admin page and keeps a
+copy for offline use. Never shown on the public map.
+
 ## Build maps now (planner button)
 
 The planner's **Offline map → Build maps now** starts the Offline map workflow
