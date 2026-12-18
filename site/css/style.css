@@ -221,6 +221,8 @@ html, body {
 
 .muted { color: var(--muted); font-size: 0.85rem; margin: 0; }
 
+.made-with { color: var(--muted); font-size: 0.8rem; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line, #2f383c); }
+.made-with a { color: inherit; }
 .legend { color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 0; }
 .lg { white-space: nowrap; }
 .sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
