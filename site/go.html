@@ -62,6 +62,7 @@
             <button type="button" id="dl-rte">Download route</button>
           </div>
           <p class="hint small">Track: every turn, best for following the line. Route: up to 200 points for the unit's own turn prompts. On your phone, open the file with Garmin Explore to sync it to the GPSMAP.</p>
+          <p class="hint small" data-ios hidden><b>iPhone / iPad:</b> downloads go to the <b>Files</b> app → <b>Downloads</b>. To send one to your GPS: open it there → <b>Share</b> → Garmin Explore (or your GPS's app).</p>
         </div>
       </div>
       <p class="hint small credit">Routes by <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> using OpenStreetMap data. Search and map by Google.</p>
@@ -76,5 +77,6 @@
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initGoMap&loading=async"
     async defer>
   </script>
+  <script src="js/ios.js?v=202612181140"></script>
 </body>
 </html>
