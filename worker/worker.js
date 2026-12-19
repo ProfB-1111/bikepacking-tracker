@@ -340,7 +340,7 @@ function applyRideFields(ride, body) {
   }
 }
 
-// Only lets the admin page reorder, rename, re-role or hide existing routes.
+// Only lets Base Camp reorder, rename, re-role or hide existing routes.
 function mergeRouteMeta(current, incoming) {
   const byId = new Map(current.map((r) => [r.id, r]));
   const out = [];
@@ -535,13 +535,13 @@ async function offlineMap(request, name) {
 // ---------- Recorded tracks by themselves: Garmin Connect or Ride with GPS ----------
 //
 // A finished ride's file becomes a recorded track exactly as "Add GPX files"
-// on the admin page would make it. Two sources, either or both:
+// on Base Camp would make it. Two sources, either or both:
 //
 //   Garmin Connect  GARMIN_CONNECT_KEY (secret): a Personal API key from
 //                   connect.garmin.com/app/settings/personalApiToken. Garmin
 //                   only answers when asked, so the Worker asks: at most every
 //                   15 minutes when someone opens the map, on the Cron Trigger
-//                   if there is one, and whenever the admin page opens.
+//                   if there is one, and whenever Base Camp opens.
 //   Ride with GPS   RWGPS_API_KEY, RWGPS_CLIENT_ID (text), RWGPS_CLIENT_SECRET,
 //                   RWGPS_API_SECRET (secrets) from your API client at
 //                   ridewithgps.com/api/api_clients, then "Connect" on the admin
@@ -558,7 +558,7 @@ async function offlineMap(request, name) {
 const AT_CHECK_SECONDS = 900;
 const AT_WINDOW_MS = 12 * 3600 * 1000; // an activity may start up to 12 h before or end 12 h after the ride
 const AT_LOG = 30;
-const AT_TRIES = 2;              // Worker attempts per activity before leaving it to the admin page
+const AT_TRIES = 2;              // Worker attempts per activity before leaving it to Base Camp
 const AT_RUN_GPX_BYTES = 400000; // GPX one run reads (about 1 hour of 1-second points)
 const AT_RUN_FIT_BYTES = 300000; // FIT one run reads (FIT is quicker to read than GPX)
 const AT_ZIP_MAX = 8000000;      // never download more than this
@@ -640,7 +640,7 @@ async function atQueue(env, src, list) {
 }
 
 // Turn queued activities into recorded tracks, oldest first, while this run's
-// CPU allows. A file too big for one run is left ("big") for the admin page.
+// CPU allows. A file too big for one run is left ("big") for Base Camp.
 async function atWork(env, src) {
   const out = [];
   let budget = 1;
@@ -652,10 +652,10 @@ async function atWork(env, src) {
     try {
       const ride = await getRide(env, x.ride);
       const file = await atReadFile(await src.file(env, x.id), budget);
-      if (file === "big") { await atMark(env, src, x.id, { big: true }); out.push({ id: x.id, result: "left for the admin page (long recording)" }); continue; }
+      if (file === "big") { await atMark(env, src, x.id, { big: true }); out.push({ id: x.id, result: "left for Base Camp (long recording)" }); continue; }
       if (file === "later") break;
       budget -= file.cost;
-      // Counted first: if this run runs out of CPU, the next one (or the admin page) knows.
+      // Counted first: if this run runs out of CPU, the next one (or Base Camp) knows.
       await atMark(env, src, x.id, { tries: (x.tries || 0) + 1 });
       const { points, raw } = file.kind === "fit" ? trailFromFitRecords(fitRecords(file.bytes), `${x.id}.fit`) : trailFromGpxText(file.text, `${x.id}.gpx`);
       const saved = await addTrail(env, ride, points);
@@ -720,12 +720,12 @@ async function atSyncAll(env) {
   for (const src of Object.values(AT_SOURCES)) if (await src.connected(env)) await src.sync(env).catch(() => {});
 }
 
-// The admin page added an activity itself (pending, or "Add to this ride"): log it.
+// The Base Camp added an activity itself (pending, or "Add to this ride"): log it.
 async function atDone(env, src, id, body) {
   const s = await atState(env, src);
   const info = [...(s.pending || []), ...(s.unmatched || []), ...(s.log || [])].find((x) => x.id === id) || { id, name: `${src.label} ${id}`, url: src.url(id) };
   const ride = await getRide(env, String(body.ride || ""));
-  const entry = { ...info, id, ride: ride.id, rideName: ride.name, result: "added", by: "admin page", points: Number(body.points) || 0, raw: Number(body.raw) || 0 };
+  const entry = { ...info, id, ride: ride.id, rideName: ride.name, result: "added", by: "Base Camp", points: Number(body.points) || 0, raw: Number(body.raw) || 0 };
   for (const k of ["why", "tries", "big", "error"]) delete entry[k];
   await atRemember(env, src, entry);
   return atStatusAll(env);
@@ -740,7 +740,7 @@ async function atStatus(env, src) {
     error: s.error || null,
     log: s.log || [],
     unmatched: s.unmatched || [],
-    // Left for the admin page: no Worker attempt is still due.
+    // Left for Base Camp: no Worker attempt is still due.
     pending: (s.pending || []).filter((x) => x.big || (x.tries || 0) >= AT_TRIES || Date.now() - Date.parse(x.at) > 120000),
   };
 }
@@ -765,7 +765,7 @@ async function atAdmin(request, env, url, p, m) {
     const id = Number(p[3]);
     if (!Number.isInteger(id) || id <= 0) throw httpError(400, "Bad activity id");
     if (p[2] === "file" && m === "GET") {
-      // Passed straight through (no reading here): the admin page adds it like a file.
+      // Passed straight through (no reading here): Base Camp adds it like a file.
       const res = await src.file(env, id);
       if (!res.ok) throw httpError(res.status === 404 ? 404 : 502, `${src.label} returned ${res.status}`);
       return new Response(res.body, { headers: { "Content-Type": res.headers.get("Content-Type") || "application/octet-stream", "Cache-Control": "no-store", ...corsHeaders() } });
@@ -881,7 +881,7 @@ AT_SOURCES.garmin = {
 
 const RWGPS = "https://ridewithgps.com";
 // Riding only; a walk around camp or a drive to the start stays out
-// (it can still be added by hand from the admin page's list).
+// (it can still be added by hand from Base Camp's list).
 const rwgpsRidden = (type) => /^(cycling|e_biking):/.test(type || "") && !/:(indoor|virtual)$/.test(type || "");
 function rwgpsKindText(type) {
   const [k, sub] = String(type || "").split(":");
@@ -903,9 +903,9 @@ const rwgpsHeaders = (env, auth, accept) => ({ Authorization: `Bearer ${auth.tok
 async function rwgpsFetch(env, auth, path) {
   const res = await fetch(`${RWGPS}${path}`, { headers: rwgpsHeaders(env, auth, "application/json") });
   if (res.status === 401) {
-    // Disconnected on Ride with GPS's side: forget the token so the admin page says so.
+    // Disconnected on Ride with GPS's side: forget the token so Base Camp says so.
     await env.RIDES.delete("rwgps:auth");
-    throw httpError(401, "Ride with GPS no longer accepts the connection: connect again on the admin page");
+    throw httpError(401, "Ride with GPS no longer accepts the connection: connect again on Base Camp");
   }
   if (!res.ok) throw httpError(502, `Ride with GPS returned ${res.status}`);
   return res.json();
@@ -973,12 +973,12 @@ AT_SOURCES.rwgps = {
   },
 };
 
-// The admin page's "Connect" button: send the browser to Ride with GPS.
+// The Base Camp's "Connect" button: send the browser to Ride with GPS.
 async function rwgpsConnect(env, url, body) {
   const c = rwgpsConfig(env);
   if (!c.ready) throw httpError(400, `Add ${c.missing.join(", ")} to the Worker first`);
   const back = String(body.back || "");
-  if (!/^https:\/\/[^\s]+$/.test(back)) throw httpError(400, "back must be the admin page's https address");
+  if (!/^https:\/\/[^\s]+$/.test(back)) throw httpError(400, "back must be Base Camp's https address");
   const state = crypto.randomUUID();
   await env.RIDES.put(`rwgps:oauth:${state}`, back, { expirationTtl: 600 });
   const q = new URLSearchParams({ client_id: c.clientId, redirect_uri: `${url.origin}/rwgps/callback`, response_type: "code", state });
@@ -989,7 +989,7 @@ async function rwgpsConnect(env, url, body) {
 async function rwgpsCallback(env, ctx, url) {
   const state = url.searchParams.get("state") || "";
   const back = state && (await env.RIDES.get(`rwgps:oauth:${state}`));
-  if (!back) throw httpError(400, "This sign-in link has expired: start again from the admin page");
+  if (!back) throw httpError(400, "This sign-in link has expired: start again from Base Camp");
   await env.RIDES.delete(`rwgps:oauth:${state}`);
   const go = (result) => Response.redirect(`${back.split("#")[0]}#rwgps=${result}`, 302);
   const code = url.searchParams.get("code");
@@ -1155,7 +1155,7 @@ function fitRecords(bytes) {
 }
 
 
-// FIT points → recorded track: the same steps the admin page takes after
+// FIT points → recorded track: the same steps Base Camp takes after
 // turning them into a GPX (FitFile.fitToGpx then trailFromGpx).
 function trailFromFitRecords(recs, name) {
   const feats = [];
@@ -1168,7 +1168,7 @@ function trailFromFitRecords(recs, name) {
   return trailFromFeats(feats, false, name);
 }
 
-// ----- GPX → recorded track, step for step as the admin page does it -----
+// ----- GPX → recorded track, step for step as Base Camp does it -----
 // Geo.parseTrack (GPX branch) then trailFromGpx in site/js/admin.js; keep in step with those.
 
 const TRAIL_SIMPLIFY_M = 5;    // drop points within 5 m of the line through their neighbours

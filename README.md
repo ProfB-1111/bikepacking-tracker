@@ -3,7 +3,7 @@
 A self-hosted alternative to Garmin MapShare for long-distance
 bikepacking: planned routes, live GPS position, the ridden track, photos
 on the map, and past rides to browse. Free hosting on GitHub Pages plus a
-small Cloudflare Worker. Phone-friendly, including the admin page.
+small Cloudflare Worker. Phone-friendly, including Base Camp.
 
 - **Public map:** `https://profb-1111.github.io/bikepacking-tracker/site/`
 - **Admin page:** `https://profb-1111.github.io/bikepacking-tracker/site/admin.html`
@@ -16,7 +16,7 @@ Setup and day-to-day use: [SETUP.md](SETUP.md).
 GPSMAP i / inReach ──satellite──▶ Garmin servers (keep every ping)
                                         │  MapShare KML, ?d1=<ride start>
                                         ▼
-admin page ──password──▶  Cloudflare Worker (worker/worker.js)  ◀── public map
+Base Camp ──password──▶  Cloudflare Worker (worker/worker.js)  ◀── public map
  (routes, dates,          KV storage: rides, GPX routes,            (site/)
   photo folders)          archived tracks; Garmin proxy             Google Maps JS API
                                                                     Google Drive photos
@@ -56,7 +56,7 @@ admin page ──password──▶  Cloudflare Worker (worker/worker.js)  ◀─
 - **Announcements:** messages sent from the device *to MapShare* already
   arrive in the feed with their text (`text` on each ping), so a reroute
   banner could come straight from the device.
-- **Public message board** with replies from the admin page; reaching the
+- **Public message board** with replies from Base Camp; reaching the
   rider directly stays on Garmin's MapShare page.
 - **Audio notes:** same pattern as photos (Drive folder, time-matched).
 

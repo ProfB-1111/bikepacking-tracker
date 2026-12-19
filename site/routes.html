@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
 <link rel="stylesheet" href="css/routes.css?v=202612180451" />
+<link rel="manifest" href="app.webmanifest" />
+<meta name="theme-color" content="#0e1714" />
+<link rel="apple-touch-icon" href="icons/rider-apple-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Ride Studio" />
 </head>
 <body>
   <header class="wbar">
@@ -93,7 +99,7 @@
       <p class="hint small" id="folder-info"></p>
 
       <h2>Send to the tracker</h2>
-      <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">admin page</a> on this device first, then come back here.</p>
+      <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">Base Camp</a> on this device first, then come back here.</p>
       <div id="send-form" class="send" hidden>
         <label>To ride <select id="send-ride"></select></label>
         <label>Send as <select id="send-target"></select></label>
@@ -124,11 +130,12 @@
 
   <script src="js/units.js?v=202612141238"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612180451"></script>
+  <script src="js/routes-page.js?v=202612191016"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
   </script>
   <script src="js/ios.js?v=202612181140"></script>
+<script src="js/app.js?v=202612191016"></script>
 </body>
 </html>
