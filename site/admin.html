@@ -144,6 +144,8 @@
   .to-workshop span { font-weight: 700; font-size: 1.05rem; }
   .to-workshop small { color: var(--muted); font-size: 0.85rem; }
   .tool-list a:hover { background: #232b2e; }
+  .tools-sub { margin: 20px 0 2px; font-size: 1rem; }
+  .tools-hint { margin: 0; }
   @media (max-width: 420px) { .tools .follow { grid-template-columns: 1fr; justify-items: start; } .next-ride .nr-grid { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); } }
   .at-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 8px; }
   .at-sw { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
@@ -208,11 +210,15 @@
       <nav class="tool-list" aria-label="Tools">
         <a href="#" data-rs-install="rider" hidden><span>Install the Ride Studio app</span><small>Tabs for Studio, Map, Album, Plan, Workshop and Go (Base Camp is the gear on Studio)</small></a>
         <a href="https://share.garmin.com/EBsMap" target="_blank" rel="noopener"><span>Garmin MapShare ↗</span><small>Garmin's own page, the backup</small></a>
-        <a href="https://profb-1111.github.io/ride-studio/site/setup.html?worker=https%3A%2F%2Fbikepacking-feed.benej435.workers.dev#change" target="_blank" rel="noopener"><span>Change a service ↗</span><small>Switch your tracker, map, photos or recorded tracks</small></a>
-        <a href="https://github.com/ProfB-1111/bikepacking-tracker/blob/main/SETUP.md" target="_blank" rel="noopener"><span>Setup notes ↗</span><small>How this tracker is set up</small></a>
-        <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener"><span>Cloudflare ↗</span><small>Your Worker: settings, passwords, storage</small></a>
-        <a href="https://github.com/ProfB-1111/bikepacking-tracker" target="_blank" rel="noopener"><span>GitHub repository ↗</span><small>Your tracker's files, settings.js and updates</small></a>
-        <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener"><span>Google keys ↗</span><small>Only if you added Google maps or photos</small></a>
+        <a href="https://profb-1111.github.io/ride-studio/site/setup.html?worker=https%3A%2F%2Fbikepacking-feed.benej435.workers.dev#change" target="_blank" rel="noopener"><span>Switch a device or service ↗</span><small>New GPS device (Garmin inReach or SPOT), a different map (free or Google), photos from Google Drive or iCloud, or finished rides from Garmin Connect or Ride with GPS. Shows only the steps to switch; your rides stay.</small></a>
+        <a href="https://profb-1111.github.io/ride-studio/site/setup.html" target="_blank" rel="noopener"><span>Help and setup guide ↗</span><small>Every setup step, optional extras, updating, and what each page does, with Check my setup to test everything again</small></a>
+      </nav>
+      <h3 class="tools-sub">Your accounts</h3>
+      <p class="hint tools-hint">Where Ride Studio's parts live. Each opens on its own site.</p>
+      <nav class="tool-list" aria-label="Your accounts">
+        <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener"><span>Cloudflare ↗</span><small>Your Worker: its settings, secret keys and ride storage</small></a>
+        <a href="https://github.com/ProfB-1111/bikepacking-tracker" target="_blank" rel="noopener"><span>GitHub ↗</span><small>Your Ride Studio's website files, settings.js and offline map builds</small></a>
+        <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener"><span>Google Cloud ↗</span><small>Your Google key, only if you use Google maps or Drive photos</small></a>
       </nav>
       <p class="hint"><button id="btn-logout" class="back" type="button" style="font:inherit;color:var(--alt);text-decoration:underline">Sign out</button></p>
     </section>
