@@ -1,5 +1,5 @@
 // "?" help icons (js/qtip.js): each page shows its icons, hover or tap opens the words.
-import { test, expect, expectClean, KIT, SITE } from "../lib/site.mjs";
+import { test, expect, expectClean, KIT, SITE, mock } from "../lib/site.mjs";
 import { seedRide, routeLine } from "../lib/seed.mjs";
 import { NORMAL_FAILS as BASE_FAILS, TRACKER_KNOWN } from "../lib/expected.mjs";
 const NORMAL_FAILS = KIT ? BASE_FAILS : [...BASE_FAILS, ...TRACKER_KNOWN];
@@ -30,7 +30,7 @@ test.describe("signed in", () => {
     await seedRide({ kind: "live" });
     await page.goto(SITE + "studio.html");
     await expect(page.locator("#cards")).toContainText("Today at a glance");
-    for (const w of ["based on the distance and climbing", "done and left", "need your attention", "where you last checked in"]) await expect(tip(page, w)).toHaveCount(1);
+    for (const w of ["based on the distance and climbing", "done and left", "need your attention", "where you last checked in", "estimated day and days left"]) await expect(tip(page, w)).toHaveCount(1);
     const url = page.url();
     await opens(page, isMobile, "based on the distance and climbing");
     // The ? sits on a card that's a link: tapping the ? only opens the words.
@@ -38,6 +38,15 @@ test.describe("signed in", () => {
     await expect(tip(page, "done and left").locator(".qa-pop")).toBeVisible();
     expect(page.url()).toBe(url);
     expect(await tip(page, "based on the distance").locator("a").getAttribute("href")).toBe("admin.html");
+    expectClean(log, { allowFailed: NORMAL_FAILS });
+  });
+
+  test("Studio home: ? on the Day 1 card of an upcoming ride with a daily plan", async ({ page, log }) => {
+    const ride = await seedRide({ kind: "planned" });
+    await mock.admin("PUT", `/admin/rides/${ride.id}`, { dayPlan: { dist: [16000, 24000], climb: null, rest: 1, weekStart: null } });
+    await page.goto(SITE + "studio.html");
+    await expect(page.locator("#cards")).toContainText("Day 1 at a glance");
+    await expect(tip(page, "Your estimated day, based on")).toHaveCount(1);
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
