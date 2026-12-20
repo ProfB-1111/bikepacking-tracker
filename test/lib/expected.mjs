@@ -9,7 +9,5 @@ export const NORMAL_CONSOLE = [/Failed to load resource: the server responded wi
 // "Check" step reads site/settings.js, which only the kit has.
 export const TRACKER_GUIDE_FAILS = [/404 .*\/site\/settings\.js/];
 
-// KNOWN ISSUE (tracker, found 2026-12-20): studio-home.js asks the Worker for /config,
-// which only the kit's Worker has. Studio still loads, but its "signal is back" retry
-// waits for /config to answer OK, so it never reloads by itself. Remove once fixed.
-export const TRACKER_KNOWN = [/404 .*\/config$/];
+// Known issues the tests found in Evan's tracker, allowed until fixed. Empty now.
+export const TRACKER_KNOWN = [];

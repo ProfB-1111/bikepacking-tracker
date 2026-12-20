@@ -490,7 +490,9 @@
   async function load() {
     if (!API) return empty('This tracker isn\'t connected yet. Open the <a href="setup.html">setup guide</a>.');
     let cfg = null;
-    try { cfg = await getJson(`${API}/config`); } catch (e) { /* offline with nothing saved yet */ }
+    // Private maps (kit only, viewkey.js): only then ask the Worker for /config,
+    // which this tracker's Worker doesn't have.
+    if (window.trackerUnlock) { try { cfg = await getJson(`${API}/config`); } catch (e) { /* offline with nothing saved yet */ } }
     if (cfg?.private && !net.offline && window.trackerUnlock) await window.trackerUnlock(cfg);
     let rides;
     try { rides = await getJson(`${API}/rides`); } catch (e) {
@@ -936,7 +938,7 @@
       await new Promise((ok) => setTimeout(ok, i < 3 ? 8000 : 30000));
       if (!navigator.onLine) continue;
       try {
-        const r = await fetch(`${API}/config`, { cache: "no-store" });
+        const r = await fetch(`${API}/rides`, { cache: "no-store" }); // every Worker has /rides
         if (r.ok) { net.offline = false; net.savedAt = 0; S.phone = null; await load(); }
       } catch (e) { /* still no signal */ }
     }
