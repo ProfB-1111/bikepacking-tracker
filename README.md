@@ -8,7 +8,7 @@ small Cloudflare Worker. Phone-friendly, including Base Camp.
 - **Public map:** `https://profb-1111.github.io/bikepacking-tracker/site/`
 - **Admin page:** `https://profb-1111.github.io/bikepacking-tracker/site/admin.html`
 
-Setup and day-to-day use: [SETUP.md](SETUP.md).
+How-to: the [Ride Studio guide](https://profb-1111.github.io/ride-studio/site/guide/). This copy's own details and the pre-ride checklist: [SETUP.md](SETUP.md).
 
 ## How it works
 
