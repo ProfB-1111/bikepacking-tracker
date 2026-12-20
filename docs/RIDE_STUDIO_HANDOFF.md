@@ -96,11 +96,16 @@ Git identity used: `git -c user.name=ProfB-1111 -c user.email=ProfB-1111@users.n
 
 ## 7. Testing
 
-The previous chat's test harness lived in its own workspace and is **not** in
-either repo. Pattern to recreate when needed:
-- Node mock server that imports `worker/worker.js` with an in-memory KV (`get/put/delete/list`), a fake MapShare KML feed and fake Ride with GPS, listening on 127.0.0.1:8787.
-- Playwright (Python) routes `https://<name>.github.io/<repo>/…` to the repo's files on disk, and the Worker URL to the mock server; external CDNs (maplibre, pmtiles, basemaps, leaflet) served from `node_modules`; Open-Meteo and Google endpoints stubbed.
-- Check: no page errors, no 404s, phone (390 px) and desktop widths, the installed-app case (`navigator.standalone = true`), followers vs rider.
+The test harness is in this repo, in `test/` (see `test/README.md`). It tests
+this tracker by default and the kit with `RS_REPO=<kit checkout>`:
+
+    cd test && npm install && npm test                      # the tracker
+    RS_REPO=../../ride-studio npm test                      # the kit (path to its checkout)
+
+- Mock Worker (`test/mock/server.mjs`, 127.0.0.1:8787): runs the repo's `worker/worker.js` unchanged with an in-memory KV, `caches.default`, and fake MapShare/SPOT feeds; Garmin Connect, Ride with GPS, GitHub and iCloud answer "nothing here".
+- Playwright (Node, `@playwright/test`): `https://testrider.github.io/<repo>/…` served from disk, the Worker address (and the tracker's hard-coded one) sent to the mock; CDN libraries from `node_modules`; Open-Meteo, Photon, BRouter and map tiles faked; the tracker's Google Maps replaced by a Leaflet stand-in (the kit's `free-maps.js`). Any other outside request fails the test.
+- Checks: no page errors, no 404s, no sideways scroll, phone (390 px) and desktop widths, follower vs rider, installed app, live-map states, Base Camp, Workshop Export, Go somewhere, both service workers with no signal.
+- Not covered: real iPhone Safari (WebKit), real Google Maps, Garmin Connect / Ride with GPS beyond "not set up".
 
 ## 8. Current state and open items
 
