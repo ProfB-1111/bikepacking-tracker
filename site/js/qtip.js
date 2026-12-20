@@ -14,7 +14,9 @@
   const TIPS = {
     studio: [
       ["#cards h2", "Today's riding so far and where today should end, based on the distance and climbing you set in <a href=\"admin.html\">Base Camp</a>. Tap for the planner.", { match: /^Today at a glance/ }],
+      ["#cards h2", "Your estimated day, based on the daily distance and climbing you set in <a href=\"admin.html\">Base Camp</a>. Tap for the planner.", { match: /^(Tomorrow|Day \d+) at a glance/ }],
       ["#cards h2", "The whole route: done and left. Tap for the live map.", { match: /^Ride at a glance/ }],
+      [".ringrow b", "Your estimated day and days left, based on the daily distance and climbing you set in <a href=\"admin.html\">Base Camp</a>.", { first: true }],
       ["#needs > h2, #needs > b", "The things that need your attention, like an update or an expired key. Only you see this."],
       ["#wx-today .wx-row > div > b", "The weather where you last checked in. Saved, so you still see it with no signal."],
       ["#btn-gps", "No signal? Shows where you are using your phone's GPS.", { where: "after" }],
@@ -40,7 +42,7 @@
       ["button", "Moves this part out into its own file.", { match: /^Own file$/, where: "after", first: true }],
       ["h3", "Adds another route to this one's start or end.", { match: /^Merge another file into this one/ }],
       ["h2", "Where two routes cover the same ground. You can also see them on the map, highlighted in red.", { match: /^Overlaps$/ }],
-      ["h2", "Track: every turn. Route: shorter, for MapShare and turn prompts. POIs only: just the stops.", { match: /^Download$/ }],
+      ["h2", "Track: high detail. Route: course details for MapShare. POIs only: just the stops.", { match: /^Download$/ }],
       ["h2", "For syncing your devices (computer to phone, phone to computer). Export here, then Import on the other device.", { match: /^Your other devices$/ }],
     ],
     plan: [
