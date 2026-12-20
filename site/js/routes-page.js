@@ -1770,14 +1770,14 @@
       }
       await loadSendRide();
       msg.className = "hint ok";
-      const adminLink = `admin.html#ride=${encodeURIComponent(ride.id)}`;
+      const adminLink = `admin.html?from=workshop#ride=${encodeURIComponent(ride.id)}`;
       msg.innerHTML = "";
       msg.append(`${target.startsWith("rep:") ? "Replaced" : "Sent"} ${done.map((n) => `"${n}"`).join(", ")} in ${ride.name}. `);
-      if (noEle.length) msg.append(`No elevation in ${noEle.map((n) => `"${n}"`).join(", ")}: tap Add elevation on the `);
+      if (noEle.length) msg.append(`No elevation in ${noEle.map((n) => `"${n}"`).join(", ")}: open `);
       const a = document.createElement("a");
       a.href = adminLink;
-      a.textContent = noEle.length ? "Base Camp" : "Open the ride on Base Camp";
-      msg.append(a, noEle.length ? "." : "");
+      a.textContent = "Edit this ride";
+      msg.append(a, noEle.length ? " and tap Add elevation." : "");
       toast(`${done.length} route${done.length > 1 ? "s" : ""} sent to ${ride.name}`);
     } catch (err) {
       msg.className = "hint bad";

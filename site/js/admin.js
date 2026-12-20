@@ -399,8 +399,6 @@
     // Routes may arrive from the Route workshop; keep the start time in step
     // with the first route's time zone, as an upload here would.
     try { await resyncStart(); } catch (e) { /* not critical */ }
-    $("workshop-link").href = `routes.html?ride=${encodeURIComponent(id)}`;
-    $("workshop-link").hidden = fromWorkshop; // the back link already goes there
     fillForm();
     if (!$("preview-wrap").hidden) closePreview();
     renderRide();
@@ -503,8 +501,6 @@
         state.isNew = false;
         $("view-ride").classList.remove("is-new");
         history.replaceState(null, "", `${location.pathname}${location.search}#ride=${state.ride.id}`);
-        $("workshop-link").href = `routes.html?ride=${encodeURIComponent(state.ride.id)}`;
-        $("workshop-link").hidden = fromWorkshop;
       }
       state.ride = await api("PUT", `/admin/rides/${state.ride.id}`, {
         name: $("f-name").value,

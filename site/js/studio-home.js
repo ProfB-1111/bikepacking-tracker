@@ -496,7 +496,7 @@
     try { rides = await getJson(`${API}/rides`); } catch (e) {
       return empty(net.offline ? "No signal, and nothing saved on this phone yet. Open Ride Studio once with signal and it keeps the ride for offline use." : `Couldn't load your rides (${esc(e.message)}).`);
     }
-    if (!rides.length) return empty('No rides yet. Plan one in <a href="admin.html">Base Camp</a>.');
+    if (!rides.length) return empty('No rides yet. Make one in the <a href="routes.html">Workshop</a>: + New ride.');
     const st = (r) => (r.archived ? "archived" : r.startUtc && Date.parse(r.startUtc) <= Date.now() ? "live" : "planned");
     const want = new URLSearchParams(location.search).get("ride");
     const pick = rides.find((r) => r.id === want)
@@ -603,7 +603,7 @@
     setNet();
     if (!S.R) {
       $("ride-pill").hidden = true;
-      $("cards").innerHTML = `<div class="empty">This ride has no route yet. Add one in <a href="admin.html">Base Camp</a> or the <a href="routes.html">Route workshop</a>.</div>`;
+      $("cards").innerHTML = `<div class="empty">This ride has no route yet. Add one in the <a href="routes.html">Workshop</a> and Send to Public Map.</div>`;
       return;
     }
     if (ride.status === "live") renderLive();
@@ -882,7 +882,7 @@
     if (at) Object.values(at).forEach((s) => {
       const n = (s.pending || []).length;
       if (n) items.push([`${n} recorded ${n === 1 ? "ride" : "rides"} from ${s.label} waiting to be added`, "Open Base Camp ›", "admin.html"]);
-      if (s.error && s.connected !== false) items.push([`${s.label}: ${s.error}`, "How to fix ›", "setup.html#autotrack"]);
+      if (s.error && s.connected !== false) items.push([`${s.label}: ${s.error}`, "How to fix ›", "https://profb-1111.github.io/ride-studio/site/setup.html#autotrack"]);
     });
     const newer = (x, y) => { const a = String(x).split(".").map(Number), b = String(y).split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
     if (mine && latest && newer(latest.version, mine.version)) items.push([`Update available: version ${latest.version}`, "Open Base Camp ›", "admin.html"]);
