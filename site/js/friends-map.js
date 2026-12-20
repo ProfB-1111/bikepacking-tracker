@@ -161,8 +161,8 @@
     const open = state()?.url;
     sheet.innerHTML = `<h2><span>Friends' rides</span><button type="button" class="x" aria-label="Close">✕</button></h2>
       <p class="sub">Their live map or photo album, right here, just as it looks in a browser.</p>
+      ${friends.length ? "" : `<p class="sub">No friends added yet.</p>`}
       <div class="fm-list">
-        <div class="fm-row"><button type="button" class="fm-pick" data-mine aria-current="${!open}">${PAGE === "album" ? "My album" : "My map"}<small>Your own ride</small></button></div>
         ${friends.map((f, i) => `<div class="fm-row"><button type="button" class="fm-pick" data-i="${i}" aria-current="${open === f.url}">${esc(f.name)}<small>${esc(host(f.url))}</small></button>${editing ? `<button type="button" class="fm-del" data-del="${i}">Remove</button>` : ""}</div>`).join("")}
       </div>
       ${api && pw ? `<form class="fm-add">
@@ -173,7 +173,6 @@
       </form>` : `<p class="sub">To add friends, sign in on <a href="admin.html" style="color:#ffb68f">Base Camp</a> on this device.</p>`}
       <p class="fm-msg" aria-live="polite"></p>`;
     sheet.querySelector(".x").addEventListener("click", () => sheet.close());
-    sheet.querySelector("[data-mine]").addEventListener("click", mine);
     sheet.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { sheet.close(); show(Number(b.dataset.i), state()?.kind || PAGE); }));
     sheet.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => save(friends.filter((_, i) => i !== Number(b.dataset.del)), "Removed.")));
     sheet.querySelector("[data-edit]")?.addEventListener("click", () => { editing = !editing; render(); });
