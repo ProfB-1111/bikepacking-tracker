@@ -33,6 +33,40 @@ test.describe("signed in", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
+  test("Base Camp: planner map with signal, and the Map Tiles note", async ({ page }) => {
+    if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" });
+    await seedRide();
+    // Google refuses the key's Map Tiles: the kit shows the set-up note.
+    await page.route("https://tile.googleapis.com/v1/createSession**", (route) => route.fulfill({ status: 403, body: JSON.stringify({ error: { message: "Map Tiles API has not been used" } }), headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }));
+    await page.goto(SITE + "admin.html");
+    const box = page.locator("#plan-map");
+    await expect(box).toBeVisible();
+    await expect(box.locator('[data-basemap="google"]')).toHaveClass(KIT ? "" : "on");
+    if (KIT) {
+      await expect(page.locator("#plan-map-note")).toBeVisible();
+      await expect(page.locator("#plan-map-note a")).toHaveAttribute("href", "guide/planner-google.html");
+    } else await expect(page.locator("#plan-map-note")).toHaveCount(0);
+    await box.screenshot({ path: test.info().outputPath("plan-map.png") });
+    // The choice is the planner's: OpenStreetMap hides its Google note there.
+    await box.locator('[data-basemap="osm"]').click();
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem("ridePlanner.v1"))).basemap).toBe("osm");
+    await page.goto(SITE + "plan/");
+    await expect(page.locator("#map-choice")).toBeHidden();
+    await page.goto(SITE + "admin.html");
+    await page.locator('#plan-map [data-basemap="google"]').click();
+    await page.goto(SITE + "plan/");
+    await expect(page.locator("#map-choice")).toBeVisible();
+    await expect(page.locator("#map-choice button")).toHaveCount(0);
+    if (KIT) {
+      // Once Map Tiles works, the note goes away.
+      await page.unroute("https://tile.googleapis.com/v1/createSession**");
+      await page.evaluate(() => localStorage.removeItem("plan.gsession"));
+      await page.goto(SITE + "admin.html");
+      await expect(page.locator("#plan-map")).toBeVisible();
+      await expect(page.locator("#plan-map-note")).toBeHidden();
+    }
+  });
+
   test("Base Camp: make the map private, then public again", async ({ page }) => {
     test.skip(!KIT, "private maps are kit only");
     await seedRide();

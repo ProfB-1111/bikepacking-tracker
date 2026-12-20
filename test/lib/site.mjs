@@ -93,6 +93,13 @@ export async function installRoutes(context, log) {
     }
     // Tracker pages load Google Maps with their own key: a Leaflet stand-in instead.
     if (host === "maps.googleapis.com" && url.pathname === "/maps/api/js") return route.fulfill({ body: googleMapsJs(url), headers: { "Content-Type": "text/javascript" } });
+    // Google's map in the planner (Map Tiles API): a session, blank tiles, credits.
+    if (host === "tile.googleapis.com") {
+      if (url.pathname === "/v1/createSession") return jsonBody(route, { session: "test-session", expiry: String(Math.floor(Date.now() / 1000) + 86400), tileWidth: 256, tileHeight: 256, imageFormat: "png" });
+      if (url.pathname.startsWith("/v1/2dtiles/")) return route.fulfill({ body: PNG, headers: { "Content-Type": "image/png", "Access-Control-Allow-Origin": "*" } });
+      if (url.pathname === "/tile/v1/viewport") return jsonBody(route, { copyright: "Map data ©2026 Google" });
+    }
+    if (host === "maps.gstatic.com") return route.fulfill({ body: PNG, headers: { "Content-Type": "image/png" } });
     if (host === "fonts.googleapis.com" || host === "fonts.gstatic.com") return route.fulfill({ body: "", headers: { "Content-Type": "text/css" } });
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     log.unexpected.push(`${req.method()} ${req.url()}`);

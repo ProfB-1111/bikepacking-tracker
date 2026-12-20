@@ -182,7 +182,9 @@
   // always; offline saving is OpenStreetMap only (Google's map can't be kept).
   const GOOGLE_KEY = "AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg";
   const G = { session: null, shown: false, failed: false, attribTimer: 0 };
-  const wantGoogle = () => !!GOOGLE_KEY && prefs().basemap === "google" && navigator.onLine && !S.preview && !G.failed;
+  // Google or OpenStreetMap while there's signal, chosen in Base Camp (same prefs).
+  const basemapPref = () => prefs().basemap || "google";
+  const wantGoogle = () => !!GOOGLE_KEY && basemapPref() === "google" && navigator.onLine && !S.preview && !G.failed;
   async function googleSession() {
     try {
       const c = JSON.parse(localStorage.getItem("plan.gsession") || "null");
@@ -1302,14 +1304,10 @@
     setNet();
     window.addEventListener("online", () => { setNet(); if (S.ride) loadRide(S.ride.id); });
     window.addEventListener("offline", () => { setNet(); if (S.ride) renderRouteList(); if (G.shown && S.ride) setBasemap(); });
-    // Map with signal: OpenStreetMap or Google (only offered with a Google key).
+    // Map with signal: the note shows when the planner uses Google's map
+    // (picked in Base Camp → Tools and settings).
     const mc = $("map-choice");
-    if (mc && GOOGLE_KEY) {
-      mc.hidden = false;
-      const show = () => mc.querySelectorAll("[data-basemap]").forEach((b) => b.classList.toggle("on", (prefs().basemap || "osm") === b.dataset.basemap));
-      show();
-      mc.querySelectorAll("[data-basemap]").forEach((b) => b.addEventListener("click", () => { prefs({ basemap: b.dataset.basemap }); G.failed = false; show(); if (S.ride) setBasemap(); }));
-    }
+    if (mc) mc.hidden = !(GOOGLE_KEY && basemapPref() === "google");
     try {
       const cfg = await cachedJson("../../data/trips.json");
       if (cfg.feedProxy) S.api = cfg.feedProxy.replace(/\/$/, "");
