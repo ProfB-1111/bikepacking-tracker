@@ -1,0 +1,63 @@
+# Ride Studio tests
+
+A mock Cloudflare Worker plus Playwright tests for the site. Not part of the
+site: nothing here is loaded by any page.
+
+## Run
+
+```sh
+cd test
+npm install                # once: Playwright + the map libraries the pages load from CDNs
+npx playwright install chromium   # once, if this machine has no Playwright browser yet
+npm test                   # all tests, phone (390 px) and desktop widths
+npx playwright test specs/live-map.spec.mjs --project=phone   # some of them
+```
+
+This tests the repo it sits in (Evan's tracker). To test the kit, point it
+at a checkout of `ride-studio`: `RS_REPO=/path/to/ride-studio npm test`.
+Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
+
+## How it works
+
+- **Mock Worker** (`mock/server.mjs`, port 8787, started by Playwright): runs
+  `worker/worker.js` unchanged in Node, with an in-memory KV (`RIDES`),
+  an in-memory `caches.default`, and fake outside services (`mock/upstreams.mjs`):
+  a MapShare KML feed and SPOT feed built from test positions; Garmin Connect,
+  Ride with GPS, GitHub and iCloud answer "nothing here". Any other outside
+  call is refused and listed at `GET /__mock/calls`.
+  Its admin password is `test-admin-pw` (fake, only for the mock).
+  Run it alone with `npm run mock` and point a browser's `settings.js` at it
+  to click around.
+- **Browser** (`lib/site.mjs`): `https://testrider.github.io/<repo>/…`
+  is served from the files on disk. The Worker address the pages use
+  (kit: a `settings.js` written by the test; tracker: `data/trips.json` with
+  `feedProxy`, plus the address written into `studio-home.js` and `plan.js`)
+  goes to the mock, never to a real Worker.
+- **Google Maps** (tracker pages load it with their own key): replaced by
+  Leaflet plus the kit's `free-maps.js` (copy in `lib/vendor/`), which gives
+  the same small part of `google.maps`. Places search always finds "Testville".
+  jsDelivr / cdnjs files come from `node_modules`; map tiles, fonts,
+  Open-Meteo, Photon and BRouter are faked (`lib/fakes.mjs`). Any other
+  outside request fails the test.
+- Each test starts with an empty Worker; `lib/seed.mjs` makes a ride (live,
+  upcoming or finished) with two routes and pings through the Worker's own
+  admin API.
+- Options per test: `test.use({ who: "rider" })` (signed in to Base Camp) or
+  `"follower"`; `test.use({ standalone: true })` for the installed app.
+  `network(false)` / `network(true)` turns the signal off and on.
+
+## What's covered
+
+| File | Checks |
+|---|---|
+| `specs/smoke.spec.mjs` | Every page and guide page opens for follower and rider: no script errors, no 404s, no unstubbed outside calls, no sideways scroll |
+| `specs/live-map.spec.mjs` | Live map states (riding, no recent update, done for today, waiting, upcoming, finished, no rides), track and route drawn, profile, weather, private tracker lock, album, follower app tabs |
+| `specs/rider-pages.spec.mjs` | Studio home cards, Base Camp sign-in and daily plan, Workshop GPX + Export, Friends' rides, Go somewhere search → route → GPX |
+| `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
+
+Known issues the tests found are listed in `lib/expected.mjs` (allowed so the
+suite stays green; remove each once fixed).
+
+Known gaps: WebKit (real iPhone Safari) isn't run; Google Maps mode isn't
+covered (needs a key); Garmin Connect / Ride with GPS / one-tap updates are
+only checked as far as "not set up".
