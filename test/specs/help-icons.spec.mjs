@@ -74,7 +74,7 @@ test.describe("signed in", () => {
     await expect(page.locator("#files")).toContainText("two-parts");
     // Open the file for editing: Parts shows there.
     await page.locator("#files").getByText("two-parts").first().click();
-    for (const w of ["stay on this device", "Tap this, then the map", "Adds hills", "Moves this part out", "start or end", "highlighted in red", "POIs only: just the stops", "For syncing your devices"]) await expect(tip(page, w), w).toHaveCount(1);
+    for (const w of ["stay on this device", "Tap this, then the map", "Adds hills", "Moves this part out", "start or end", "highlighted in red", "Route: course details for MapShare", "For syncing your devices"]) await expect(tip(page, w), w).toHaveCount(1);
     await opens(page, isMobile, "For syncing your devices");
     // The Send buttons keep their own ? (not doubled).
     await expect(page.locator(".qtip")).toHaveCount(2);
