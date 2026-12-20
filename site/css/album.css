@@ -44,3 +44,11 @@ body { background: var(--bg); color: var(--text); font: 15px/1.4 var(--font); di
   #map { flex: 1; height: auto; }
   #pf { height: 170px; }
 }
+
+/* Phone, with the Feedback button (rider only; it sits under the profile):
+   photo and map fill the screen, the button is just below, reached by scrolling. */
+@media (max-width: 899px) {
+  html.rs-fb-on, html.rs-fb-on body { height: auto; }
+  html.rs-fb-on body { overflow: visible; min-height: calc(100vh + 68px); min-height: calc(100dvh + 68px); }
+  html.rs-fb-on .alayout { flex: 1 0 0; }
+}
