@@ -1,11 +1,14 @@
 /**
- * friends-map.js — "Friends' maps" on the Map tab, for the rider only.
+ * friends-map.js — "Friends' rides" on the Map and Album tabs, for the
+ * rider only.
  *
  * Other riders share their live map as a link. Add it here once (a name and
- * the link) and pick it from Friends' maps: their map opens inside this
- * Map tab exactly as it does in a browser (their own page, from their own
- * site, so their photos, map style and live updates all work). "My map"
- * goes back.
+ * the link) and pick it from Friends' rides: their map or their photo album
+ * opens inside this tab exactly as it does in a browser (their own pages,
+ * from their own site, so their photos, map style and live updates all
+ * work). Map | Album switches between the two; "Mine" goes back. While a
+ * friend's ride is showing, the bar, frame and tab bar take a muted violet
+ * tint so it's clear this isn't your own ride.
  *
  * The list is kept on this rider's Worker (GET/PUT /admin/friends, admin
  * sign-in from Base Camp), so phone and computer share it; a copy stays on
@@ -24,6 +27,11 @@
   let friends = (() => { try { return JSON.parse(ls.get("friends.list") || "[]"); } catch (e) { return []; } })();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+  const PAGE = /album\.html$/.test(location.pathname) ? "album" : "map";
+  const KEY = `fm.${PAGE}`; // what this tab shows: { url, kind }
+  // Their album sits beside their map: …/site/ → …/site/album.html (same ride).
+  const albumOf = (u) => { try { const m = new URL(u); const a = new URL("album.html", m); const ride = m.searchParams.get("ride"); if (ride) a.searchParams.set("ride", ride); return a.href; } catch (e) { return u; } };
+  const state = () => { try { return JSON.parse(ss.get(KEY) || "null"); } catch (e) { return null; } };
 
   async function call(method, body) {
     const res = await fetch(`${api}/admin/friends`, { method, cache: "no-store", headers: { Authorization: `Bearer ${pw}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -57,55 +65,76 @@
     .fm-btns button { font: 600 14px system-ui, sans-serif; min-height: 40px; border-radius: 9px; border: 1px solid #3a4448; background: #1d262a; color: #eef0ea; padding: 0 14px; cursor: pointer; }
     .fm-btns .go { background: #ff6a2b; border-color: #ff6a2b; color: #1a0f08; }
     .fm-msg { font-size: .85rem; color: #ffcf7a; min-height: 1.2em; margin: 0; }
-    .fm-view { position: fixed; left: 0; right: 0; top: 0; bottom: var(--rs-tabs-h, 0px); z-index: 2147482000; display: flex; flex-direction: column; background: #0e1714; }
+    .fm-view { position: fixed; left: 0; right: 0; top: 0; bottom: var(--rs-tabs-h, 0px); z-index: 2147482000; display: flex; flex-direction: column; background: #2a2548; padding: 0 4px 4px; box-sizing: border-box; }
     .fm-view[hidden] { display: none; }
-    .fm-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 10px 6px; background: #0e1714; border-bottom: 1px solid #22332c; color: #eef0ea; font: 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    .fm-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+    .fm-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 6px 6px; background: #2a2548; color: #eef0ea; font: 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .fm-bar .who { flex: 1 1 100%; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .fm-bar .tag { flex: none; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .02em; color: #2a2548; background: #c9c1ff; border-radius: 999px; padding: 4px 8px; }
+    .fm-seg { display: inline-flex; border: 1px solid #5a5190; border-radius: 999px; overflow: hidden; margin-right: auto; }
+    .fm-bar .fm-seg button { border: 0; border-radius: 0; background: transparent; color: #cfc9f2; }
+    .fm-bar .fm-seg button[aria-pressed="true"] { background: #c9c1ff; color: #2a2548; }
+    html.fm-friend .rs-tabs { background: #2a2548 !important; border-top-color: #4b437e !important; }
+    .fm-bar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
     .fm-bar b small { font-weight: 400; color: #9fb0a8; margin-left: 6px; }
-    .fm-bar button, .fm-bar a { flex: none; font: 600 13px system-ui, sans-serif; min-height: 36px; display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid #3a4448; background: #1d262a; color: #eef0ea; padding: 0 12px; cursor: pointer; text-decoration: none; }
+    .fm-bar button, .fm-bar a { flex: none; font: 600 13px system-ui, sans-serif; min-height: 36px; display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid #5a5190; background: #383163; color: #eef0ea; padding: 0 12px; cursor: pointer; text-decoration: none; }
     .fm-bar .mine { background: #ff6a2b; border-color: #ff6a2b; color: #1a0f08; }
-    .fm-view iframe { flex: 1; width: 100%; border: 0; background: #0e1714; }
+    .fm-view iframe { flex: 1; width: 100%; border: 0; border-radius: 6px; background: #0e1714; }
+    .abar .fm-open { margin-left: auto; color: #cfd8d3; font-size: 14px; white-space: nowrap; }
     @media (max-width: 420px) { .fm-bar .ext { display: none; } }
   `;
   document.head.appendChild(css);
 
   // ---------- the button on the map page ----------
   function addButton() {
-    const links = document.querySelector(".toplinks");
-    if (!links || links.querySelector(".fm-open")) return;
+    const host = PAGE === "album" ? document.querySelector(".abar") : document.querySelector(".toplinks");
+    if (!host || host.querySelector(".fm-open")) return;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "fm-open";
-    b.textContent = "Friends' maps";
+    b.textContent = "Friends' rides";
     b.addEventListener("click", openSheet);
-    links.prepend(b);
+    PAGE === "album" ? host.append(b) : host.prepend(b);
   }
 
   // ---------- a friend's map, full screen above the tabs ----------
+  // The phone's status bar follows along (theme colour).
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const own = meta?.content;
+  const tint = (c) => { if (meta) meta.content = c || own; };
   let view = null;
-  function show(i) {
+  function show(i, kind) {
     const f = friends[i];
     if (!f) return mine();
+    kind = kind || state()?.kind || PAGE;
     if (!view) {
       view = document.createElement("div");
       view.className = "fm-view";
-      view.innerHTML = `<div class="fm-bar"><b></b><button type="button" class="pick">Friends</button><a class="ext" target="_blank" rel="noopener">Open ↗</a><button type="button" class="mine">My map</button></div><iframe title="Friend's map" allow="geolocation; fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+      view.innerHTML = `<div class="fm-bar"><div class="who"><span class="tag">Friend's ride</span><b></b></div><div class="fm-seg" role="group" aria-label="Show"><button type="button" data-k="map">Map</button><button type="button" data-k="album">Album</button></div><button type="button" class="pick">Friends</button><a class="ext" target="_blank" rel="noopener">Open ↗</a><button type="button" class="mine"></button></div><iframe title="Friend's ride" allow="geolocation; fullscreen"></iframe>`;
       view.querySelector(".pick").addEventListener("click", openSheet);
       view.querySelector(".mine").addEventListener("click", mine);
+      view.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { const st = state(); const j = friends.findIndex((x) => x.url === st?.url); if (j >= 0) show(j, b.dataset.k); }));
       document.body.appendChild(view);
     }
-    view.querySelector("b").innerHTML = `${esc(f.name)}'s map<small>${esc(host(f.url))}</small>`;
-    view.querySelector(".ext").href = f.url;
+    const url = kind === "album" ? albumOf(f.url) : f.url;
+    view.querySelector("b").innerHTML = `${esc(f.name)}'s ${kind === "album" ? "photo album" : "map"}`;
+    view.querySelector(".mine").textContent = PAGE === "album" ? "My album" : "My map";
+    view.querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === kind)));
+    view.querySelector(".ext").href = url;
     const frame = view.querySelector("iframe");
-    if (frame.dataset.src !== f.url) { frame.src = f.url; frame.dataset.src = f.url; }
+    frame.title = `${f.name}'s ${kind === "album" ? "photo album" : "map"}`;
+    if (frame.dataset.src !== url) { frame.src = url; frame.dataset.src = url; }
     view.hidden = false;
+    document.documentElement.classList.add("fm-friend");
+    tint("#2a2548");
     document.documentElement.style.overflow = "hidden";
-    ss.set("fm.open", f.url);
+    ss.set(KEY, JSON.stringify({ url: f.url, kind }));
   }
   function mine() {
     if (view) { view.hidden = true; const fr = view.querySelector("iframe"); fr.src = "about:blank"; fr.dataset.src = ""; }
+    document.documentElement.classList.remove("fm-friend");
+    tint(null);
     document.documentElement.style.overflow = "";
-    ss.set("fm.open", null);
+    ss.set(KEY, null);
     sheet?.open && sheet.close();
   }
 
@@ -129,23 +158,23 @@
   }
   function say(t) { const m = sheet?.querySelector(".fm-msg"); if (m) m.textContent = t; }
   function render() {
-    const open = ss.get("fm.open");
-    sheet.innerHTML = `<h2><span>Friends' maps</span><button type="button" class="x" aria-label="Close">✕</button></h2>
-      <p class="sub">Their live map, here in your Map tab, just as it looks in a browser.</p>
+    const open = state()?.url;
+    sheet.innerHTML = `<h2><span>Friends' rides</span><button type="button" class="x" aria-label="Close">✕</button></h2>
+      <p class="sub">Their live map or photo album, right here, just as it looks in a browser.</p>
       <div class="fm-list">
-        <div class="fm-row"><button type="button" class="fm-pick" data-mine aria-current="${!open}">My map<small>Your own ride</small></button></div>
+        <div class="fm-row"><button type="button" class="fm-pick" data-mine aria-current="${!open}">${PAGE === "album" ? "My album" : "My map"}<small>Your own ride</small></button></div>
         ${friends.map((f, i) => `<div class="fm-row"><button type="button" class="fm-pick" data-i="${i}" aria-current="${open === f.url}">${esc(f.name)}<small>${esc(host(f.url))}</small></button>${editing ? `<button type="button" class="fm-del" data-del="${i}">Remove</button>` : ""}</div>`).join("")}
       </div>
       ${api && pw ? `<form class="fm-add">
         <label>Their name<input name="name" maxlength="40" autocomplete="off" placeholder="e.g. Sarah"></label>
         <label>Their map link<input name="url" inputmode="url" autocomplete="off" placeholder="https://…github.io/…/site/"></label>
-        <p class="sub" style="margin:0">The link they share for their map (it opens their live map in a browser).</p>
+        <p class="sub" style="margin:0">The link they share for their map (it opens their live map in a browser). Their album comes with it.</p>
         <div class="fm-btns"><button type="submit" class="go">Add friend</button>${friends.length ? `<button type="button" data-edit>${editing ? "Done" : "Remove a friend"}</button>` : ""}</div>
       </form>` : `<p class="sub">To add friends, sign in on <a href="admin.html" style="color:#ffb68f">Base Camp</a> on this device.</p>`}
       <p class="fm-msg" aria-live="polite"></p>`;
     sheet.querySelector(".x").addEventListener("click", () => sheet.close());
     sheet.querySelector("[data-mine]").addEventListener("click", mine);
-    sheet.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { sheet.close(); show(Number(b.dataset.i)); }));
+    sheet.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { sheet.close(); show(Number(b.dataset.i), state()?.kind || PAGE); }));
     sheet.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => save(friends.filter((_, i) => i !== Number(b.dataset.del)), "Removed.")));
     sheet.querySelector("[data-edit]")?.addEventListener("click", () => { editing = !editing; render(); });
     sheet.querySelector(".fm-add")?.addEventListener("submit", (e) => {
@@ -158,7 +187,7 @@
       try { url = new URL(url).href; } catch (err) { return say("That doesn't look like a web address."); }
       if (!/^https:/.test(url)) return say("The link needs to start with https://");
       if (friends.some((f) => f.url === url)) return say(`${name} is already on your list.`);
-      save([...friends, { name, url }], `✓ ${name} added. Tap their name to see their map.`);
+      save([...friends, { name, url }], `✓ ${name} added. Tap their name to see their ${PAGE === "album" ? "album" : "map"}.`);
     });
   }
   async function save(list, ok) {
@@ -166,7 +195,7 @@
     try {
       friends = await call("PUT", list);
       keep();
-      const open = ss.get("fm.open");
+      const open = state()?.url;
       if (open && !friends.some((f) => f.url === open)) { mine(); openSheet(); }
       render();
       say(ok);
@@ -176,10 +205,10 @@
   // ---------- start ----------
   const start = () => {
     addButton();
-    // Back on the Map tab after another tab: the friend's map that was open.
-    const open = ss.get("fm.open");
-    const i = friends.findIndex((f) => f.url === open);
-    if (i >= 0) show(i);
+    // Back on this tab after another one: the friend's ride that was showing.
+    const st = state();
+    const i = friends.findIndex((f) => f.url === st?.url);
+    if (i >= 0) show(i, st.kind);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
