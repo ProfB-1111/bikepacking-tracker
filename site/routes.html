@@ -49,7 +49,7 @@
         <div id="ride-ui" hidden>
           <div class="ride-pick"><select id="send-ride" aria-label="Pick a ride"></select><a id="btn-new-ride" class="btn add" href="admin.html?from=workshop#new">+ New ride</a></div>
           <p class="hint ride-facts" id="ride-facts"></p>
-          <a id="ride-edit" class="btn ride-edit" href="admin.html">Edit this ride ›<small>Name, start date, photos, GPS interval, routes on the tracker, recorded tracks, status, delete</small></a>
+          <a id="ride-edit" class="btn ride-edit" href="admin.html">Edit this ride ›<small>Name, start date, photos, GPS interval, routes on the map, recorded tracks, status, delete</small></a>
         </div>
       </section>
 
@@ -108,7 +108,7 @@
       <p class="hint small" id="fmt-info"></p>
       <p class="hint small" id="folder-info"></p>
 
-      <h2>Send to the tracker</h2>
+      <h2>Send to Public Map</h2>
       <p class="hint send-what">Put the routes you've worked on here onto a ride: they show on its live map, and the planner and Go page use them. POI files go to the planner as points of interest.</p>
       <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">Base Camp</a> on this device first, then come back here.</p>
       <div id="send-form" class="send" hidden>
@@ -121,13 +121,13 @@
         <p class="hint" id="send-msg"></p>
       </div>
       <h2>Your other devices</h2>
-      <p class="hint">The Workshop keeps its files on this device. To carry on somewhere else, save them to your tracker here, then get them on the other device. Each save replaces the last one.</p>
+      <p class="hint">The Workshop keeps its files on this device. To carry on somewhere else, export (save) them here, then import (load) them on the other device. Each export replaces the previous one, and an import replaces the files on that device.</p>
       <p class="hint" id="sync-signin" hidden>Sign in on <a href="admin.html">Base Camp</a> on this device first.</p>
       <div id="sync-ui" hidden>
         <p class="hint sync-state" id="sync-state">Checking…</p>
         <div class="row">
-          <button id="btn-sync-up" type="button">Save to my tracker</button>
-          <button id="btn-sync-down" type="button">Get from my tracker</button>
+          <button id="btn-sync-up" type="button">Export</button>
+          <button id="btn-sync-down" type="button">Import</button>
         </div>
         <p class="hint" id="sync-msg" aria-live="polite"></p>
       </div>
@@ -152,7 +152,7 @@
 
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612200755"></script>
+  <script src="js/routes-page.js?v=202612200815"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>

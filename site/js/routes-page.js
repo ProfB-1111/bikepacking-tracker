@@ -1537,7 +1537,7 @@
     });
   }
 
-  // ---------- send to the tracker ----------
+  // ---------- send to Public Map ----------
   // Uses Base Camp's sign-in on this device (same site), so routes go
   // straight into a ride without downloading and re-uploading.
 
@@ -1567,7 +1567,7 @@
     const el = $("sync-state");
     try {
       T.meta = await tapi("GET", "/admin/workshop", undefined, { meta: "1" });
-      el.textContent = T.meta ? `Saved on your tracker ${ago(T.meta.savedAt)} from a ${T.meta.device || "device"}: ${T.meta.files} file${T.meta.files === 1 ? "" : "s"}, ${T.meta.pois} POI${T.meta.pois === 1 ? "" : "s"}.` : "Nothing saved on your tracker yet.";
+      el.textContent = T.meta ? `Last export: ${ago(T.meta.savedAt)}, from a ${T.meta.device || "device"}: ${T.meta.files} file${T.meta.files === 1 ? "" : "s"}, ${T.meta.pois} POI${T.meta.pois === 1 ? "" : "s"}.` : "Nothing exported yet.";
       $("btn-sync-down").disabled = !T.meta;
     } catch (e) {
       T.meta = undefined;
@@ -1585,18 +1585,18 @@
   }
   async function syncUp() {
     const btn = $("btn-sync-up"), msg = $("sync-msg");
-    if (T.meta && !armSync(btn, `Replace the copy from ${ago(T.meta.savedAt)}? Tap again`)) return;
+    if (T.meta && !armSync(btn, `Replace the export from ${ago(T.meta.savedAt)}? Tap again`)) return;
     btn.disabled = true;
     msg.className = "hint";
-    msg.textContent = "Saving…";
+    msg.textContent = "Exporting…";
     try {
       const body = JSON.stringify({ v: 1, files: packFiles(), pois: W.pois || [] });
       const res = await fetch(`${T.api}/admin/workshop?${new URLSearchParams({ device: deviceName(), files: W.files.length, pois: (W.pois || []).length })}`, { method: "PUT", headers: { Authorization: `Bearer ${T.pw}`, "Content-Type": "application/json" }, body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
-      msg.textContent = `✓ Saved ${W.files.length} file${W.files.length === 1 ? "" : "s"}. On your other device, open the Workshop and tap Get from my tracker.`;
+      msg.textContent = `✓ Exported ${W.files.length} file${W.files.length === 1 ? "" : "s"}. On your other device, open the Workshop and tap Import.`;
       await syncState();
-    } catch (e) { msg.className = "hint bad"; msg.textContent = `Not saved: ${e.message}`; }
+    } catch (e) { msg.className = "hint bad"; msg.textContent = `Not exported: ${e.message}`; }
     btn.disabled = false;
   }
   async function syncDown() {
@@ -1604,7 +1604,7 @@
     if (W.files.length && !armSync(btn, `Replace the ${W.files.length} file${W.files.length === 1 ? "" : "s"} on this device? Tap again`)) return;
     btn.disabled = true;
     msg.className = "hint";
-    msg.textContent = "Getting…";
+    msg.textContent = "Importing…";
     try {
       const res = await fetch(`${T.api}/admin/workshop`, { headers: { Authorization: `Bearer ${T.pw}` }, cache: "no-store" });
       const data = await res.json().catch(() => ({}));
@@ -1619,9 +1619,9 @@
       save();
       renderAll(true);
       rideFacts();
-      msg.textContent = `✓ This device now has the ${W.files.length} file${W.files.length === 1 ? "" : "s"} saved ${T.meta ? ago(T.meta.savedAt) : ""}.`;
-      toast("Workshop replaced", 6000, () => { W.files = before.files; W.pois = before.pois; W.seq = before.seq; save(); renderAll(true); rideFacts(); msg.textContent = "Put back what this device had."; });
-    } catch (e) { msg.className = "hint bad"; msg.textContent = `Not loaded: ${e.message}`; }
+      msg.textContent = `✓ Imported ${W.files.length} file${W.files.length === 1 ? "" : "s"} (exported ${T.meta ? ago(T.meta.savedAt) : "earlier"}).`;
+      toast("Imported: this device's files replaced", 6000, () => { W.files = before.files; W.pois = before.pois; W.seq = before.seq; save(); renderAll(true); rideFacts(); msg.textContent = "Put back what this device had."; });
+    } catch (e) { msg.className = "hint bad"; msg.textContent = `Not imported: ${e.message}`; }
     btn.disabled = false;
   }
 
@@ -1671,7 +1671,7 @@
     box.textContent = [
       r.archived ? "Finished" : live ? "Live now" : "Planned",
       r.startDate ? `${live || r.archived ? "Started" : "Starts"} ${day(r.startDate)}` : "No start date yet",
-      (r.routes || []).length ? `On the tracker: ${mains} main${alts ? `, ${alts} alternate` : ""} route${mains + alts === 1 ? "" : "s"}` : "No routes on the tracker yet",
+      (r.routes || []).length ? `On the map: ${mains} main${alts ? `, ${alts} alternate` : ""} route${mains + alts === 1 ? "" : "s"}` : "No routes on the map yet",
       `${mine} file${mine === 1 ? "" : "s"} here`,
     ].join(" · ");
   }
