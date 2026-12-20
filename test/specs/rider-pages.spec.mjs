@@ -83,6 +83,30 @@ test.describe("signed in", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
+  test("Workshop: a new POI's Save button closes its card", async ({ page, log }) => {
+    await seedRide();
+    await page.goto(SITE + "routes.html");
+    await expect(page.locator("#ride-ui")).toBeVisible();
+    await page.locator("#btn-add-poi").click();
+    await page.locator("#map").click({ position: { x: 60, y: 60 } });
+    const card = page.locator(".poi.open");
+    await expect(card).toHaveCount(1);
+    await card.locator(".poi-title").fill("Water tap");
+    await card.locator("textarea").fill("Behind the church");
+    // Tapped straight from the field being typed in: one tap is enough.
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".poi.open")).toHaveCount(0);
+    await expect(page.locator(".poi-edit")).toHaveCount(0);
+    await expect(page.locator("#toast")).toContainText('Saved "Water tap"');
+    await expect(page.locator(".poi .pt b").first()).toHaveText("Water tap");
+    // Still there after a reload.
+    await page.reload();
+    await expect(page.locator(".poi .pt b").first()).toHaveText("Water tap");
+    await page.locator(".poi .pt").first().click();
+    await expect(page.locator(".poi.open textarea")).toHaveValue("Behind the church");
+    expectClean(log, { allowFailed: NORMAL_FAILS });
+  });
+
   test("Map tab: Friends' rides list is kept on the Worker", async ({ page }) => {
     await seedRide();
     await mock.admin("PUT", "/admin/friends", [{ name: "Sam", url: "https://sam.github.io/ride-studio/site/" }]);
