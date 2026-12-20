@@ -33,38 +33,29 @@ test.describe("signed in", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
-  test("Base Camp: planner map with signal, and the Map Tiles note", async ({ page }) => {
+  test("Planner: Google's map with signal, or the Map Tiles set-up note", async ({ page }) => {
     if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" });
-    await seedRide();
-    // Google refuses the key's Map Tiles: the kit shows the set-up note.
+    const ride = await seedRide();
+    // No toggle anywhere: Base Camp has no planner map setting.
+    await page.goto(SITE + "admin.html");
+    await expect(page.locator("#ride-cards")).toContainText(ride.name);
+    await expect(page.locator("#plan-map")).toHaveCount(0);
+    // Google refuses the key's Map Tiles: the planner offers the guide.
     await page.route("https://tile.googleapis.com/v1/createSession**", (route) => route.fulfill({ status: 403, body: JSON.stringify({ error: { message: "Map Tiles API has not been used" } }), headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }));
-    await page.goto(SITE + "admin.html");
-    const box = page.locator("#plan-map");
-    await expect(box).toBeVisible();
-    await expect(box.locator('[data-basemap="google"]')).toHaveClass(KIT ? "" : "on");
-    if (KIT) {
-      await expect(page.locator("#plan-map-note")).toBeVisible();
-      await expect(page.locator("#plan-map-note a")).toHaveAttribute("href", "guide/planner-google.html");
-    } else await expect(page.locator("#plan-map-note")).toHaveCount(0);
-    await box.screenshot({ path: test.info().outputPath("plan-map.png") });
-    // The choice is the planner's: OpenStreetMap hides its Google note there.
-    await box.locator('[data-basemap="osm"]').click();
-    expect(JSON.parse(await page.evaluate(() => localStorage.getItem("ridePlanner.v1"))).basemap).toBe("osm");
-    await page.goto(SITE + "plan/");
-    await expect(page.locator("#map-choice")).toBeHidden();
-    await page.goto(SITE + "admin.html");
-    await page.locator('#plan-map [data-basemap="google"]').click();
-    await page.goto(SITE + "plan/");
-    await expect(page.locator("#map-choice")).toBeVisible();
-    await expect(page.locator("#map-choice button")).toHaveCount(0);
-    if (KIT) {
-      // Once Map Tiles works, the note goes away.
-      await page.unroute("https://tile.googleapis.com/v1/createSession**");
-      await page.evaluate(() => localStorage.removeItem("plan.gsession"));
-      await page.goto(SITE + "admin.html");
-      await expect(page.locator("#plan-map")).toBeVisible();
-      await expect(page.locator("#plan-map-note")).toBeHidden();
-    }
+    await page.goto(SITE + `plan/?ride=${ride.id}`);
+    const box = page.locator("#map-choice");
+    await expect(page.locator("#map-google-setup")).toBeVisible();
+    await expect(page.locator("#map-google-setup")).toHaveText("*Google maps is now available for online planner use. Click here to get it set up.");
+    await expect(page.locator("#map-google-setup a")).toHaveAttribute("href", "../guide/planner-google.html");
+    await expect(page.locator("#map-google-on")).toBeHidden();
+    await expect(box.locator("button")).toHaveCount(0);
+    await box.screenshot({ path: test.info().outputPath("map-setup.png") });
+    // Map Tiles set up: Google's map by itself, and the usual note.
+    await page.unroute("https://tile.googleapis.com/v1/createSession**");
+    await page.reload();
+    await expect(page.locator("#map-google-on")).toBeVisible();
+    await expect(page.locator("#map-google-setup")).toBeHidden();
+    await expect(page.locator("#g-attrib")).toBeVisible();
   });
 
   test("Base Camp: make the map private, then public again", async ({ page }) => {

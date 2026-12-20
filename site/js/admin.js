@@ -178,31 +178,10 @@
     el.hidden = false;
   }
 
-  // Planner map with signal: Google or OpenStreetMap. The planner reads the
-  // same saved choice (ridePlanner.v1 → basemap); default google.
-  function planMapSetting(hasGoogle) {
-    const box = $("plan-map");
-    if (!box) return;
-    const KEY = "ridePlanner.v1";
-    const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } };
-    const show = () => box.querySelectorAll("[data-basemap]").forEach((b) => b.classList.toggle("on", (read().basemap || "google") === b.dataset.basemap));
-    box.hidden = !hasGoogle;
-    if (!box.dataset.wired) {
-      box.dataset.wired = "1";
-      box.querySelectorAll("[data-basemap]").forEach((b) => b.addEventListener("click", () => {
-        const p = read(); p.basemap = b.dataset.basemap;
-        try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* fine */ }
-        show();
-      }));
-    }
-    show();
-  }
-
   // ---------- ride list ----------
   async function openList() {
     show("list");
     checkMapToken();
-    planMapSetting(true);
     location.hash = "";
     const cards = $("ride-cards");
     cards.textContent = "Loading…";

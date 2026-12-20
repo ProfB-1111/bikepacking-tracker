@@ -181,10 +181,18 @@
   // signal, or if Google refuses, the planner uses the OpenStreetMap maps as
   // always; offline saving is OpenStreetMap only (Google's map can't be kept).
   const GOOGLE_KEY = "AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg";
-  const G = { session: null, shown: false, failed: false, attribTimer: 0 };
-  // Google or OpenStreetMap while there's signal, chosen in Base Camp (same prefs).
-  const basemapPref = () => prefs().basemap || "google";
-  const wantGoogle = () => !!GOOGLE_KEY && basemapPref() === "google" && navigator.onLine && !S.preview && !G.failed;
+  const G = { session: null, shown: false, failed: false, setup: false, attribTimer: 0 };
+  const wantGoogle = () => !!GOOGLE_KEY && !G.setup && navigator.onLine && !S.preview && !G.failed;
+  // Map with signal: with a Google key, Google's map while there's signal
+  // (OpenStreetMap offline). If the key's Map Tiles API isn't set up, the
+  // planner page offers the guide instead.
+  function mapChoice() {
+    const mc = $("map-choice");
+    if (!mc) return;
+    mc.hidden = !GOOGLE_KEY;
+    $("map-google-on").hidden = G.setup;
+    $("map-google-setup").hidden = !G.setup;
+  }
   async function googleSession() {
     try {
       const c = JSON.parse(localStorage.getItem("plan.gsession") || "null");
@@ -198,7 +206,8 @@
     });
     clearTimeout(timer);
     const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.session) throw new Error(j.error?.message || `Google said ${res.status}`);
+    // Google answered no: the key's Map Tiles API isn't set up (the planner page says so).
+    if (!res.ok || !j.session) throw Object.assign(new Error(j.error?.message || `Google said ${res.status}`), { setup: true });
     try { localStorage.setItem("plan.gsession", JSON.stringify({ key: GOOGLE_KEY, session: j.session, expiry: j.expiry })); } catch (e) { /* fine */ }
     return j.session;
   }
@@ -337,7 +346,8 @@
         return;
       } catch (e) {
         G.failed = true;
-        toast(`Google's map isn't available (${e.message}). Showing OpenStreetMap. Is the Map Tiles API turned on for your key?`, 9000);
+        if (e.setup) { G.setup = true; mapChoice(); }
+        else toast(`Google's map isn't available (${e.message}). Showing OpenStreetMap.`, 9000);
       }
     }
     G.shown = false;
@@ -1304,10 +1314,7 @@
     setNet();
     window.addEventListener("online", () => { setNet(); if (S.ride) loadRide(S.ride.id); });
     window.addEventListener("offline", () => { setNet(); if (S.ride) renderRouteList(); if (G.shown && S.ride) setBasemap(); });
-    // Map with signal: the note shows when the planner uses Google's map
-    // (picked in Base Camp → Tools and settings).
-    const mc = $("map-choice");
-    if (mc) mc.hidden = !(GOOGLE_KEY && basemapPref() === "google");
+    mapChoice();
     try {
       const cfg = await cachedJson("../../data/trips.json");
       if (cfg.feedProxy) S.api = cfg.feedProxy.replace(/\/$/, "");
