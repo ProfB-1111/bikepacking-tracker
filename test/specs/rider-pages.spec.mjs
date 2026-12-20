@@ -107,6 +107,27 @@ test.describe("signed in", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
+  test("Workshop: the ? next to the Send buttons explains them (hover and tap)", async ({ page, log, isMobile }) => {
+    await seedRide();
+    await page.goto(SITE + "routes.html");
+    await expect(page.locator("#send-form")).toBeVisible();
+    const tip = page.locator("#tip-send"), notesTip = page.locator("#tip-send-notes");
+    await expect(tip).toBeHidden();
+    const q = page.locator(".qwrap", { has: page.locator("#btn-send") }).locator(".qtip");
+    if (isMobile) await q.tap(); else await q.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText("main route");
+    await page.locator("#send-target").selectOption("new:alt");
+    await expect(tip).toContainText("alternate");
+    // Tap: opens, a tap elsewhere closes.
+    await page.locator(".qwrap", { has: page.locator("#btn-send-notes") }).locator(".qtip").click();
+    await expect(notesTip).toBeVisible();
+    await expect(notesTip).toContainText("offline");
+    await page.locator("h2").first().click();
+    await expect(notesTip).toBeHidden();
+    expectClean(log, { allowFailed: NORMAL_FAILS });
+  });
+
   test("Map tab: Friends' rides list is kept on the Worker", async ({ page }) => {
     await seedRide();
     await mock.admin("PUT", "/admin/friends", [{ name: "Sam", url: "https://sam.github.io/ride-studio/site/" }]);
