@@ -118,9 +118,9 @@
     album: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>',
   };
   // Base Camp isn't a tab: it opens from the gear on the Studio tab (and
-  // counts as part of Studio here, with the setup guide).
+  // counts as part of Studio here, with the setup guide and the guide pages).
   const TABS = [
-    ["studio", "Studio", "studio.html", /^(studio|admin|setup)\.html/],
+    ["studio", "Studio", "studio.html", /^((studio|admin|setup)\.html|guide\/)/],
     ["map", "Map", "./", /^(index\.html)?(\?|$)/],
     ["album", "Album", "album.html", /^album\.html/],
     ["plan", "Plan", "plan/", /^plan\//],

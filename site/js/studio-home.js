@@ -882,7 +882,7 @@
     if (at) Object.values(at).forEach((s) => {
       const n = (s.pending || []).length;
       if (n) items.push([`${n} recorded ${n === 1 ? "ride" : "rides"} from ${s.label} waiting to be added`, "Open Base Camp ›", "admin.html"]);
-      if (s.error && s.connected !== false) items.push([`${s.label}: ${s.error}`, "How to fix ›", "https://profb-1111.github.io/ride-studio/site/setup.html#autotrack"]);
+      if (s.error && s.connected !== false) items.push([`${s.label}: ${s.error}`, "How to fix ›", "guide/recorded-tracks.html"]);
     });
     const newer = (x, y) => { const a = String(x).split(".").map(Number), b = String(y).split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
     if (mine && latest && newer(latest.version, mine.version)) items.push([`Update available: version ${latest.version}`, "Open Base Camp ›", "admin.html"]);
