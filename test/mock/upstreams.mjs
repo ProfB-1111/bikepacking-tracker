@@ -69,7 +69,11 @@ export async function fakeFetch(input, init) {
   if (url.hostname === "personal.connectapi.garmin.com") return json([]);
   if (url.hostname === "ridewithgps.com") return json({ results: [], user: { id: 1 } });
   if (url.hostname === "api.github.com") {
-    if (/\/runs/.test(url.pathname)) return json({ total_count: 0, workflow_runs: [] });
+    // The fake GITHUB_TOKEN says how GitHub answers: "expired" → 401, "other-repo" → 404.
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer /, "");
+    if (token === "expired") return json({ message: "Bad credentials" }, 401);
+    if (token === "other-repo") return json({ message: "Not Found" }, 404);
+    if (/\/runs/.test(url.pathname)) return new Response(JSON.stringify({ total_count: 0, workflow_runs: [] }), { headers: { "Content-Type": "application/json", "github-authentication-token-expiration": "2027-12-15 09:00:00 +0900" } });
     if (req.method === "POST") return new Response(null, { status: 204 });
     return json({});
   }
