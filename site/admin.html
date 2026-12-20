@@ -138,6 +138,8 @@
   .tool-list a:first-child, .tool-list a[hidden] + a { border-top: 0; }
   .tool-list a span { font-weight: 600; }
   .tool-list a small { color: var(--muted); font-size: 0.82rem; }
+  #view-ride.is-new > :not(.back):not(h1):not(#ride-banner):not(#ride-form) { display: none; }
+  #view-ride.is-new #ride-banner { color: var(--muted); font-size: 0.9rem; }
   .to-workshop { display: flex; flex-direction: column; gap: 2px; margin: 18px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; }
   .to-workshop span { font-weight: 700; font-size: 1.05rem; }
   .to-workshop small { color: var(--muted); font-size: 0.85rem; }
@@ -303,7 +305,7 @@
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612160407"></script>
 <script src="js/fit.js?v=202612191016"></script>
-<script src="js/admin.js?v=202612200652"></script>
+<script src="js/admin.js?v=202612200755"></script>
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>

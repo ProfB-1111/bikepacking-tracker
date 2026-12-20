@@ -1911,33 +1911,6 @@
       else if (W.sel) select(null);
     });
     $("send-ride").addEventListener("change", loadSendRide);
-    // + New ride: make a ride right here by name, then send routes to it. The
-    // start date waits for Base Camp, where it follows the route's time zone.
-    $("btn-new-ride").addEventListener("click", () => {
-      const f = $("new-ride");
-      f.hidden = !f.hidden;
-      if (!f.hidden) $("nr-name").focus();
-    });
-    $("nr-cancel").addEventListener("click", () => { $("new-ride").hidden = true; });
-    $("new-ride").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = e.submitter || $("new-ride").querySelector("button[type=submit]");
-      const name = $("nr-name").value.trim();
-      if (!name) return;
-      btn.disabled = true;
-      try {
-        const ride = await tapi("POST", "/admin/rides", { name });
-        T.rides.push(ride);
-        fillRidePicker(ride.id);
-        $("new-ride").hidden = true;
-        $("nr-name").value = "";
-        await loadSendRide();
-        $("ride-facts").textContent = `✓ ${ride.name} is ready. Add its files below (or tap + Ride on files you have), send routes to it, and set its start date with Edit this ride.`;
-      } catch (err) {
-        $("send-msg").textContent = err.message;
-      }
-      btn.disabled = false;
-    });
     $("send-target").addEventListener("change", updateSendButtons);
     $("all-rides").addEventListener("change", () => { if (W.sel != null && !inRide(W.files.find((f) => f.id === W.sel) || {})) select(null); renderAll(false); });
     $("btn-sync-up").addEventListener("click", syncUp);

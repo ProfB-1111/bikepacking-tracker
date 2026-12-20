@@ -151,3 +151,4 @@ button.primary { background: #1e4fb4; border-color: #1e4fb4; color: #fff; }
 .file .tag-ride { font-size: 0.75rem; color: var(--muted); }
 .file .to-ride { font: 600 12px var(--font); border: 1px dashed var(--line); background: none; color: var(--text); border-radius: 8px; padding: 2px 8px; min-height: 28px; cursor: pointer; }
 .sync-state { margin: 4px 0 8px; }
+.ride-pick a.add { text-decoration: none; justify-content: center; color: #fff; }

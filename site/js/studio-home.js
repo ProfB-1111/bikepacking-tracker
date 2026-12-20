@@ -338,18 +338,37 @@
   // map: the plain drawing stays.
   const MAPS = { list: [], archives: null, gen: 0 };
   const mapsOk = () => typeof maplibregl !== "undefined" && typeof pmtiles !== "undefined" && typeof basemaps !== "undefined";
+  // Why the last try showed no map (shown as the drawing's tooltip on a
+  // computer, to help find the cause).
+  MAPS.why = [];
+  async function openArchive(url, name, cache) {
+    const fromBlob = (blob) => new pmtiles.PMTiles(new pmtiles.FileSource(new File([blob], name)));
+    const hit = cache && (await cache.match(url));
+    if (hit) return fromBlob(await hit.blob());
+    if (net.offline) return null;
+    // Online: read just the parts needed (HTTP ranges).
+    try { const a = new pmtiles.PMTiles(url); await a.getHeader(); return a; } catch (e) { MAPS.why.push(`ranges: ${e.message}`); }
+    // Some connections and browsers refuse ranges through the Worker: fetch
+    // the whole extract once instead, and keep it where the planner keeps its
+    // maps (so the planner and the next visit use it too).
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status === 404 ? "no map built for this route yet" : `map file: error ${res.status}`);
+    const blob = await res.blob();
+    if (cache) cache.put(url, new Response(blob, { headers: { "Content-Type": "application/octet-stream" } })).catch(() => {});
+    return fromBlob(blob);
+  }
   async function mapArchives() {
     if (MAPS.archives) return MAPS.archives;
     let cache = null;
     try { cache = await caches.open("plan-data-v1"); } catch (e) { /* no Cache Storage */ }
     const out = [];
+    MAPS.why = [];
     for (const r of S.routes) {
       const url = `${API}/tiles/${S.ride.id}--${r.meta.id}.pmtiles`;
       try {
-        const hit = cache && (await cache.match(url));
-        const a = hit ? new pmtiles.PMTiles(new pmtiles.FileSource(new File([await hit.blob()], `${S.ride.id}--${r.meta.id}.pmtiles`))) : net.offline ? null : new pmtiles.PMTiles(url);
+        const a = await openArchive(url, `${S.ride.id}--${r.meta.id}.pmtiles`, cache);
         if (a) { await a.getHeader(); out.push(a); }
-      } catch (e) { /* no map built for this route yet */ }
+      } catch (e) { MAPS.why.push(`${r.meta.name || r.meta.id}: ${e.message}`); }
     }
     return (MAPS.archives = out);
   }
@@ -381,9 +400,11 @@
     MAPS.list.forEach((m) => { try { m.remove(); } catch (e) { /* gone */ } });
     MAPS.list = [];
     const boxes = [...document.querySelectorAll("[data-minimap]")];
-    if (!boxes.length || !mapsOk() || !S.R) return;
+    const noMap = (why) => boxes.forEach((b) => (b.title = `Map not shown: ${why}`));
+    if (!boxes.length || !S.R) return;
+    if (!mapsOk()) return noMap("the map library didn't load (blocked or no signal)");
     const archives = await mapArchives();
-    if (!archives.length) return; // no map saved or built: keep the drawings
+    if (!archives.length) return noMap(MAPS.why.join("; ") || (net.offline ? "offline, and the planner hasn't saved this route's map" : "no map for this ride's routes")); // keep the drawings
     if (!MAPS.proto) { maplibregl.addProtocol("studiomap", studioProtocol); MAPS.proto = true; }
     const gen = ++MAPS.gen;
     const R = S.R;
@@ -418,7 +439,7 @@
           ],
         };
         const map = new maplibregl.Map({ container: holder, style, bounds: [[minX, minY], [maxX, maxY]], fitBoundsOptions: { padding: 22 }, interactive: false, attributionControl: { compact: true }, fadeDuration: 0 });
-        map.on("load", () => box.classList.add("has-map"));
+        map.on("load", () => { box.classList.add("has-map"); box.removeAttribute("title"); });
         map.on("error", (e) => { (window.__studioMapErrors = window.__studioMapErrors || []).push(String(e && e.error && e.error.message || e)); });
         MAPS.list.push(map);
       } catch (e) { holder.remove(); } // no WebGL: the drawing stays

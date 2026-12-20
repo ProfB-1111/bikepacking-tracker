@@ -116,6 +116,10 @@
     if (state.api && state.pw) {
       try {
         await api("GET", "/admin/check");
+        // From the Workshop: straight to the ride editor (or a blank one).
+        const want = /^#ride=([a-z0-9-]+)$/.exec(location.hash);
+        if (fromWorkshop && want) return openRide(want[1]);
+        if (fromWorkshop && location.hash === "#new") return openNewRide();
         return openList();
       } catch (e) { $("login-msg").textContent = e.message; }
     }
@@ -368,7 +372,21 @@
     openList();
   }
   $("btn-back").textContent = backLabel;
+  // A blank editor: nothing is made until Save. Routes, recorded tracks and
+  // status show after the first save, once the ride exists.
+  function openNewRide() {
+    state.isNew = true;
+    state.ride = { id: null, name: "", routes: [], intervalMin: 10 };
+    show("ride");
+    $("view-ride").classList.add("is-new");
+    fillForm();
+    renderRide();
+    checkPhotos();
+    $("f-name").focus();
+  }
   async function openRide(id) {
+    state.isNew = false;
+    $("view-ride").classList.remove("is-new");
     show("ride");
     location.hash = `ride=${id}`;
     $("ride-title").textContent = "Loading…";
@@ -400,6 +418,11 @@
   }
 
   function renderRide() {
+    if (state.isNew) {
+      $("ride-title").textContent = "New ride";
+      $("ride-banner").textContent = "Give it a name (the rest can wait), then Save. Routes, recorded tracks and its status come after that.";
+      return renderStartHint();
+    }
     const r = state.ride;
     r.status = statusOf(r);
     $("ride-title").textContent = r.name;
@@ -455,7 +478,7 @@
   function setDirty(d) {
     state.dirty = d;
     $("btn-save").disabled = !d;
-    $("save-msg").textContent = d ? "Unsaved changes" : "All changes saved";
+    $("save-msg").textContent = state.isNew ? "Not made yet: Save makes the ride" : d ? "Unsaved changes" : "All changes saved";
   }
 
   ["f-name", "f-start", "f-interval", "f-photos", "f-note"].forEach((id) =>
@@ -473,6 +496,16 @@
       const startDate = $("f-start").value || null;
       const intervalMin = Number($("f-interval").value);
       if (!(intervalMin >= 1 && intervalMin <= 240)) throw new Error("Update interval must be 1–240 minutes");
+      if (state.isNew) {
+        const name = $("f-name").value.trim();
+        if (!name) { $("f-name").focus(); throw new Error("Give the ride a name first"); }
+        state.ride = await api("POST", "/admin/rides", { name });
+        state.isNew = false;
+        $("view-ride").classList.remove("is-new");
+        history.replaceState(null, "", `${location.pathname}${location.search}#ride=${state.ride.id}`);
+        $("workshop-link").href = `routes.html?ride=${encodeURIComponent(state.ride.id)}`;
+        $("workshop-link").hidden = fromWorkshop;
+      }
       state.ride = await api("PUT", `/admin/rides/${state.ride.id}`, {
         name: $("f-name").value,
         startDate,
