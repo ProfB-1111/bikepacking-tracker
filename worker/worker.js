@@ -31,6 +31,8 @@
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
+ *   GET    /admin/workshop[?meta=1]   the Route workshop's saved files and POIs (or when/where they were saved)
+ *   PUT    /admin/workshop?device=&files=&pois=   save them (replaces the saved copy)
  *   POST   /admin/build-maps                  start the "Offline map" GitHub workflow now (needs the optional
  *                                             secret GITHUB_TOKEN: a fine-grained token for this repo with
  *                                             Actions read & write) {repo?}
@@ -166,6 +168,27 @@ async function handleAdmin(request, env, url, p) {
   if (p[0] === "rwgps" && p.length === 2 && m === "POST") {
     if (p[1] === "connect") return json(await rwgpsConnect(env, url, await readJson(request)));
     if (p[1] === "disconnect") { await rwgpsDisconnect(env); return json(await atStatusAll(env)); }
+  }
+  // The Route workshop's files and POIs, to move them between your devices:
+  // one saved copy, replaced each time. Stored as sent (not parsed), so big
+  // files don't use up the Worker's time.
+  if (p[0] === "workshop" && p.length === 1) {
+    if (m === "GET") {
+      const meta = JSON.parse((await env.RIDES.get("workshop:meta")) || "null");
+      if (url.searchParams.get("meta") === "1") return json(meta || null, 200, { "Cache-Control": "no-store" });
+      const body = await env.RIDES.get("workshop");
+      if (!body) throw httpError(404, "Nothing saved yet");
+      return new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders() } });
+    }
+    if (m === "PUT") {
+      const body = await request.text();
+      if (body.length > 20 * 1024 * 1024) throw httpError(413, "Too big to save (over 20 MB)");
+      if (!/^\s*\{/.test(body)) throw httpError(400, "Not workshop data");
+      const meta = { savedAt: new Date().toISOString(), device: String(url.searchParams.get("device") || "").slice(0, 60), files: Number(url.searchParams.get("files")) || 0, pois: Number(url.searchParams.get("pois")) || 0, bytes: body.length };
+      await env.RIDES.put("workshop", body);
+      await env.RIDES.put("workshop:meta", JSON.stringify(meta));
+      return json(meta);
+    }
   }
   if (p[0] !== "rides") throw httpError(404, "Not found");
 

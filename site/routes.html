@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612200558" />
+<link rel="stylesheet" href="css/routes.css?v=202612200652" />
 <link rel="manifest" href="app.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/rider-apple-180.png" />
@@ -15,9 +15,9 @@
 <body>
   <header class="wbar">
     <strong>Route workshop</strong>
-    <button id="btn-add-poi" type="button" class="poi-add">+ Note on map</button>
+    <button id="btn-add-poi" type="button" class="poi-add">+ POI on map</button>
     <label class="add btn">Add GPX / KML files<input id="file-in" type="file" multiple accept=".gpx,.kml,.geojson,.json" /></label>
-    <button id="btn-new-notes" type="button" class="add">+ New notes file</button>
+    <button id="btn-new-notes" type="button" class="add">+ New POI file</button>
     <div class="units" role="group" aria-label="Units">
       <button type="button" data-units="imperial">mi</button>
       <button type="button" data-units="metric">km</button>
@@ -43,7 +43,21 @@
     <aside class="panel">
       <p class="hint" id="intro">Add route or track files (yours or someone else's). They stay on this device only. Ends that nearly meet are joined with a dashed line and the gap; stretches where two files run over the same ground are shaded red.</p>
 
-      <h2>Files</h2>
+      <section class="ride-box" id="ride-box">
+        <h2>Ride</h2>
+        <p class="hint" id="ride-signin" hidden>Sign in on <a href="admin.html">Base Camp</a> on this device to make, pick and edit rides here. Files still work without it.</p>
+        <div id="ride-ui" hidden>
+          <div class="ride-pick"><label>Ride <select id="send-ride"></select></label><button id="btn-new-ride" type="button" class="add">+ New ride</button></div>
+          <form id="new-ride" class="new-ride" hidden>
+            <label>Name <input id="nr-name" type="text" placeholder="e.g. Oregon Outback" required /></label>
+            <div class="row"><button type="submit" class="primary">Create ride</button><button type="button" id="nr-cancel">Cancel</button></div>
+          </form>
+          <p class="hint ride-facts" id="ride-facts"></p>
+          <a id="ride-edit" class="btn ride-edit" href="admin.html">Edit this ride ›<small>Name, start date, photos, GPS interval, routes on the tracker, recorded tracks, status, delete</small></a>
+        </div>
+      </section>
+
+      <h2 class="files-h"><span>Files</span><label class="all-rides" id="all-rides-box" hidden><input type="checkbox" id="all-rides" /> All rides</label></h2>
       <div id="files" class="files"></div>
 
       <section id="edit" class="edit" hidden>
@@ -77,7 +91,7 @@
       </section>
 
       <h2>Notes and points of interest</h2>
-      <p class="hint small" id="poi-hint">Right-click the map where a note goes (long-press on a phone), or tap <b>+ Note on map</b> and then the map. Each note belongs to one route (the one you're editing, or else the nearest) and is listed under it in Files; notes with no route are listed here.</p>
+      <p class="hint small" id="poi-hint">Right-click the map where a note goes (long-press on a phone), or tap <b>+ POI on map</b> and then the map. Each note belongs to one route (the one you're editing, or else the nearest) and is listed under it in Files; notes with no route are listed here.</p>
       <div id="poi-list" class="pois"></div>
 
       <h2>Overlaps</h2>
@@ -99,20 +113,27 @@
       <p class="hint small" id="folder-info"></p>
 
       <h2>Send to the tracker</h2>
+      <p class="hint send-what">Put the routes you've worked on here onto a ride: they show on its live map, and the planner and Go page use them. POI files go to the planner as points of interest.</p>
       <p class="hint" id="send-signin" hidden>Sign in on the <a href="admin.html">Base Camp</a> on this device first, then come back here.</p>
       <div id="send-form" class="send" hidden>
-        <div class="ride-pick"><label>To ride <select id="send-ride"></select></label><button id="btn-new-ride" type="button" class="add">+ New ride</button></div>
-        <form id="new-ride" class="new-ride" hidden>
-          <label>Name <input id="nr-name" type="text" placeholder="e.g. Oregon Outback" required /></label>
-          <div class="row"><button type="submit" class="primary">Create ride</button><button type="button" id="nr-cancel">Cancel</button></div>
-          <p class="hint">Then send routes to it. Set its start date (it uses the route's time zone), daily plan and the rest in <a href="admin.html">Base Camp</a>.</p>
-        </form>
+        <p class="hint send-to">Sends to <b id="send-to-name">the ride picked at the top</b>.</p>
         <label>Send as <select id="send-target"></select></label>
         <div class="row">
           <button id="btn-send" type="button" class="primary" disabled>Send</button>
-          <button id="btn-send-notes" type="button" disabled>Send notes to the planner</button>
+          <button id="btn-send-notes" type="button" disabled>Send POIs to the planner</button>
         </div>
         <p class="hint" id="send-msg"></p>
+      </div>
+      <h2>Your other devices</h2>
+      <p class="hint">The Workshop keeps its files on this device. To carry on somewhere else, save them to your tracker here, then get them on the other device. Each save replaces the last one.</p>
+      <p class="hint" id="sync-signin" hidden>Sign in on <a href="admin.html">Base Camp</a> on this device first.</p>
+      <div id="sync-ui" hidden>
+        <p class="hint sync-state" id="sync-state">Checking…</p>
+        <div class="row">
+          <button id="btn-sync-up" type="button">Save to my tracker</button>
+          <button id="btn-sync-down" type="button">Get from my tracker</button>
+        </div>
+        <p class="hint" id="sync-msg" aria-live="polite"></p>
       </div>
       <p class="hint pages-link"><a href="studio.html">Ride Studio</a></p>
     </aside>
@@ -135,12 +156,13 @@
 
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612200558"></script>
+  <script src="js/routes-page.js?v=202612200652"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
   </script>
   <script src="js/ios.js?v=202612181140"></script>
 <script src="js/app.js?v=202612200342"></script>
+<script src="js/feedback-button.js?v=202612200652"></script>
 </body>
 </html>

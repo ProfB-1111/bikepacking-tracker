@@ -1,4 +1,6 @@
 {
-  "version": "1.0.0",
-  "notes": ["Evan's own tracker, built alongside the Ride Studio kit."]
+  "version": "1.0.1",
+  "notes": [
+    "Evan's own tracker, built alongside the Ride Studio kit."
+  ]
 }

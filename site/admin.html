@@ -138,6 +138,9 @@
   .tool-list a:first-child, .tool-list a[hidden] + a { border-top: 0; }
   .tool-list a span { font-weight: 600; }
   .tool-list a small { color: var(--muted); font-size: 0.82rem; }
+  .to-workshop { display: flex; flex-direction: column; gap: 2px; margin: 18px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; }
+  .to-workshop span { font-weight: 700; font-size: 1.05rem; }
+  .to-workshop small { color: var(--muted); font-size: 0.85rem; }
   .tool-list a:hover { background: #232b2e; }
   @media (max-width: 420px) { .tools .follow { grid-template-columns: 1fr; justify-items: start; } .next-ride .nr-grid { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); } }
   .at-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 8px; }
@@ -180,11 +183,8 @@
     </div>
     <div id="token-note" class="banner token-note" hidden></div>
     <section id="next-ride" class="next-ride" hidden></section>
-    <div class="row rides-h" style="justify-content:space-between;align-items:center">
-      <h2 style="margin:0">Rides</h2>
-      <button id="btn-new" class="primary small" type="button">New ride</button>
-    </div>
-    <div id="ride-cards"></div>
+    <a class="to-workshop" href="routes.html"><span>Rides</span><small>Make a new ride, pick one, and edit its date, photos, routes and recorded tracks in the Workshop ›</small></a>
+    <div id="ride-cards" hidden></div><button id="btn-new" type="button" hidden></button>
     <div id="import-box"></div>
     <section class="tools" aria-labelledby="tools-h">
       <h2 id="tools-h">Tools and settings</h2>
@@ -219,7 +219,7 @@
 
   <!-- Ride editor -->
   <section id="view-ride" hidden>
-    <button class="back" type="button" id="btn-back">‹ All rides</button>
+    <button class="back" type="button" id="btn-back">‹ Base Camp</button>
     <h1 id="ride-title">Ride</h1>
     <div id="ride-banner" class="banner"></div>
 
@@ -304,11 +304,12 @@
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612160407"></script>
 <script src="js/fit.js?v=202612191016"></script>
-<script src="js/admin.js?v=202612200444"></script>
+<script src="js/admin.js?v=202612200652"></script>
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>
   <script src="js/ios.js?v=202612181140"></script>
 <script src="js/app.js?v=202612200342"></script>
+<script src="js/feedback-button.js?v=202612200652"></script>
 </body>
 </html>

@@ -359,6 +359,15 @@
   }
 
   // ---------- ride editor ----------
+  // Rides are made, picked and edited from the Route workshop; it opens this
+  // editor with ?from=workshop, and leaving the editor goes back there.
+  const fromWorkshop = new URLSearchParams(location.search).get("from") === "workshop";
+  const backLabel = fromWorkshop ? "‹ Workshop" : "‹ Base Camp";
+  function leaveRide(id) {
+    if (fromWorkshop) { location.href = `routes.html${id ? `?ride=${encodeURIComponent(id)}` : ""}`; return; }
+    openList();
+  }
+  $("btn-back").textContent = backLabel;
   async function openRide(id) {
     show("ride");
     location.hash = `ride=${id}`;
@@ -367,12 +376,13 @@
       state.ride = await api("GET", `/rides/${encodeURIComponent(id)}`);
     } catch (e) {
       toast(e.message, true);
-      return openList();
+      return leaveRide(null);
     }
     // Routes may arrive from the Route workshop; keep the start time in step
     // with the first route's time zone, as an upload here would.
     try { await resyncStart(); } catch (e) { /* not critical */ }
     $("workshop-link").href = `routes.html?ride=${encodeURIComponent(id)}`;
+    $("workshop-link").hidden = fromWorkshop; // the back link already goes there
     fillForm();
     if (!$("preview-wrap").hidden) closePreview();
     renderRide();
@@ -1400,7 +1410,7 @@
         await api("DELETE", `/admin/rides/${state.ride.id}`);
         toast("Ride deleted");
         state.ride = null;
-        openList();
+        leaveRide(null);
       }),
     ),
   );
@@ -1409,12 +1419,12 @@
     if (state.dirty && !$("btn-back").dataset.armed) {
       $("btn-back").dataset.armed = "1";
       $("btn-back").textContent = "‹ Leave without saving?";
-      return setTimeout(() => { delete $("btn-back").dataset.armed; $("btn-back").textContent = "‹ All rides"; }, 4000);
+      return setTimeout(() => { delete $("btn-back").dataset.armed; $("btn-back").textContent = backLabel; }, 4000);
     }
     delete $("btn-back").dataset.armed;
-    $("btn-back").textContent = "‹ All rides";
+    $("btn-back").textContent = backLabel;
     setDirty(false);
-    openList();
+    leaveRide(state.ride?.id);
   });
 
   // Two-tap confirm for anything destructive (dialogs don't work everywhere).
