@@ -42,3 +42,14 @@ test.describe("Check my Google key", () => {
     await expect(page.locator("#tiles-result li")).toContainText("Map Tiles is on for this key");
   });
 });
+
+test("Ask an AI on every Optional page", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  for (const [p, words] of [["optional", "optional extras"], ["recorded-tracks", "Recorded tracks"], ["one-tap", "GITHUB_TOKEN"], ["private-map", "viewer password"], ["planner-google", "Map Tiles API"]]) {
+    await page.goto(`${SITE}guide/${p}.html`);
+    await page.locator("button.ai").click();
+    await expect(page.locator("#toast")).toContainText("Copied");
+    const text = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+    if (text) expect(text).toContain(words);
+  }
+});
