@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Route workshop · Ride Tracker</title>
-<link rel="stylesheet" href="css/routes.css?v=202612200652" />
+<link rel="stylesheet" href="css/routes.css?v=202612200712" />
 <link rel="manifest" href="app.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/rider-apple-180.png" />
@@ -47,7 +47,7 @@
         <h2>Ride</h2>
         <p class="hint" id="ride-signin" hidden>Sign in on <a href="admin.html">Base Camp</a> on this device to make, pick and edit rides here. Files still work without it.</p>
         <div id="ride-ui" hidden>
-          <div class="ride-pick"><label>Ride <select id="send-ride"></select></label><button id="btn-new-ride" type="button" class="add">+ New ride</button></div>
+          <div class="ride-pick"><select id="send-ride" aria-label="Pick a ride"></select><button id="btn-new-ride" type="button" class="add">+ New ride</button></div>
           <form id="new-ride" class="new-ride" hidden>
             <label>Name <input id="nr-name" type="text" placeholder="e.g. Oregon Outback" required /></label>
             <div class="row"><button type="submit" class="primary">Create ride</button><button type="button" id="nr-cancel">Cancel</button></div>
@@ -163,6 +163,6 @@
   </script>
   <script src="js/ios.js?v=202612181140"></script>
 <script src="js/app.js?v=202612200342"></script>
-<script src="js/feedback-button.js?v=202612200652"></script>
+<script src="js/feedback-button.js?v=202612200712"></script>
 </body>
 </html>

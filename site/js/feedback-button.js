@@ -4,16 +4,18 @@
  *
  * Opens a short form: what kind (not working / idea / setup help), what
  * happened, and an optional screenshot (taken of this page, or a picture you
- * choose). Then it opens the matching Ride Studio feedback form on GitHub,
- * filled in with the comments and the details that help: Ride Studio version,
- * page, phone or computer, browser, app or browser tab, screen size, online or
- * not. GitHub can't take the picture from here, so it's copied to the
- * clipboard (or saved) to paste into the form. Nothing private is sent: no
- * passwords, keys or Worker address.
+ * choose). Send posts it to Evan's feedback Worker (ride-studio-feedback),
+ * which files it as an issue on github.com/ProfB-1111/ride-studio with the
+ * details that help: Ride Studio version, page, phone or computer, browser,
+ * app or browser tab, screen size, online or not. The rider needs no GitHub
+ * account. If that can't be reached, the GitHub form is the fallback, filled
+ * in the same way. Nothing private is sent: no passwords, keys or Worker
+ * address.
  */
 (function () {
   "use strict";
   const KIT = "ProfB-1111/ride-studio";
+  const RELAY = "https://ride-studio-feedback.benej435.workers.dev/feedback";
   const H2C = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
   const script = document.currentScript;
   const base = new URL("../", script ? script.src : location.href).href; // the site/ folder
@@ -77,6 +79,9 @@
     .rs-fb .row .go { background: #ff6a2b; border-color: #ff6a2b; color: #1a0f08; }
     .rs-fb .msg { font-size: .85rem; color: #ffcf7a; min-height: 1.2em; margin-top: 6px; }
     .rs-fb .note { font-size: .8rem; color: #9fb0a8; margin: 6px 0 0; }
+    .rs-fb .msg.ok { color: #8fe0a8; }
+    .rs-fb .msg a, .rs-fb .note a { color: #ffb68f; }
+    .rs-fb .row button[disabled] { opacity: .55; cursor: default; }
   `;
   document.head.appendChild(css);
 
@@ -126,15 +131,15 @@
     const d = document.createElement("dialog");
     d.className = "rs-fb";
     d.setAttribute("aria-label", "Send feedback");
-    d.innerHTML = `<h2>Feedback</h2><p class="sub">Goes to the Ride Studio feedback forms on GitHub (public: never include passwords, keys or your Worker address).</p>
+    d.innerHTML = `<h2>Feedback</h2><p class="sub">Goes straight to Evan, who makes Ride Studio. It's posted publicly on GitHub, so never include passwords, keys or your Worker address, and check the screenshot doesn't show them.</p>
       <div class="kinds" role="group" aria-label="What kind">${KINDS.map(([k, l], i) => `<button type="button" data-kind="${k}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
       <textarea placeholder="What happened, or what would you like? Steps to see it help a lot." aria-label="Your comments"></textarea>
       <div class="shot"><button type="button" data-shot>Screenshot this page</button><label>Choose a picture<input type="file" accept="image/*"></label><button type="button" data-clear hidden>Remove picture</button></div>
       <div class="preview"><img alt="Screenshot to attach"></div>
       <details><summary>Details added for you</summary><dl></dl></details>
       <div class="msg" aria-live="polite"></div>
-      <div class="row"><button type="button" data-cancel>Cancel</button><button type="button" class="go" data-go>Open the form on GitHub</button></div>
-      <p class="note">With a picture: it's copied (or saved) for you. On GitHub, paste it into the description, or drag it in.</p>`;
+      <div class="row"><button type="button" data-cancel>Cancel</button><button type="button" class="go" data-send>Send</button></div>
+      <p class="note">Have a GitHub account? You can also <a href="#" data-go>use the form on GitHub</a> instead.</p>`;
     document.body.appendChild(d);
     let kind = "bug";
     d.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
@@ -172,7 +177,36 @@
     });
     d.querySelector("[data-cancel]").addEventListener("click", () => d.close());
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-    d.querySelector("[data-go]").addEventListener("click", async () => {
+    const sayHtml = (h, ok) => { const m = d.querySelector(".msg"); m.innerHTML = h; m.classList.toggle("ok", !!ok); };
+    d.querySelector("[data-send]").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const text = d.querySelector("textarea").value.trim();
+      if (!text) { say("Write a line or two first."); d.querySelector("textarea").focus(); return; }
+      btn.disabled = true;
+      sayHtml("Sending…");
+      try {
+        const image = shot ? await smallJpeg(shot.blob) : undefined;
+        const res = await fetch(RELAY, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: kind === "help" ? "setup" : kind, text, page: page[2], version, details: Object.fromEntries(details().slice(2)), image }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || `error ${res.status}`);
+        sayHtml(`✓ Sent, thank you. <a href="${String(out.url).replace(/"/g, "")}" target="_blank" rel="noopener">See it on GitHub</a> (replies show there).`, true);
+        d.querySelector("textarea").value = "";
+        setShot(null);
+        btn.textContent = "Sent";
+        setTimeout(() => { btn.disabled = false; btn.textContent = "Send"; }, 4000);
+      } catch (err) {
+        btn.disabled = false;
+        const why = navigator.onLine ? (/fetch|network|load failed/i.test(err.message) ? "couldn't reach the feedback service" : err.message) : "no signal";
+        sayHtml(`Not sent (${why.replace(/[<>&]/g, "")}). Your words are still here: try again in a bit, or <a href="#" data-go2>use the form on GitHub</a>.`);
+        d.querySelector("[data-go2]")?.addEventListener("click", (ev) => { ev.preventDefault(); openGitHub(); });
+      }
+    });
+    d.querySelector("[data-go]").addEventListener("click", (ev) => { ev.preventDefault(); openGitHub(); });
+    async function openGitHub() {
       const text = d.querySelector("textarea").value.trim();
       if (!text) { say("Write a line or two first."); d.querySelector("textarea").focus(); return; }
       const info = details().map(([k, v]) => `- ${k}: ${v}`).join("\n");
@@ -201,8 +235,25 @@
         say(copied ? "Picture copied: paste it into the form on GitHub." : "Picture saved: attach it to the form on GitHub.");
       }
       window.open(`https://github.com/${KIT}/issues/new?${q}`, "_blank", "noopener");
-    });
+    }
     return d;
+  }
+
+  // A screenshot as a JPEG data URL, at most 1600 px wide (a few hundred KB).
+  function smallJpeg(blob) {
+    return new Promise((ok, no) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / img.naturalWidth);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        ok(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => no(new Error("couldn't read the picture"));
+      img.src = URL.createObjectURL(blob);
+    });
   }
 
   function toPng(blob) {
