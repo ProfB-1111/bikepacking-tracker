@@ -31,6 +31,7 @@
  *
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
+ *   GET    /admin/friends     friends' map links for the Map tab;  PUT /admin/friends  [{ name, url }]
  *   GET    /admin/workshop[?meta=1]   the Route workshop's saved files and POIs (or when/where they were saved)
  *   PUT    /admin/workshop?device=&files=&pois=   save them (replaces the saved copy)
  *   POST   /admin/build-maps                  start the "Offline map" GitHub workflow now (needs the optional
@@ -188,6 +189,25 @@ async function handleAdmin(request, env, url, p) {
       await env.RIDES.put("workshop", body);
       await env.RIDES.put("workshop:meta", JSON.stringify(meta));
       return json(meta);
+    }
+  }
+  // Friends' maps: other riders' map links, shown in this Ride Studio's Map
+  // tab for the rider (never on the public map). [{ name, url }], at most 30.
+  if (p[0] === "friends" && p.length === 1) {
+    if (m === "GET") return json(JSON.parse((await env.RIDES.get("friends")) || "[]"), 200, { "Cache-Control": "no-store" });
+    if (m === "PUT") {
+      const list = await readJson(request);
+      if (!Array.isArray(list) || list.length > 30) throw httpError(400, "Send a list of up to 30 friends");
+      const clean = list.map((f) => {
+        const name = String(f?.name || "").trim().slice(0, 40);
+        let url;
+        try { url = new URL(String(f?.url || "")); } catch (e) { throw httpError(400, `"${name || "?"}": that isn't a web address`); }
+        if (url.protocol !== "https:") throw httpError(400, `"${name || url.host}": the map link must start with https://`);
+        if (!name) throw httpError(400, "Every friend needs a name");
+        return { name, url: url.href };
+      });
+      await env.RIDES.put("friends", JSON.stringify(clean));
+      return json(clean);
     }
   }
   if (p[0] !== "rides") throw httpError(404, "Not found");

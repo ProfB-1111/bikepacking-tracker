@@ -18,7 +18,9 @@
   const script = document.currentScript;
   const base = new URL("../", script ? script.src : location.href).href; // the site folder
   const rel = location.href.split("#")[0].slice(base.length);
-  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  // Shown inside another rider's Ride Studio (Friends' maps) this page is a frame, not an app: no tabs.
+  const framed = window.top !== window;
+  const standalone = !framed && (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
 
   const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
   const q = new URLSearchParams(location.search).get("app");
@@ -176,7 +178,7 @@
   document.head.appendChild(css);
 
   function ready() {
-    if ((standalone || ss.get("rs.tabs") === "1") && kind === "rider") tabBar(TABS, "Ride Studio");
+    if (!framed && (standalone || ss.get("rs.tabs") === "1") && kind === "rider") tabBar(TABS, "Ride Studio");
     if (standalone && kind === "map") tabBar(FOLLOW_TABS, "RideTracker");
     // The planner's own app has no tabs: a link across to Ride Studio instead.
     if (standalone && kind === "plan") document.querySelectorAll("[data-plan-app-only]").forEach((el) => (el.hidden = false));
