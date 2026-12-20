@@ -34,7 +34,7 @@
     [/^plan\//, "Offline planner", "Planner"],
     [/^go\.html/, "Not sure", "Go somewhere"],
     [/^album\.html/, "Photo album", "Photo album"],
-    [/^setup\.html/, "Setup guide", "Setup guide"],
+    [/^(setup\.html|guide\/)/, "Setup guide", "Setup guide"],
     [/^(index\.html)?(\?|$)/, "Live map", "Live map"],
   ];
   const page = PAGES.find(([re]) => re.test(rel)) || [null, "Not sure", document.title || rel];
