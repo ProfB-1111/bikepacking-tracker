@@ -1550,7 +1550,7 @@
     $("send-form").hidden = false;
     const sel = $("send-ride");
     sel.textContent = "";
-    if (!T.rides.length) sel.append(new Option("No rides yet: make one on Base Camp", ""));
+    if (!T.rides.length) sel.append(new Option("No rides yet: tap + New ride", ""));
     T.rides.forEach((r) => sel.append(new Option(r.name || r.id, r.id)));
     const want = new URLSearchParams(location.search).get("ride");
     if (want && T.rides.some((r) => r.id === want)) sel.value = want;
@@ -1787,6 +1787,36 @@
       else if (W.sel) select(null);
     });
     $("send-ride").addEventListener("change", loadSendRide);
+    // + New ride: make a ride right here by name, then send routes to it. The
+    // start date waits for Base Camp, where it follows the route's time zone.
+    $("btn-new-ride").addEventListener("click", () => {
+      const f = $("new-ride");
+      f.hidden = !f.hidden;
+      if (!f.hidden) $("nr-name").focus();
+    });
+    $("nr-cancel").addEventListener("click", () => { $("new-ride").hidden = true; });
+    $("new-ride").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.submitter || $("new-ride").querySelector("button[type=submit]");
+      const name = $("nr-name").value.trim();
+      if (!name) return;
+      btn.disabled = true;
+      try {
+        const ride = await tapi("POST", "/admin/rides", { name });
+        T.rides.push(ride);
+        const sel = $("send-ride");
+        [...sel.options].filter((o) => !o.value).forEach((o) => o.remove());
+        sel.append(new Option(ride.name || ride.id, ride.id));
+        sel.value = ride.id;
+        $("new-ride").hidden = true;
+        $("nr-name").value = "";
+        await loadSendRide();
+        $("send-msg").textContent = `✓ ${ride.name} created. Send routes to it below.`;
+      } catch (err) {
+        $("send-msg").textContent = err.message;
+      }
+      btn.disabled = false;
+    });
     $("send-target").addEventListener("change", updateSendButtons);
     $("btn-send").addEventListener("click", () => { const files = sendFiles(); if (files.length) send(files); });
     initSend();
