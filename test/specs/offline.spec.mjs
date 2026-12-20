@@ -55,6 +55,19 @@ test.describe("rider", () => {
     await network(true);
   });
 
+  test("Studio home: reloads by itself when the signal comes back", async ({ page, network }) => {
+    test.setTimeout(60_000);
+    await seedRide({ kind: "live" });
+    await page.goto(SITE + "studio.html");
+    await expect(page.locator("#net")).toContainText("Online");
+    await swReady(page);
+    await network(false);
+    await page.reload();
+    await expect(page.locator("#net")).toContainText(/offline/i);
+    await network(true); // fires "online"; Studio checks again after about 8 s
+    await expect(page.locator("#net")).toContainText("Online", { timeout: 25_000 });
+  });
+
   test("other pages with no signal: the offline page, pointing to the planner", async ({ page, network }) => {
     await seedRide();
     await page.goto(SITE + "index.html");
