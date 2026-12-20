@@ -80,6 +80,7 @@
     .rs-fb .msg { font-size: .85rem; color: #ffcf7a; min-height: 1.2em; margin-top: 6px; }
     .rs-fb .note { font-size: .8rem; color: #9fb0a8; margin: 6px 0 0; }
     .rs-fb .msg.ok { color: #8fe0a8; }
+    .rs-fb.sent [data-cancel], .rs-fb.sent .note { display: none; }
     .rs-fb .msg a, .rs-fb .note a { color: #ffb68f; }
     .rs-fb .row button[disabled] { opacity: .55; cursor: default; }
   `;
@@ -178,8 +179,10 @@
     d.querySelector("[data-cancel]").addEventListener("click", () => d.close());
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
     const sayHtml = (h, ok) => { const m = d.querySelector(".msg"); m.innerHTML = h; m.classList.toggle("ok", !!ok); };
+    d.addEventListener("close", () => { d.classList.remove("sent"); d.querySelector("[data-send]").textContent = "Send"; });
     d.querySelector("[data-send]").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
+      if (d.classList.contains("sent")) { d.close(); return; }
       const text = d.querySelector("textarea").value.trim();
       if (!text) { say("Write a line or two first."); d.querySelector("textarea").focus(); return; }
       btn.disabled = true;
@@ -196,8 +199,10 @@
         sayHtml(`✓ Sent, thank you. <a href="${String(out.url).replace(/"/g, "")}" target="_blank" rel="noopener">See it on GitHub</a> (replies show there).`, true);
         d.querySelector("textarea").value = "";
         setShot(null);
-        btn.textContent = "Sent";
-        setTimeout(() => { btn.disabled = false; btn.textContent = "Send"; }, 4000);
+        // Done: Send becomes Close, Cancel goes away (reset when reopened).
+        d.classList.add("sent");
+        btn.disabled = false;
+        btn.textContent = "Close";
       } catch (err) {
         btn.disabled = false;
         const why = navigator.onLine ? (/fetch|network|load failed/i.test(err.message) ? "couldn't reach the feedback service" : err.message) : "no signal";
