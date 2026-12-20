@@ -178,6 +178,8 @@
   function ready() {
     if ((standalone || ss.get("rs.tabs") === "1") && kind === "rider") tabBar(TABS, "Ride Studio");
     if (standalone && kind === "map") tabBar(FOLLOW_TABS, "RideTracker");
+    // The planner's own app has no tabs: a link across to Ride Studio instead.
+    if (standalone && kind === "plan") document.querySelectorAll("[data-plan-app-only]").forEach((el) => (el.hidden = false));
     // "Install" buttons: hidden inside an installed app.
     document.querySelectorAll("[data-rs-install]").forEach((b) => {
       b.hidden = b.dataset.rsInstall === "plan" ? kind === "plan" : standalone;
