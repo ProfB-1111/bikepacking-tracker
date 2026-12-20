@@ -134,11 +134,11 @@
     const id = W.seq++;
     const used = new Set(W.files.map((f) => baseName(f)));
     let n = 1;
-    while (used.has(`Notes_${n}`)) n++;
-    W.files.push({ id, name: `Notes_${n}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [], history: [], notesOnly: true, ...(curRide() ? { ride: curRide() } : {}) });
+    while (used.has(`POIs_${n}`)) n++;
+    W.files.push({ id, name: `POIs_${n}.gpx`, color: COLORS[(id - 1) % COLORS.length], visible: true, parts: [], history: [], notesOnly: true, ...(curRide() ? { ride: curRide() } : {}) });
     save();
     select(id);
-    toast(`Notes_${n} is ready: right-click the map (long-press on a phone) to add notes to it`, 6000);
+    toast(`POIs_${n} is ready: right-click the map (long-press on a phone) to add POIs to it`, 6000);
   }
 
   // ---------- drawing ----------
@@ -389,7 +389,7 @@
         if (W.sel === f.id) select(null);
         save();
         renderAll(false);
-        if (notes.length) toast(`Removed ${f.name} and its ${notes.length} note${notes.length > 1 ? "s" : ""}`, 6000, () => { W.files.splice(at, 0, f); W.pois.push(...notes); save(); renderAll(false); });
+        if (notes.length) toast(`Removed ${f.name} and its ${notes.length} POI${notes.length > 1 ? "s" : ""}`, 6000, () => { W.files.splice(at, 0, f); W.pois.push(...notes); save(); renderAll(false); });
       });
       row.append(...[sw, pick, toRide, vis, x].filter(Boolean));
       box.appendChild(row);
@@ -399,8 +399,8 @@
     $("btn-export-sel").disabled = !checked.length;
     const kind = { route: "route", notes: "notes" }[fmtNow()] || "track";
     if (kind === "notes") {
-      $("btn-export-sel").textContent = checked.length === 1 ? `${baseName(checked[0])}'s notes` : "Each checked file's notes";
-      $("btn-export-all").textContent = "Checked files' notes in one .gpx";
+      $("btn-export-sel").textContent = checked.length === 1 ? `${baseName(checked[0])}'s POIs` : "Each checked file's POIs";
+      $("btn-export-all").textContent = "Checked files' POIs in one .gpx";
     } else {
       $("btn-export-sel").textContent = checked.length === 1 ? `${baseName(checked[0])} as a ${kind}` : `Each checked file as a ${kind}`;
       $("btn-export-all").textContent = `Checked files in one ${kind} .gpx`;
@@ -409,6 +409,7 @@
     fillNotes();
     $("btn-export-all").disabled = checked.length < 2;
     if (typeof updateSendButtons === "function" && $("send-target").options.length) updateSendButtons();
+    if (typeof T !== "undefined" && T.ride) rideFacts(); // file count under the ride picker
   }
 
   // Colour choices for a file: a few strong colours that read on every map
@@ -684,7 +685,7 @@
     // A notes file has no line: only its name and the hint apply.
     $("edit").classList.toggle("notes-file", !!f.notesOnly);
     if (f.notesOnly) {
-      $("edit-hint").textContent = "A POI file: right-click the map (long-press on a phone) to add points of interest to it. Download it with Notes only: just waypoints, so the routes on your Garmin stay as they are.";
+      $("edit-hint").textContent = "A POI file: right-click the map (long-press on a phone) to add points of interest to it. Download it with POIs only: just waypoints, so the routes on your Garmin stay as they are.";
       return;
     }
     renderParts(f);
@@ -820,7 +821,7 @@
     e.domEvent?.preventDefault?.();
     placePoi(e.latLng);
     const q = W.pois[W.pois.length - 1];
-    toast("Note added where you clicked: type its name below", 5000, () => {
+    toast("POI added where you clicked: type its name below", 5000, () => {
       W.pois = W.pois.filter((x) => x.id !== q.id);
       save(); renderPois(); renderProfile();
     });
@@ -839,7 +840,7 @@
       W.pois.push({ id: `p${Date.now().toString(36)}${n}`, lat, lng, kind: SYM_KIND[get("sym").toLowerCase()] || "note", title, note, fileId });
       n++;
     });
-    if (n) toast(`${n} waypoint${n > 1 ? "s" : ""} added as notes`);
+    if (n) toast(`${n} waypoint${n > 1 ? "s" : ""} added as POIs`);
   }
 
   function renderPois() {
@@ -896,7 +897,7 @@
         d.open = notesOpen.has(key);
         const sum = document.createElement("summary");
         const dots = list.slice(0, 8).map(({ q }) => { const k = KINDS[q.kind] || KINDS.note; return `<i style="background:${k.color}">${k.letter}</i>`; }).join("");
-        sum.innerHTML = `<span>Notes · ${list.length}</span><span class="mini">${dots}</span>`;
+        sum.innerHTML = `<span>POIs · ${list.length}</span><span class="mini">${dots}</span>`;
         d.addEventListener("toggle", () => { if (d.open) notesOpen.add(key); else notesOpen.delete(key); keepOpen(); });
         d.appendChild(sum);
         row.after(d);
@@ -1202,7 +1203,7 @@
     // Notes only: waypoints, no line, so the routes already on the GPS stay put.
     if (fmt === "notes") {
       files.forEach((f) => { const p = poisFor([f]); if (p.length) out.push({ text: gpxDoc({ pois: p }), name: `${baseName(f)}_wpt.gpx` }); });
-      if (!out.length) return toast("The checked files have no notes yet");
+      if (!out.length) return toast("The checked files have no POIs yet");
       return saveFiles(dir, out);
     }
     for (const f of files) {
@@ -1235,8 +1236,8 @@
     const files = W.files.filter((f) => on(f));
     if (fmt === "notes") {
       const p = poisForAll(files);
-      if (!p.length) return toast("The checked files have no notes yet");
-      return saveFiles(dir, [{ text: gpxDoc({ pois: p }), name: "Notes_wpt.gpx" }]);
+      if (!p.length) return toast("The checked files have no POIs yet");
+      return saveFiles(dir, [{ text: gpxDoc({ pois: p }), name: "POIs_wpt.gpx" }]);
     }
     if (fmt === "route") {
       const rtes = files.filter((f) => !f.notesOnly).flatMap((f) => routePieces(f).rtes);

@@ -86,8 +86,8 @@
         </div>
       </section>
 
-      <h2>Notes and points of interest</h2>
-      <p class="hint small" id="poi-hint">Right-click the map where a note goes (long-press on a phone), or tap <b>+ POI on map</b> and then the map. Each note belongs to one route (the one you're editing, or else the nearest) and is listed under it in Files; notes with no route are listed here.</p>
+      <h2>Points of interest (POIs)</h2>
+      <p class="hint small" id="poi-hint">Right-click the map where a POI goes (long-press on a phone), or tap <b>+ POI on map</b> and then the map. Each POI belongs to one route (the one you're editing, or else the nearest) and is listed under it in Files; POIs with no route are listed here.</p>
       <div id="poi-list" class="pois"></div>
 
       <h2>Overlaps</h2>
@@ -97,13 +97,13 @@
       <div class="fmt" role="radiogroup" aria-label="Download as">
         <label><input type="radio" name="fmt" value="track" checked /><span><b>Track</b> for your Garmin: full detail, split into parts over 10,000 points</span></label>
         <label><input type="radio" name="fmt" value="route" /><span><b>Route</b> for MapShare: up to 200 points per route, keeping the shape</span></label>
-        <label><input type="radio" name="fmt" value="notes" /><span><b>Notes only</b>: just the waypoints, no line, so the routes already on your Garmin stay as they are</span></label>
+        <label><input type="radio" name="fmt" value="notes" /><span><b>POIs only</b>: just the waypoints, no line, so the routes already on your Garmin stay as they are</span></label>
       </div>
       <div class="row">
         <button id="btn-export-sel" type="button" disabled>Each checked file (.gpx)</button>
         <button id="btn-export-all" type="button" disabled>Checked files in one .gpx</button>
       </div>
-      <p class="hint small">Downloads and sending use the files with their box checked in the Files list. Each file's notes go with it as waypoints.</p>
+      <p class="hint small">Downloads and sending use the files with their box checked in the Files list. Each file's POIs go with it as waypoints.</p>
       <p class="hint small" data-ios hidden><b>iPhone / iPad:</b> downloads go to the <b>Files</b> app → <b>Downloads</b>. To send one to your GPS: open it there → <b>Share</b> → Garmin Explore (or your GPS's app).</p>
       <p class="hint small" id="fmt-info"></p>
       <p class="hint small" id="folder-info"></p>
@@ -151,7 +151,7 @@
 
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612200840"></script>
+  <script src="js/routes-page.js?v=202612200929"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
