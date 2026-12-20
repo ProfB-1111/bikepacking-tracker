@@ -53,6 +53,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/smoke.spec.mjs` | Every page and guide page opens for follower and rider: no script errors, no 404s, no unstubbed outside calls, no sideways scroll |
 | `specs/live-map.spec.mjs` | Live map states (riding, no recent update, done for today, waiting, upcoming, finished, no rides), track and route drawn, profile, weather, private tracker lock, album, follower app tabs |
 | `specs/rider-pages.spec.mjs` | Studio home cards, Base Camp sign-in and daily plan, Workshop GPX + Export, Friends' rides, Go somewhere search → route → GPX |
+| `specs/help-icons.spec.mjs` | "?" help icons on Studio, Base Camp, Workshop, Planner, live map and Go: each shows, opens on hover (computer) or tap (phone), stays on screen, and tapping one doesn't open the card or button it sits on |
 | `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
 
 Known issues the tests found are listed in `lib/expected.mjs` (allowed so the
