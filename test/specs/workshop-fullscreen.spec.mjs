@@ -131,7 +131,7 @@ test("long press on a POI: Edit (full screen: name and file panel)", async ({ pa
   const b = await pin.boundingBox();
   await hold(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
   const bar = page.locator("#poi-move");
-  await expect(bar).toContainText('"Water stop": move or edit?');
+  await expect(bar).toContainText('"Water stop": move, edit or delete?');
   await expect(page.locator("#fs-poi")).toBeHidden(); // no new POI from the same hold
   await page.screenshot({ path: info.outputPath("poi-hold-bar.png") });
   await bar.getByRole("button", { name: "Edit" }).click();
@@ -160,4 +160,23 @@ test("not full screen: long press on the map adds a POI", async ({ page }, info)
   await expect(page.locator("#toast")).toContainText("POI added");
   await expect(page.locator(".poi.open .poi-title")).toBeVisible();
   await expect(page.locator(".poi")).toHaveCount(2);
+});
+
+test("long press on a POI: Delete, with Undo", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await page.locator("#btn-full").click();
+  await page.waitForTimeout(500);
+  const pin = page.locator('#map .leaflet-marker-icon[title="Water stop"]');
+  const b = await pin.boundingBox();
+  await hold(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  const bar = page.locator("#poi-move");
+  await expect(bar).toContainText('"Water stop": move, edit or delete?');
+  await page.screenshot({ path: info.outputPath("poi-hold-delete.png") });
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toBeHidden();
+  await expect(pin).toHaveCount(0);
+  await expect(page.locator("#toast")).toContainText('Deleted "Water stop"');
+  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(pin).toHaveCount(1);
 });
