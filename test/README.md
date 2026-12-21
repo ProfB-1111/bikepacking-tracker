@@ -54,6 +54,9 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/live-map.spec.mjs` | Live map states (riding, no recent update, done for today, waiting, upcoming, finished, no rides), track and route drawn, profile, weather, private tracker lock, album, follower app tabs |
 | `specs/rider-pages.spec.mjs` | Studio home cards, Base Camp sign-in and daily plan, Workshop GPX + Export, Friends' rides, Go somewhere search → route → GPX |
 | `specs/help-icons.spec.mjs` | "?" help icons on Studio, Base Camp, Workshop, Planner, live map and Go: each shows, opens on hover (computer) or tap (phone), stays on screen, and tapping one doesn't open the card or button it sits on |
+| `specs/workshop-poi-move.spec.mjs` | Workshop POI pins: on a phone a brushed pin stays put, press and hold asks "Move?", Move it then drag moves it (with Undo), a hold on the map still adds a POI; on a computer pins drag straight away |
+| `specs/guide-album.spec.mjs` | Optional guide page "A photo album for your ride": in the menu and at a glance, Drive / iCloud choice shows only its steps, Check my album link for good, unshared, refused, keyless and not-a-link cases |
+| `specs/guide-album-links.spec.mjs` | Base Camp links to the photo album guide from Tools and settings and from the ? on Photo folder |
 | `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
 
 Known issues the tests found are listed in `lib/expected.mjs` (allowed so the
