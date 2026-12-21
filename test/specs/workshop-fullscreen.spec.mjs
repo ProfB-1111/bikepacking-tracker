@@ -1,0 +1,163 @@
+// Workshop on a phone: hide the elevation profile; full-screen map with an
+// A–B dashboard; long press on the map adds a POI; long press on a POI offers
+// Move or Edit (name and file, in a small panel in full screen).
+import { test, expect, SITE } from "../lib/site.mjs";
+import { seedRide, routeLine } from "../lib/seed.mjs";
+
+test.use({ who: "rider", standalone: true });
+
+const trk = (name, pts, wpt = "") => `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">${wpt}<trk><name>${name}</name><trkseg>${pts.map(([lon, lat, e]) => `<trkpt lat="${lat}" lon="${lon}"><ele>${e}</ele></trkpt>`).join("")}</trkseg></trk></gpx>`;
+
+async function open(page) {
+  await seedRide();
+  await page.goto(SITE + "routes.html");
+  await expect(page.locator("#ride-ui")).toBeVisible();
+  const pts = routeLine(40);
+  const [wlon, wlat] = pts[30];
+  const wpt = `<wpt lat="${wlat}" lon="${wlon}"><name>Water stop</name><sym>Drinking Water</sym></wpt>`;
+  await page.locator("#file-in").setInputFiles([
+    { name: "main.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(trk("Main", pts, wpt)) },
+    { name: "spur.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(trk("Spur", routeLine(10, [-72.5, 44.0]))) },
+  ]);
+  await expect(page.locator("#files")).toContainText("spur");
+}
+const pick = (page, name) => page.locator(".file", { hasText: name }).locator(".pick").click();
+
+// A point a share of the way along the longest line on the map, in page pixels.
+const along = (page, share) => page.evaluate((share) => {
+  const paths = [...document.querySelectorAll("#map path.leaflet-interactive")];
+  // the selected file's line is drawn widest
+  const p = paths.sort((a, b) => (+b.getAttribute("stroke-width") - +a.getAttribute("stroke-width")) || (b.getTotalLength() - a.getTotalLength()))[0];
+  const pt = p.getPointAtLength(p.getTotalLength() * share), m = p.getScreenCTM();
+  return { x: pt.x * m.a + m.e, y: pt.y * m.d + m.f };
+}, share);
+
+async function hold(page, at, ms = 900) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await page.waitForTimeout(ms);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+test("hide and show the elevation profile; remembered", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await pick(page, "main");
+  await expect(page.locator("#wprof-box")).toBeVisible();
+  const mapH = (await page.locator(".map-wrap").boundingBox()).height;
+  await page.locator("#btn-wprof-min").click();
+  await expect(page.locator("#wprof-box")).toBeHidden();
+  expect((await page.locator("#wprof").boundingBox()).height).toBeLessThan(40);
+  expect((await page.locator(".map-wrap").boundingBox()).height).toBeGreaterThan(mapH + 80);
+  await page.screenshot({ path: info.outputPath("profile-hidden.png") });
+  await page.reload();
+  await pick(page, "main");
+  await expect(page.locator("#wprof")).toBeVisible();
+  await expect(page.locator("#wprof-box")).toBeHidden();
+  await page.locator("#btn-wprof-min").click();
+  await expect(page.locator("#wprof-box")).toBeVisible();
+  await expect(page.locator("#wprof-box svg")).toBeVisible();
+});
+
+test("full screen: A–B dashboard", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await page.locator("#btn-full").click();
+  const dash = page.locator("#fs-dash");
+  await expect(dash).toBeVisible();
+  await expect(dash).toContainText("Tap a route to edit it");
+  await expect(page.locator("#fs-reverse")).toBeDisabled();
+  await page.locator("#btn-full").click();
+  await pick(page, "main");
+  await page.locator("#btn-full").click();
+  await page.waitForTimeout(500); // the map settles at its new size
+  await expect(dash).toContainText("Tap the line for A");
+  for (const id of ["#fs-del-ab", "#fs-keep-ab", "#fs-undo", "#fs-clear"]) await expect(page.locator(id)).toBeDisabled();
+  await expect(page.locator("#fs-reverse")).toBeEnabled();
+  const a = await along(page, 0.3), b = await along(page, 0.6);
+  await page.mouse.click(a.x, a.y);
+  await expect(dash).toContainText("Tap the line again for B");
+  await expect(page.locator("#fs-clear")).toBeEnabled();
+  await page.mouse.click(b.x, b.y);
+  await expect(dash).toContainText("A–B:");
+  await expect(page.locator("#fs-del-ab")).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("dash-ab.png") });
+  await page.locator("#fs-del-ab").click();
+  await expect(page.locator("#toast")).toContainText("Deleted A–B");
+  await expect(page.locator("body")).toHaveClass(/map-full/);
+  await expect(page.locator("#fs-undo")).toBeEnabled();
+  await page.locator("#fs-undo").click();
+  await expect(page.locator("#fs-undo")).toBeDisabled();
+  await page.locator("#fs-reverse").click();
+  await expect(page.locator("#toast")).toContainText("Direction reversed");
+  await page.mouse.click(a.x, a.y);
+  await page.locator("#fs-clear").click();
+  await expect(dash).toContainText("Tap the line for A");
+  // Not shown outside full screen.
+  await page.locator("#btn-full").click();
+  await expect(dash).toBeHidden();
+});
+
+test("full screen: long press on the map adds a POI, named in a small panel", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await pick(page, "main");
+  await page.locator("#btn-full").click();
+  const box = await page.locator("#map").boundingBox();
+  const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 + 60 };
+  await hold(page, spot);
+  const panel = page.locator("#fs-poi");
+  await expect(panel).toBeVisible();
+  await expect(page.locator("#fs-dash")).toBeHidden();
+  await expect(page.locator("#fs-poi-file")).toHaveValue(await page.locator("#fs-poi-file option", { hasText: "main" }).getAttribute("value"));
+  await page.locator("#fs-poi-name").fill("Camp spot");
+  await page.locator("#fs-poi-file").selectOption({ label: "spur.gpx" });
+  await page.screenshot({ path: info.outputPath("poi-panel.png") });
+  await page.locator("#fs-poi-done").click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator("#toast")).toContainText('Saved "Camp spot"');
+  await expect(page.locator("#fs-dash")).toBeVisible();
+  expect(await page.locator('#map .leaflet-marker-icon[title="Camp spot"]').count()).toBe(1);
+  // Only one POI from the hold, and it now belongs to spur.gpx.
+  await page.locator("#btn-full").click();
+  await expect(page.locator(".fnotes", { hasText: "POIs · 1" })).toHaveCount(2);
+});
+
+test("long press on a POI: Edit (full screen: name and file panel)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await page.locator("#btn-full").click();
+  const pin = page.locator('#map .leaflet-marker-icon[title="Water stop"]');
+  const b = await pin.boundingBox();
+  await hold(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  const bar = page.locator("#poi-move");
+  await expect(bar).toContainText('"Water stop": move or edit?');
+  await expect(page.locator("#fs-poi")).toBeHidden(); // no new POI from the same hold
+  await page.screenshot({ path: info.outputPath("poi-hold-bar.png") });
+  await bar.getByRole("button", { name: "Edit" }).click();
+  await expect(page.locator("#fs-poi")).toBeVisible();
+  await expect(page.locator("#fs-poi-name")).toHaveValue("Water stop");
+  await page.locator("#fs-poi-name").fill("Water tap");
+  await page.locator("#fs-poi-name").press("Enter");
+  await expect(page.locator("#fs-poi")).toBeHidden();
+  await expect(pin).toHaveCount(0);
+  await expect(page.locator('#map .leaflet-marker-icon[title="Water tap"]')).toHaveCount(1);
+  // Outside full screen, Edit opens the POI's card in the list.
+  await page.locator("#btn-full").click();
+  const pin2 = page.locator('#map .leaflet-marker-icon[title="Water tap"]');
+  await pin2.scrollIntoViewIfNeeded();
+  const c = await pin2.boundingBox();
+  await hold(page, { x: c.x + c.width / 2, y: c.y + c.height / 2 });
+  await bar.getByRole("button", { name: "Edit" }).click();
+  await expect(page.locator(".poi.open .poi-title")).toHaveValue("Water tap");
+});
+
+test("not full screen: long press on the map adds a POI", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  const box = await page.locator("#map").boundingBox();
+  await hold(page, { x: box.x + 60, y: box.y + box.height / 2 });
+  await expect(page.locator("#toast")).toContainText("POI added");
+  await expect(page.locator(".poi.open .poi-title")).toBeVisible();
+  await expect(page.locator(".poi")).toHaveCount(2);
+});
