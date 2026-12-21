@@ -964,6 +964,9 @@
       return Math.hypot(px - cx, py - cy) < 22;
     });
   }
+  // A Google place's info card (tap a shop or park on the map). Presses there
+  // are for selecting and copying its text, never for the map.
+  const inCard = (t) => !!t?.closest?.(".gm-style-iw-c");
   function watchMapHold(el) {
     let t = null;
     const stop = () => { clearTimeout(t); t = null; };
@@ -972,6 +975,7 @@
       if (e.pointerType === "mouse" || !e.isPrimary) return; // a mouse right-clicks instead
       const x = e.clientX, y = e.clientY, at = Date.now();
       if (pinAt(el, x, y)) return;
+      if (inCard(e.target)) return; // pressing a place card's text selects it
       t = setTimeout(() => {
         t = null;
         if (!press.down || press.moved || W.moving != null) return;
@@ -1037,6 +1041,7 @@
 
   function quickPoi(e) {
     if (!e || !e.latLng) return;
+    if (inCard(e.domEvent?.target)) return; // the phone's Copy menu, not a POI
     e.domEvent?.preventDefault?.();
     // A hold on a pin asks "Move?" instead. Some maps only say so when the
     // finger lifts, so on a phone wait for that before adding a POI.
@@ -2107,6 +2112,9 @@
     W.map.addListener("contextmenu", (e) => quickPoi(e));
     watchPresses($("map"));
     watchMapHold($("map"));
+    // Select-and-copy on a place card: the phone shows its Copy menu through
+    // a contextmenu event, so keep the map (and Google) from swallowing it.
+    $("map").addEventListener("contextmenu", (e) => { if (inCard(e.target)) e.stopPropagation(); }, true);
     // Two quick taps (A then B) or a tap then a hold mustn't zoom the map in.
     W.map.l?.doubleClickZoom?.disable(); // free maps (Leaflet)
     renderAll(true);
