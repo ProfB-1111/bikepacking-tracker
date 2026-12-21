@@ -2093,7 +2093,7 @@
   window.initWorkshopMap = function () {
     W.map = new google.maps.Map($("map"), {
       center: { lat: 44, lng: -120 }, zoom: 6, mapTypeId: "terrain",
-      streetViewControl: false, fullscreenControl: false, cameraControl: false, zoomControl: false, clickableIcons: true, // tap a place icon: Google's info card
+      streetViewControl: false, fullscreenControl: false, cameraControl: false, zoomControl: false, disableDoubleClickZoom: true, clickableIcons: true, // tap a place icon: Google's info card
       mapTypeControlOptions: { mapTypeIds: ["roadmap", "terrain", "hybrid"] },
     });
     W.map.addListener("click", (e) => {
@@ -2106,6 +2106,8 @@
     W.map.addListener("contextmenu", (e) => quickPoi(e));
     watchPresses($("map"));
     watchMapHold($("map"));
+    // Two quick taps (A then B) or a tap then a hold mustn't zoom the map in.
+    W.map.l?.doubleClickZoom?.disable(); // free maps (Leaflet)
     renderAll(true);
   };
 

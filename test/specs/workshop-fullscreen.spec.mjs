@@ -180,3 +180,19 @@ test("long press on a POI: Delete, with Undo", async ({ page }, info) => {
   await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
   await expect(pin).toHaveCount(1);
 });
+
+test("two quick taps on the line (A then B) don't zoom the map", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await pick(page, "main");
+  await page.locator("#btn-full").click();
+  await page.waitForTimeout(500);
+  const before = await page.evaluate(() => document.querySelector("#map path.leaflet-interactive").getTotalLength());
+  const a = await along(page, 0.3);
+  await page.mouse.dblclick(a.x, a.y);
+  await page.mouse.dblclick(a.x + 40, a.y + 60); // and just off the line
+  await page.waitForTimeout(600);
+  const after = await page.evaluate(() => document.querySelector("#map path.leaflet-interactive").getTotalLength());
+  expect(Math.abs(after - before)).toBeLessThan(1);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+});
