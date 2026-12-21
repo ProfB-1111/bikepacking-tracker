@@ -841,8 +841,12 @@
     $("fs-reverse").disabled = !line;
     $("fs-undo").disabled = !line || !f.history.length;
     $("fs-clear").disabled = !line || !W.a;
+    // No A yet: no tools, just how to start (Undo stays while there's an edit to undo).
+    const noA = !line || !W.a;
+    dash.classList.toggle("no-a", noA);
+    $("fs-undo").hidden = noA && $("fs-undo").disabled;
     $("fs-dash-hint").textContent = !line ? "Tap a route to edit it"
-      : !W.a ? "Tap the line for A, then B"
+      : !W.a ? "Tap the route to place A, or A and B, to edit it"
       : !W.b ? "Tap the line again for B"
       : !r ? "A and B are on different parts"
       : `A–B: ${fmt(lengthOf(f.parts[r.part].slice(r.i, r.j + 1)))}`;
