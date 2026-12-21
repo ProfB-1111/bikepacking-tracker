@@ -25,3 +25,11 @@ test("At a glance asks for the planner's map address, and uses the planner's sav
   await expect(page.locator("[data-minimap]").first()).toHaveAttribute("title", /Map not shown/);
   expect(asked).toEqual([]);
 });
+
+test("Studio home's drawings have contour lines behind them, no ovals", async ({ page }) => {
+  await seedRide({ kind: "live" });
+  await page.goto(SITE + "studio.html");
+  const pic = page.locator('svg[aria-label^="The whole route"]').first();
+  await expect(pic.locator('path[stroke="#1d3a31"]')).toHaveCount(1);
+  await expect(pic.locator("ellipse")).toHaveCount(0);
+});
