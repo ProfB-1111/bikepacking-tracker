@@ -1941,6 +1941,17 @@
 
   document.addEventListener("DOMContentLoaded", async () => {
     $("btn-new-notes").addEventListener("click", newNotesFile);
+    // Full-screen map (the page's own, so it works on every phone); Esc or
+    // the button again returns.
+    const setFull = (on) => {
+      document.body.classList.toggle("map-full", on);
+      $("btn-full").setAttribute("aria-pressed", String(on));
+      $("btn-full").title = on ? "Exit full screen" : "Full-screen map";
+      $("btn-full").setAttribute("aria-label", on ? "Exit full screen" : "Full-screen map");
+      requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    };
+    $("btn-full").addEventListener("click", () => setFull(!document.body.classList.contains("map-full")));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("map-full")) setFull(false); });
     $("btn-send-notes").addEventListener("click", sendNotes);
     $("file-in").addEventListener("change", (e) => { const fs = [...e.target.files]; e.target.value = ""; addFiles(fs); });
     $("btn-reverse").addEventListener("click", () => edit((f) => { f.parts = f.parts.reverse().map((p) => p.slice().reverse()); }, "Direction reversed"));

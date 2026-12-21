@@ -19,6 +19,17 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .units { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .units button { border: 0; border-radius: 0; min-height: 38px; padding: 6px 10px; background: none; color: var(--muted); }
 .units button.on { background: #1e4fb4; color: #fff; }
+/* mi/km always sits right of "+ New POI file" (they wrap together). */
+.wbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.wbar-grp { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 480px) {
+  /* Phone: a little tighter so Add files, New POI file and mi/km share one row on most phones. */
+  .wbar, .wbar-row, .wbar-grp { gap: 6px; }
+  .wbar-row { flex-basis: 100%; }
+  .wbar .btn, .wbar > button, .wbar-grp > button { padding: 8px 10px; font-size: 13px; }
+  .wbar .qa-wrap { margin: 0; }
+  .units button { padding: 6px 7px; font-size: 13px; }
+}
 
 .wlayout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mapcol { flex: 1 1 55%; min-height: 0; display: flex; flex-direction: column; }
@@ -32,8 +43,28 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .wprof-box text { font: 11px var(--font); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .wprof-box .read { fill: var(--text); font-weight: 700; }
 .wprof-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 0.85rem; color: var(--muted); }
-@media (max-width: 899px) { .wprof-box { height: 120px; } }
-#map { position: absolute; inset: 0; background: #2a3033; }
+@media (max-width: 899px) {
+  .wprof-box { height: 120px; }
+  /* Phone: the map column is never shorter than map + profile, so the profile
+     can't spill over (and show through) the file list below; the map gives up
+     height first, then the list. */
+  .mapcol { min-height: auto; }
+  .map-wrap { min-height: 150px; }
+}
+#map { position: absolute; inset: 0; background: #2a3033; isolation: isolate; }
+/* Full-screen map (the page's own, so it works on every phone, iPhone too):
+   a square button top right; the map then covers the page, above the app's
+   tab bar line, until it's tapped again (or Esc). Toasts stay on top. */
+.map-btn { position: absolute; top: 10px; right: 10px; z-index: 2; width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 2px; border: 0; background: #fff; color: #444; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.map-btn:hover { color: #000; }
+.map-btn .i-close { display: none; }
+body.map-full .map-btn .i-open { display: none; }
+body.map-full .map-btn .i-close { display: inline; }
+body.map-full .map-wrap { position: fixed; left: 0; right: 0; top: 0; bottom: var(--rs-tabs-h, 0px); z-index: 9; min-height: 0; }
+body.map-full .map-btn { top: max(10px, env(safe-area-inset-top)); }
+/* Free (Leaflet) maps keep their layers button top right: sit under it. */
+#map.leaflet-container + .map-btn { top: 64px; }
+body.map-full #map.leaflet-container + .map-btn { top: calc(54px + max(10px, env(safe-area-inset-top))); }
 .panel { flex: 0 1 45%; overflow-y: auto; padding: 6px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); }
 .panel h2 { font-size: 0.95rem; margin: 14px 0 6px; }
 .hint { color: var(--muted); font-size: 0.82rem; margin: 6px 0; }
