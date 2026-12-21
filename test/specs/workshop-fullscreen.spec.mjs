@@ -241,3 +241,42 @@ test("full screen: a place card's name can be pressed, selected and copied", asy
   await expect(page.locator("#fs-poi")).toBeHidden();
   await expect(page.locator("#fs-dash")).toBeVisible();
 });
+
+test("full screen: A's tools while only A is placed, A–B's once B is; same size", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await pick(page, "main");
+  await page.locator("#btn-full").click();
+  await page.waitForTimeout(500);
+  const dash = page.locator("#fs-dash");
+  const size = async () => { const b = await dash.boundingBox(); return [Math.round(b.width), Math.round(b.height)]; };
+  const s0 = await size();
+  await expect(page.locator("#fs-del-ab")).toBeVisible();
+  await expect(page.locator("#fs-del-before")).toBeHidden();
+  const a = await along(page, 0.3), b = await along(page, 0.6);
+  await page.mouse.click(a.x, a.y);
+  await expect(dash).toContainText("Tap the line again for B");
+  for (const id of ["#fs-del-before", "#fs-del-after", "#fs-split-a"]) await expect(page.locator(id)).toBeVisible();
+  await expect(page.locator("#fs-del-ab")).toBeHidden();
+  expect(await size()).toEqual(s0);
+  // Everything fits inside the box, inside the screen.
+  const db = await dash.boundingBox(), vw = page.viewportSize().width;
+  expect(db.x).toBeGreaterThanOrEqual(0); expect(db.x + db.width).toBeLessThanOrEqual(vw);
+  for (const btn of await page.locator("#fs-dash .fs-row button:visible").all()) { const r = await btn.boundingBox(); expect(r.x).toBeGreaterThanOrEqual(db.x); expect(r.x + r.width).toBeLessThanOrEqual(db.x + db.width + 0.5); }
+  await page.screenshot({ path: info.outputPath("dash-a.png") });
+  await page.mouse.click(b.x, b.y);
+  await expect(dash).toContainText("A–B:");
+  await expect(page.locator("#fs-del-ab")).toBeVisible();
+  await expect(page.locator("#fs-del-before")).toBeHidden();
+  expect(await size()).toEqual(s0);
+  // Back to A only, then Split at A: two parts, then Undo.
+  await page.locator("#fs-clear").click();
+  await page.mouse.click(a.x, a.y);
+  await page.locator("#fs-split-a").click();
+  await expect(page.locator("#toast")).toContainText("Split into two parts at A");
+  await expect(page.locator("body")).toHaveClass(/map-full/);
+  await page.locator("#fs-undo").click();
+  await page.mouse.click(a.x, a.y);
+  await page.locator("#fs-del-before").click();
+  await expect(page.locator("#toast")).toContainText("Deleted everything before A");
+});
