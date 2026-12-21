@@ -197,14 +197,11 @@ test("two quick taps on the line (A then B) don't zoom the map", async ({ page }
   expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
 });
 
-test("full screen locks page zoom; leaving puts it back", async ({ page }, info) => {
+test("full screen leaves the page's own zoom settings alone", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "phone only");
   await open(page);
   const vp = () => page.locator('meta[name="viewport"]').getAttribute("content");
   const normal = await vp();
-  await page.locator("#btn-full").click();
-  expect(await vp()).toContain("maximum-scale=1");
-  expect(await vp()).toContain("user-scalable=no");
   await page.locator("#btn-full").click();
   expect(await vp()).toBe(normal);
 });
