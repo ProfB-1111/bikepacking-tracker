@@ -66,14 +66,14 @@ test("full screen: A–B dashboard", async ({ page }, info) => {
   const dash = page.locator("#fs-dash");
   await expect(dash).toBeVisible();
   await expect(dash).toContainText("Tap a route to edit it");
-  await expect(page.locator("#fs-reverse")).toBeDisabled();
+  await expect(page.locator("#fs-dash button:visible")).toHaveCount(0);
   await page.locator("#btn-full").click();
   await pick(page, "main");
   await page.locator("#btn-full").click();
   await page.waitForTimeout(500); // the map settles at its new size
-  await expect(dash).toContainText("Tap the line for A");
-  for (const id of ["#fs-del-ab", "#fs-keep-ab", "#fs-undo", "#fs-clear"]) await expect(page.locator(id)).toBeDisabled();
-  await expect(page.locator("#fs-reverse")).toBeEnabled();
+  await expect(dash).toContainText("Tap the route to place A, or A and B, to edit it");
+  // No A yet: no buttons at all.
+  await expect(page.locator("#fs-dash button:visible")).toHaveCount(0);
   const a = await along(page, 0.3), b = await along(page, 0.6);
   await page.mouse.click(a.x, a.y);
   await expect(dash).toContainText("Tap the line again for B");
@@ -85,14 +85,17 @@ test("full screen: A–B dashboard", async ({ page }, info) => {
   await page.locator("#fs-del-ab").click();
   await expect(page.locator("#toast")).toContainText("Deleted A–B");
   await expect(page.locator("body")).toHaveClass(/map-full/);
+  // A and B are gone after the edit, but Undo stays to undo it.
+  await expect(page.locator("#fs-dash button:visible")).toHaveCount(1);
   await expect(page.locator("#fs-undo")).toBeEnabled();
   await page.locator("#fs-undo").click();
-  await expect(page.locator("#fs-undo")).toBeDisabled();
+  await expect(page.locator("#fs-dash button:visible")).toHaveCount(0);
+  await page.mouse.click(a.x, a.y);
   await page.locator("#fs-reverse").click();
   await expect(page.locator("#toast")).toContainText("Direction reversed");
   await page.mouse.click(a.x, a.y);
   await page.locator("#fs-clear").click();
-  await expect(dash).toContainText("Tap the line for A");
+  await expect(dash).toContainText("Tap the route to place A");
   // Not shown outside full screen.
   await page.locator("#btn-full").click();
   await expect(dash).toBeHidden();
@@ -250,15 +253,13 @@ test("full screen: A's tools while only A is placed, A–B's once B is; same siz
   await page.waitForTimeout(500);
   const dash = page.locator("#fs-dash");
   const size = async () => { const b = await dash.boundingBox(); return [Math.round(b.width), Math.round(b.height)]; };
-  const s0 = await size();
-  await expect(page.locator("#fs-del-ab")).toBeVisible();
-  await expect(page.locator("#fs-del-before")).toBeHidden();
+  await expect(page.locator("#fs-dash button:visible")).toHaveCount(0);
   const a = await along(page, 0.3), b = await along(page, 0.6);
   await page.mouse.click(a.x, a.y);
   await expect(dash).toContainText("Tap the line again for B");
   for (const id of ["#fs-del-before", "#fs-del-after", "#fs-split-a"]) await expect(page.locator(id)).toBeVisible();
   await expect(page.locator("#fs-del-ab")).toBeHidden();
-  expect(await size()).toEqual(s0);
+  const s0 = await size();
   // Everything fits inside the box, inside the screen.
   const db = await dash.boundingBox(), vw = page.viewportSize().width;
   expect(db.x).toBeGreaterThanOrEqual(0); expect(db.x + db.width).toBeLessThanOrEqual(vw);

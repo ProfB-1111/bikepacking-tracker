@@ -228,6 +228,9 @@ body.map-full .fs-dash:not([hidden]) { display: grid; gap: 4px; justify-items: c
 /* The A tools and the A–B tools share one spot; the box keeps the size of the
    bigger set, so it doesn't jump when B is placed. */
 .fs-swap { display: grid; }
+/* No A placed: no tools (only Undo, after an edit). */
+.fs-dash.no-a .fs-swap, .fs-dash.no-a #fs-reverse, .fs-dash.no-a #fs-clear, .fs-row button[hidden] { display: none; }
+.fs-dash.no-a .fs-row:not(:has(button:not([hidden]):not(#fs-reverse):not(#fs-clear))) { display: none; }
 .fs-set { grid-area: 1 / 1; display: flex; gap: 4px; justify-content: center; align-items: stretch; }
 .fs-set.off { visibility: hidden; }
 .fs-row button.two { line-height: 1.1; text-align: center; justify-content: center; padding: 3px 8px; }
