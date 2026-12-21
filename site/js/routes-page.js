@@ -1148,7 +1148,16 @@
   // the Notes section. Open / closed is remembered on this device.
   const notesOpen = new Set((() => { try { return JSON.parse(localStorage.getItem("workshop.notesOpen") || "[]"); } catch (e) { return []; } })());
   const keepOpen = () => { try { localStorage.setItem("workshop.notesOpen", JSON.stringify([...notesOpen])); } catch (e) { /* full */ } };
+  // Rebuilding the lists empties them for a moment, which would scroll the
+  // list back up (e.g. after picking a POI's type): keep the place.
   function fillNotes() {
+    const panel = document.querySelector(".panel"), page = document.scrollingElement;
+    const at = [panel?.scrollTop || 0, page?.scrollTop || 0];
+    fillNotesNow();
+    if (panel && panel.scrollTop !== at[0]) panel.scrollTop = at[0];
+    if (page && page.scrollTop !== at[1]) page.scrollTop = at[1];
+  }
+  function fillNotesNow() {
     const sel = W.files.find((f) => f.id === W.sel);
     const opened = W.pois.find((q) => q.id === W.poiOpen);
     if (opened && opened.fileId != null && !notesOpen.has(opened.fileId)) { notesOpen.add(opened.fileId); keepOpen(); }
@@ -1222,7 +1231,16 @@
           const ks = document.createElement("select");
           Object.entries(KINDS).forEach(([key, v]) => ks.append(new Option(v.label, key)));
           ks.value = q.kind;
-          ks.addEventListener("change", () => { q.kind = W.lastKind = ks.value; save(); renderPois(); renderProfile(); });
+          ks.addEventListener("change", () => {
+            // Update this card where it is (no rebuild), so the list doesn't jump.
+            q.kind = W.lastKind = ks.value; save();
+            const nk = KINDS[q.kind] || KINDS.note;
+            dot.style.background = nk.color; dot.textContent = nk.letter;
+            if (!q.title) b.textContent = nk.label;
+            const mini = card.closest(".fnotes")?.querySelector("summary .mini");
+            if (mini) mini.innerHTML = list.slice(0, 8).map(({ q }) => { const k = KINDS[q.kind] || KINDS.note; return `<i style="background:${k.color}">${k.letter}</i>`; }).join("");
+            renderPins(); renderProfile();
+          });
           const ti = document.createElement("input");
           ti.className = "poi-title";
           ti.placeholder = "Title, e.g. Gravel bypass around the closure";
@@ -2120,7 +2138,75 @@
     renderAll(true);
   };
 
+  // Phone: drag bar between the map and the list below (like the Planner's).
+  // The map's share is remembered on this device; double-tap to reset.
+  function initSplit() {
+    const bar = $("wsplit"), lay = document.querySelector(".wlayout");
+    const col = document.querySelector(".mapcol"), wrap = document.querySelector(".map-wrap"), panel = document.querySelector(".panel");
+    if (!bar || !lay || !col || !panel) return;
+    const KEY = "workshop.split", MIN_MAP = 150, MIN_LIST = 90;
+    const phone = () => !matchMedia("(min-width: 900px)").matches;
+    const h = (el) => el.getBoundingClientRect().height;
+    let share = null; // the map column's share of map + list; null = the page's own sizes
+    try { const v = parseFloat(localStorage.getItem(KEY)); if (v > 0 && v < 1) share = v; } catch (e) { /* fine */ }
+    const room = () => h(col) + h(panel);
+    const setCol = (px) => {
+      const t = room();
+      const lo = h(col) - h(wrap) + MIN_MAP; // the map never under 150 px, the profile kept whole
+      px = Math.max(lo, Math.min(t - MIN_LIST, px));
+      lay.style.setProperty("--ws-map-h", `${Math.round(px)}px`);
+      lay.classList.add("sized");
+    };
+    const apply = () => {
+      if (share == null || !phone()) { lay.classList.remove("sized"); lay.style.removeProperty("--ws-map-h"); return; }
+      setCol(room() * share);
+    };
+    const save = () => {
+      share = h(col) / room();
+      try { localStorage.setItem(KEY, share.toFixed(3)); } catch (e) { /* fine */ }
+    };
+    let drag = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add("drag");
+      drag = { y: e.clientY, m: h(col) };
+    });
+    bar.addEventListener("pointermove", (e) => { if (drag) setCol(drag.m + e.clientY - drag.y); });
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      bar.classList.remove("drag");
+      save();
+      window.dispatchEvent(new Event("resize")); // the map redraws for its new size
+    };
+    bar.addEventListener("pointerup", end);
+    bar.addEventListener("pointercancel", end);
+    bar.addEventListener("keydown", (e) => {
+      const dy = { ArrowUp: -24, ArrowDown: 24, PageUp: -96, PageDown: 96 }[e.key];
+      if (!dy) return;
+      e.preventDefault();
+      setCol(h(col) + dy);
+      save();
+    });
+    bar.addEventListener("dblclick", () => {
+      share = null;
+      try { localStorage.removeItem(KEY); } catch (e) { /* fine */ }
+      apply();
+      window.dispatchEvent(new Event("resize"));
+    });
+    // Turning the phone, or the profile showing / hiding: same share again.
+    let rz = 0;
+    const again = () => { if (drag) return; cancelAnimationFrame(rz); rz = requestAnimationFrame(apply); };
+    window.addEventListener("resize", again);
+    const prof = $("wprof");
+    if (prof) new ResizeObserver(again).observe(prof);
+    apply();
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
+    initSplit();
     $("btn-new-notes").addEventListener("click", newNotesFile);
     // Full-screen map (the page's own, so it works on every phone); Esc or
     // the button again returns.

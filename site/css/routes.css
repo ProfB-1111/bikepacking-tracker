@@ -57,7 +57,20 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
      height first, then the list. */
   .mapcol { min-height: auto; }
   .map-wrap { min-height: 150px; }
+  /* Drag bar between the map and the list (like the Planner's). Once dragged,
+     the map column keeps its height and the list takes the rest. */
+  .wsplit { position: relative; flex: 0 0 16px; display: flex; align-items: center; justify-content: center; cursor: row-resize; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--panel); border-top: 1px solid var(--line); }
+  .wsplit::before { content: ""; position: absolute; inset: -8px 0; } /* a bigger target for a finger */
+  .wsplit span { width: 48px; height: 4px; border-radius: 2px; background: var(--muted); }
+  .wsplit:hover span, .wsplit:focus-visible span, .wsplit.drag span { background: var(--text); }
+  .wsplit:focus-visible { outline: 2px solid var(--accent, #2ec4b0); outline-offset: -2px; }
+  .wlayout.sized .mapcol { flex: 0 0 var(--ws-map-h); }
+  .wlayout.sized .panel { flex: 1 1 0; min-height: 0; border-top: 0; }
+  .wsplit + .panel { border-top: 0; }
 }
+.wsplit { display: none; }
+@media (max-width: 899px) { .wsplit { display: flex; } }
+body.map-full .wsplit { display: none; }
 #map { position: absolute; inset: 0; background: #2a3033; isolation: isolate; }
 /* Full-screen map (the page's own, so it works on every phone, iPhone too):
    a square button top right; the map then covers the page, above the app's
