@@ -221,3 +221,5 @@ body.map-full .fs-poi:not([hidden]) { display: grid; gap: 6px; position: absolut
 /* Toasts and the Move bar sit above the dashboard in full screen. */
 body.map-full .toast, html.rs-tabbed body.map-full .toast { bottom: calc(var(--rs-tabs-h, 0px) + 120px) !important; z-index: 12; }
 body.map-full:has(.fs-poi:not([hidden])) .toast, html.rs-tabbed body.map-full:has(.fs-poi:not([hidden])) .toast { bottom: calc(var(--rs-tabs-h, 0px) + 200px) !important; }
+/* Quick taps on the map's own buttons never zoom the page. */
+.fs-dash, .fs-poi, .map-btn, .poi-move { touch-action: manipulation; }
