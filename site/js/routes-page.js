@@ -773,9 +773,9 @@
     }
     if (!b) {
       $("edit-hint").textContent = `A at ${where(a)} along the file. Tap again for B, or:`;
-      add("Delete before A", (g) => { g.parts[a.part] = g.parts[a.part].slice(a.idx); g.parts.splice(0, a.part); }, "Deleted everything before A", true);
-      add("Delete after A", (g) => { g.parts[a.part] = g.parts[a.part].slice(0, a.idx + 1); g.parts.splice(a.part + 1); }, "Deleted everything after A", true);
-      add("Split at A", (g) => { const p = g.parts[a.part]; g.parts.splice(a.part, 1, p.slice(0, a.idx + 1), p.slice(a.idx)); }, "Split into two parts at A");
+      add("Delete before A", ...A1.before(), true);
+      add("Delete after A", ...A1.after(), true);
+      add("Split at A", ...A1.split());
       return;
     }
     if (a.part !== b.part) {
@@ -795,6 +795,12 @@
     const a = W.a, b = W.b;
     if (!a || !b || a.part !== b.part) return null;
     return { part: a.part, i: Math.min(a.idx, b.idx), j: Math.max(a.idx, b.idx) };
+  };
+  // Edits with only A placed, shared the same way: [fn, msg], or null.
+  const A1 = {
+    before() { const a = W.a; return a && [(g) => { g.parts[a.part] = g.parts[a.part].slice(a.idx); g.parts.splice(0, a.part); }, "Deleted everything before A"]; },
+    after() { const a = W.a; return a && [(g) => { g.parts[a.part] = g.parts[a.part].slice(0, a.idx + 1); g.parts.splice(a.part + 1); }, "Deleted everything after A"]; },
+    split() { const a = W.a; return a && [(g) => { const p = g.parts[a.part]; g.parts.splice(a.part, 1, p.slice(0, a.idx + 1), p.slice(a.idx)); }, "Split into two parts at A"]; },
   };
   const AB = {
     del() { const r = abRange(); return r && [(g) => { const p = g.parts[r.part]; g.parts.splice(r.part, 1, p.slice(0, r.i + 1), p.slice(r.j)); }, "Deleted A–B"]; },
@@ -827,6 +833,11 @@
     const r = line && abRange();
     $("fs-del-ab").disabled = !r;
     $("fs-keep-ab").disabled = !r;
+    // Only A placed: A's tools in the same spot.
+    const aOnly = !!(line && W.a && !W.b);
+    $("fs-set-a").classList.toggle("off", !aOnly);
+    $("fs-set-ab").classList.toggle("off", aOnly);
+    ["fs-del-before", "fs-del-after", "fs-split-a"].forEach((id) => { $(id).disabled = !aOnly; });
     $("fs-reverse").disabled = !line;
     $("fs-undo").disabled = !line || !f.history.length;
     $("fs-clear").disabled = !line || !W.a;
@@ -2300,6 +2311,9 @@
     $("fs-clear").addEventListener("click", clearAB);
     $("fs-del-ab").addEventListener("click", () => { const x = AB.del(); if (x) edit(...x); });
     $("fs-keep-ab").addEventListener("click", () => { const x = AB.keep(); if (x) edit(...x); });
+    $("fs-del-before").addEventListener("click", () => { const x = A1.before(); if (x) edit(...x); });
+    $("fs-del-after").addEventListener("click", () => { const x = A1.after(); if (x) edit(...x); });
+    $("fs-split-a").addEventListener("click", () => { const x = A1.split(); if (x) edit(...x); });
     $("fs-poi-done").addEventListener("click", closePoiPanel);
     $("fs-poi-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); closePoiPanel(); } });
     // Hide / show the elevation profile (remembered on this device).
