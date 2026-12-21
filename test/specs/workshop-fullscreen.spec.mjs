@@ -202,6 +202,11 @@ test("full screen leaves the page's own zoom settings alone", async ({ page }, i
   await open(page);
   const vp = () => page.locator('meta[name="viewport"]').getAttribute("content");
   const normal = await vp();
+  // The page never goes below 100%: on Android that stops the full-screen map
+  // box growing past the screen edges. Zooming in stays allowed.
+  expect(normal).toContain("minimum-scale=1");
+  expect(normal).not.toContain("user-scalable=no");
+  expect(normal).not.toContain("maximum-scale");
   await page.locator("#btn-full").click();
   expect(await vp()).toBe(normal);
 });
