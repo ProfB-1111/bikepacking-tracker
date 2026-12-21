@@ -2094,6 +2094,7 @@
     W.map = new google.maps.Map($("map"), {
       center: { lat: 44, lng: -120 }, zoom: 6, mapTypeId: "terrain",
       streetViewControl: false, fullscreenControl: false, cameraControl: false, zoomControl: false, disableDoubleClickZoom: true, clickableIcons: true, // tap a place icon: Google's info card
+      gestureHandling: "greedy", // one finger moves the map (never "use two fingers"), and the page never zooms under it
       mapTypeControlOptions: { mapTypeIds: ["roadmap", "terrain", "hybrid"] },
     });
     W.map.addListener("click", (e) => {
@@ -2121,14 +2122,6 @@
       $("btn-full").title = on ? "Exit full screen" : "Full-screen map";
       $("btn-full").setAttribute("aria-label", on ? "Exit full screen" : "Full-screen map");
       if (!on) $("fs-poi").hidden = true;
-      // Full screen: the page itself can't zoom (some phones zoomed the whole
-      // window in a little on taps); the map still pinch-zooms. Back to normal
-      // on exit.
-      const vp = document.querySelector('meta[name="viewport"]');
-      if (vp) {
-        if (vp.dataset.normal == null) vp.dataset.normal = vp.content;
-        vp.content = on ? "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" : vp.dataset.normal;
-      }
       renderDash();
       requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     };
