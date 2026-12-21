@@ -227,3 +227,6 @@ body.map-full:has(.fs-poi:not([hidden])) .toast, html.rs-tabbed body.map-full:ha
    touch on the map goes to the map, so the browser never zooms the page from
    a tap there. Google's map leaves this at "auto" by itself. */
 #map, #map * { touch-action: none; }
+/* Except a Google place's info card: its text can be pressed, selected and
+   copied (a name for a POI), with the phone's own Copy menu. */
+#map .gm-style-iw-c, #map .gm-style-iw-c * { touch-action: auto; -webkit-user-select: text; user-select: text; }

@@ -210,3 +210,34 @@ test("full screen leaves the page's own zoom settings alone", async ({ page }, i
   await page.locator("#btn-full").click();
   expect(await vp()).toBe(normal);
 });
+
+test("full screen: a place card's name can be pressed, selected and copied", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await open(page);
+  await pick(page, "main");
+  await page.locator("#btn-full").click();
+  // A stand-in for Google's place card (tap a shop or park on the map).
+  const at = await page.evaluate(() => {
+    const c = document.createElement("div");
+    c.className = "gm-style-iw-c";
+    c.style.cssText = "position:absolute;left:40px;top:120px;width:220px;padding:12px;background:#fff;z-index:900";
+    c.innerHTML = "<b id='card-name'>Queenstown TOP 10 Holiday Park</b>";
+    document.querySelector("#map").appendChild(c);
+    const r = c.getBoundingClientRect();
+    return { x: r.x + 40, y: r.y + 18 };
+  });
+  const css = await page.locator("#card-name").evaluate((n) => [getComputedStyle(n).touchAction, getComputedStyle(n).userSelect]);
+  expect(css).toEqual(["auto", "text"]);
+  // The phone's Copy menu comes through a contextmenu event: nothing may cancel it.
+  const cancelled = await page.locator("#card-name").evaluate((n) => {
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    n.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(cancelled).toBe(false);
+  // A long press there selects text; it doesn't add a POI.
+  await hold(page, at);
+  await page.waitForTimeout(300);
+  await expect(page.locator("#fs-poi")).toBeHidden();
+  await expect(page.locator("#fs-dash")).toBeVisible();
+});
