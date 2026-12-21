@@ -79,4 +79,19 @@ test.describe("kit: asks the Worker", () => {
     await expect(r).toHaveClass(/warn/);
     await expect(r).toContainText("Anyone with the link");
   });
+
+  test("iCloud: the long www.icloud.com/sharedalbum/# links newer iPhones make", async ({ page }) => {
+    const LONG = "https://www.icloud.com/sharedalbum/#D1kv3gEHj7qTkadfIqK0eEyTICgCAEQARogEHHROjeYGLeeGSaPPBluw0iS9MyhkNRd7xF5lRk2dfM";
+    let asked = "";
+    await page.route("**/icloud-check/**", (route) => { asked = route.request().url(); return json(200, { ok: true, name: "Her trip", count: 5 })(route); });
+    await page.goto(`${SITE}guide/album.html`);
+    await page.locator("#album-link").fill(LONG);
+    await page.locator("#check-album").click();
+    await expect(page.locator("#album-result > li")).toContainText("Your album link works");
+    expect(asked).toContain("/icloud-check/D1kv3gEHj7qTkadfIqK0eEyTICgCAEQARogEHHROjeYGLeeGSaPPBluw0iS9MyhkNRd7xF5lRk2dfM");
+    // A Worker from before 1.1.6 doesn't know these: say to do the Worker Update.
+    await page.route("**/config", json(200, { workerVersion: 2 }));
+    await page.locator("#check-album").click();
+    await expect(page.locator("#album-result > li")).toContainText("Worker Update");
+  });
 });
