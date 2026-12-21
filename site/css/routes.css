@@ -32,7 +32,14 @@ button.danger { border-color: var(--bad); color: #ffb4ab; }
 .wprof-box text { font: 11px var(--font); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .wprof-box .read { fill: var(--text); font-weight: 700; }
 .wprof-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 0.85rem; color: var(--muted); }
-@media (max-width: 899px) { .wprof-box { height: 120px; } }
+@media (max-width: 899px) {
+  .wprof-box { height: 120px; }
+  /* Phone: the map column is never shorter than map + profile, so the profile
+     can't spill over (and show through) the file list below; the map gives up
+     height first, then the list. */
+  .mapcol { min-height: auto; }
+  .map-wrap { min-height: 150px; }
+}
 #map { position: absolute; inset: 0; background: #2a3033; }
 .panel { flex: 0 1 45%; overflow-y: auto; padding: 6px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); }
 .panel h2 { font-size: 0.95rem; margin: 14px 0 6px; }
