@@ -846,7 +846,7 @@
     bar.id = "poi-move";
     bar.className = "toast poi-move";
     bar.hidden = true;
-    bar.innerHTML = '<span class="pm-text"></span><span class="pm-btns"><button type="button" class="pm-go">Move it</button><button type="button" class="pm-edit">Edit</button><button type="button" class="pm-no">Cancel</button></span>';
+    bar.innerHTML = '<span class="pm-text"></span><span class="pm-btns"><button type="button" class="pm-go">Move it</button><button type="button" class="pm-edit">Edit</button><button type="button" class="pm-del danger">Delete</button><button type="button" class="pm-no">Cancel</button></span>';
     document.body.appendChild(bar);
     bar.querySelector(".pm-no").addEventListener("click", () => {
       bar.hidden = true;
@@ -864,6 +864,17 @@
       const t = document.querySelector(`.poi[data-id="${q.id}"] .poi-title`);
       if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
     });
+    // Delete, with Undo on the toast.
+    bar.querySelector(".pm-del").addEventListener("click", () => {
+      const q = W.pois.find((x) => x.id === bar.dataset.id);
+      bar.hidden = true;
+      if (!q) return;
+      const i = W.pois.indexOf(q);
+      W.pois.splice(i, 1);
+      if (W.poiOpen === q.id) W.poiOpen = null;
+      save(); renderPois(); renderProfile();
+      toast(`Deleted "${q.title || (KINDS[q.kind] || KINDS.note).label}"`, 6000, () => { W.pois.splice(i, 0, q); save(); renderPois(); renderProfile(); });
+    });
     bar.querySelector(".pm-go").addEventListener("click", () => {
       const q = W.pois.find((x) => x.id === bar.dataset.id);
       if (!q) { bar.hidden = true; return; }
@@ -872,6 +883,7 @@
       bar.querySelector(".pm-text").textContent = "Drag the pin to its new spot.";
       bar.querySelector(".pm-go").hidden = true;
       bar.querySelector(".pm-edit").hidden = true;
+      bar.querySelector(".pm-del").hidden = true;
       bar.querySelector(".pm-no").textContent = "Done";
     });
     return bar;
@@ -883,9 +895,10 @@
     if (W.moving != null && W.moving !== q.id) { W.moving = null; renderPins(); }
     const bar = moveBar();
     bar.dataset.id = q.id;
-    bar.querySelector(".pm-text").textContent = `${q.title ? `"${q.title}"` : "This POI"}: move or edit?`;
+    bar.querySelector(".pm-text").textContent = `${q.title ? `"${q.title}"` : "This POI"}: move, edit or delete?`;
     bar.querySelector(".pm-go").hidden = false;
     bar.querySelector(".pm-edit").hidden = false;
+    bar.querySelector(".pm-del").hidden = false;
     bar.querySelector(".pm-no").textContent = "Cancel";
     bar.hidden = false;
     navigator.vibrate?.(15);

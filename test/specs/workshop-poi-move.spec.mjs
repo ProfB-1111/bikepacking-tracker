@@ -50,7 +50,7 @@ test("phone: a brushed pin stays put; press and hold, Move it, drag", async ({ p
   await page.mouse.up();
   const bar = page.locator("#poi-move");
   await expect(bar).toBeVisible();
-  await expect(bar).toContainText('"Water stop": move or edit?');
+  await expect(bar).toContainText('"Water stop": move, edit or delete?');
   await page.screenshot({ path: info.outputPath("move-ask.png") });
   expect(await page.locator(".poi, .fnotes li, .fnotes .note").count()).toBe(notes);
 
@@ -93,7 +93,7 @@ test("phone: a real finger press and hold asks Move?", async ({ page }, info) =>
   await page.waitForTimeout(900);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.locator("#poi-move")).toBeVisible();
-  await expect(page.locator("#poi-move")).toContainText('"Water stop": move or edit?');
+  await expect(page.locator("#poi-move")).toContainText('"Water stop": move, edit or delete?');
   // A short tap still opens the POI's card, as before.
   await page.locator("#poi-move").getByRole("button", { name: "Cancel" }).click();
   await pin.tap();
