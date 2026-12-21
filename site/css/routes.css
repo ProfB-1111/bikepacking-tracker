@@ -223,3 +223,7 @@ body.map-full .toast, html.rs-tabbed body.map-full .toast { bottom: calc(var(--r
 body.map-full:has(.fs-poi:not([hidden])) .toast, html.rs-tabbed body.map-full:has(.fs-poi:not([hidden])) .toast { bottom: calc(var(--rs-tabs-h, 0px) + 200px) !important; }
 /* Quick taps on the map's own buttons never zoom the page. */
 .fs-dash, .fs-poi, .map-btn, .poi-move { touch-action: manipulation; }
+/* Like the Planner's map (MapLibre sets touch-action: none on its map): every
+   touch on the map goes to the map, so the browser never zooms the page from
+   a tap there. Google's map leaves this at "auto" by itself. */
+#map, #map * { touch-action: none; }
