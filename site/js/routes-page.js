@@ -325,7 +325,64 @@
 
   // ---------- list + panels ----------
 
-  function renderList() {
+  // The list below the map is rebuilt after most changes. Keep its place:
+  // note where a card (the one being worked on, or the top one in view) sits
+  // before, and put it back there after, now and once the page has settled.
+  let placeDepth = 0, broughtAt = 0, placeGen = 0;
+  const touched = { el: null, at: 0 }; // what was last tapped in the list
+  document.addEventListener("pointerdown", (e) => { if (e.target.closest?.(".panel")) Object.assign(touched, { el: e.target, at: Date.now() }); }, true);
+  // The rider's own scrolling (finger, wheel, keys) is never undone.
+  let scrolledAt = 0;
+  ["touchmove", "wheel", "keydown"].forEach((ev) => document.addEventListener(ev, () => { scrolledAt = Date.now(); }, { capture: true, passive: true }));
+  // Scroll a card into view on purpose (keepPlace leaves that alone).
+  const bring = (el, o) => { if (!el) return; broughtAt = Date.now(); el.scrollIntoView(o); };
+  function keepPlace(fn, args) {
+    if (placeDepth) return fn(...args);
+    const panel = document.querySelector(".panel");
+    if (!panel) return fn(...args);
+    const keyOf = (el) => (el.dataset?.id != null ? `.${el.classList[0]}[data-id="${CSS.escape(el.dataset.id)}"]` : el.id ? `#${CSS.escape(el.id)}` : null);
+    const pick = () => {
+      const hit = Date.now() - touched.at < 3000 && touched.el?.isConnected ? touched.el : null;
+      const act = hit || document.activeElement;
+      const own = act && panel.contains(act) ? act.closest(".poi[data-id], .file[data-id]") || (act.id ? act : null) : null;
+      if (own && keyOf(own)) return own;
+      const top = Math.max(panel.getBoundingClientRect().top, 0);
+      for (const sel of [".file[data-id], .poi[data-id]", "[id]"]) { // cards first
+        for (const el of panel.querySelectorAll(sel)) {
+          const r = el.getBoundingClientRect();
+          if (r.height && r.bottom > top && keyOf(el)) return el;
+        }
+      }
+      return null;
+    };
+    const a = pick();
+    const key = a && keyOf(a), y = a ? a.getBoundingClientRect().top : 0;
+    const top0 = panel.scrollTop;
+    placeDepth++;
+    let out;
+    try { out = fn(...args); } finally { placeDepth--; }
+    const back = () => {
+      const el = key && panel.querySelector(key);
+      if (!el) { panel.scrollTop = top0; return; }
+      const d = el.getBoundingClientRect().top - y;
+      if (Math.abs(d) < 1) return;
+      if (panel.scrollHeight > panel.clientHeight + 1) panel.scrollTop += d;
+      else if (document.scrollingElement) document.scrollingElement.scrollTop += d;
+    };
+    back();
+    // Again once the page settles (a phone can still jump after a list
+    // closes), unless the rider scrolled since or a card was brought into
+    // view on purpose (e.g. "Show").
+    const t0 = Date.now(), gen = ++placeGen; // only the latest rebuild puts it back
+    const later = () => { if (gen === placeGen && broughtAt < t0 - 1500 && scrolledAt < t0) back(); };
+    requestAnimationFrame(later);
+    setTimeout(later, 250);
+    setTimeout(later, 600);
+    return out;
+  }
+
+  function renderList(...a) { return keepPlace(renderListNow, a); }
+  function renderListNow() {
     const box = $("files");
     box.textContent = "";
     $("intro").hidden = W.files.length > 0;
@@ -677,7 +734,8 @@
     });
   }
 
-  function renderEdit() {
+  function renderEdit(...a) { return keepPlace(renderEditNow, a); }
+  function renderEditNow() {
     const f = W.files.find((x) => x.id === W.sel);
     $("edit").hidden = !f;
     if (!f) return;
@@ -816,6 +874,7 @@
     lodging: { label: "Lodging", letter: "H", color: "#f472b6", sym: "Lodging" },
     camp: { label: "Camp", letter: "C", color: "#4ade80", sym: "Campground" },
     hazard: { label: "Hazard / closure", letter: "!", color: "#f87171", sym: "Danger Area" },
+    bike: { label: "Bike shop", letter: "B", color: "#a3e635", sym: "Bike Trail" },
     other: { label: "Other", letter: "•", color: "#e5e7eb", sym: "Pin, Blue" },
   };
   const SYM_KIND = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.sym.toLowerCase(), k]));
@@ -862,7 +921,7 @@
       W.poiOpen = q.id;
       renderPois();
       const t = document.querySelector(`.poi[data-id="${q.id}"] .poi-title`);
-      if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
+      if (t) { bring(t, { block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
     });
     // Delete, with Undo on the toast.
     bar.querySelector(".pm-del").addEventListener("click", () => {
@@ -914,6 +973,23 @@
     file.append(new Option("No route", ""));
     W.files.forEach((x) => file.append(new Option(x.name, String(x.id))));
     file.value = q.fileId == null || !fileOf(q) ? "" : String(q.fileId);
+    // One-tap types (Evan's picks); tap the lit one again for a plain Note.
+    const kinds = $("fs-poi-kinds");
+    kinds.textContent = "";
+    [["camp", "Camp"], ["lodging", "Lodging"], ["alt", "Alternate"], ["bike", "Bike shop"]].forEach(([key, text]) => {
+      const k = KINDS[key];
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.kind = key;
+      b.innerHTML = `<i style="background:${k.color}">${k.letter}</i>${text}`;
+      b.setAttribute("aria-pressed", String(q.kind === key));
+      b.addEventListener("click", () => {
+        q.kind = W.lastKind = q.kind === key ? "note" : key;
+        kinds.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === q.kind)));
+        save(); renderPins(); renderProfile();
+      });
+      kinds.append(b);
+    });
     name.oninput = () => { q.title = name.value; save(); };
     name.onchange = () => { renderPois(); };
     file.onchange = () => { q.fileId = file.value === "" ? null : Number(file.value); save(); renderPois(); renderProfile(); };
@@ -1036,7 +1112,7 @@
     renderProfile();
     if (document.body.classList.contains("map-full")) { openPoiPanel(q); return; }
     const t = document.querySelector(`.poi[data-id="${q.id}"] .poi-title`);
-    if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
+    if (t) { bring(t, { block: "center", behavior: "smooth" }); setTimeout(() => t.focus({ preventScroll: true }), 300); }
   }
 
   function quickPoi(e) {
@@ -1083,7 +1159,8 @@
     if (n) toast(`${n} waypoint${n > 1 ? "s" : ""} added as POIs`);
   }
 
-  function renderPois() {
+  function renderPois(...a) { return keepPlace(renderPoisNow, a); }
+  function renderPoisNow() {
     if ($("send-target")?.options.length) updateSendButtons(); // note count on "Send notes"
     renderPins();
     fillNotes();
@@ -1127,7 +1204,7 @@
         if (phone && press.ms >= HOLD_MS && !press.moved && W.moving !== q.id) { hold(); held = false; return; }
         W.poiOpen = q.id;
         renderPois();
-        document.querySelector(`.poi[data-id="${q.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        bring(document.querySelector(`.poi[data-id="${q.id}"]`), { block: "nearest", behavior: "smooth" });
       });
       m.addListener("dragend", (e) => {
         const was = { lat: q.lat, lng: q.lng };
@@ -1148,15 +1225,7 @@
   // the Notes section. Open / closed is remembered on this device.
   const notesOpen = new Set((() => { try { return JSON.parse(localStorage.getItem("workshop.notesOpen") || "[]"); } catch (e) { return []; } })());
   const keepOpen = () => { try { localStorage.setItem("workshop.notesOpen", JSON.stringify([...notesOpen])); } catch (e) { /* full */ } };
-  // Rebuilding the lists empties them for a moment, which would scroll the
-  // list back up (e.g. after picking a POI's type): keep the place.
-  function fillNotes() {
-    const panel = document.querySelector(".panel"), page = document.scrollingElement;
-    const at = [panel?.scrollTop || 0, page?.scrollTop || 0];
-    fillNotesNow();
-    if (panel && panel.scrollTop !== at[0]) panel.scrollTop = at[0];
-    if (page && page.scrollTop !== at[1]) page.scrollTop = at[1];
-  }
+  function fillNotes(...a) { return keepPlace(fillNotesNow, a); }
   function fillNotesNow() {
     const sel = W.files.find((f) => f.id === W.sel);
     const opened = W.pois.find((q) => q.id === W.poiOpen);
@@ -1273,7 +1342,7 @@
             await save();
             toast(`Saved "${q.title || (KINDS[q.kind] || KINDS.note).label}"`);
             const r = document.querySelector(`.poi[data-id="${q.id}"]`);
-            if (r) { r.scrollIntoView({ block: "nearest", behavior: "smooth" }); r.classList.add("saved"); setTimeout(() => r.classList.remove("saved"), 1200); }
+            if (r) { bring(r, { block: "nearest", behavior: "smooth" }); r.classList.add("saved"); setTimeout(() => r.classList.remove("saved"), 1200); }
           });
           ed.append(fs, ks, ti, no, h, sv);
           card.appendChild(ed);

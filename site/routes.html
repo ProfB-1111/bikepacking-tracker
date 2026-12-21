@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1, viewport-fit=cover" />
 <title>Workshop · Ride Studio</title>
-<link rel="stylesheet" href="css/routes.css?v=202612212100" />
+<link rel="stylesheet" href="css/routes.css?v=202612212230" />
 <link rel="manifest" href="app.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/rider-apple-180.png" />
@@ -45,7 +45,7 @@
         <div id="fs-poi" class="fs-poi" hidden>
           <label>Name <input id="fs-poi-name" type="text" autocomplete="off" placeholder="e.g. Water at the campground" /></label>
           <label>File <select id="fs-poi-file"></select></label>
-          <div class="fs-poi-btns"><button id="fs-poi-done" type="button" class="primary">Done</button></div>
+          <div class="fs-poi-btns"><div id="fs-poi-kinds" class="fs-poi-kinds" role="group" aria-label="Type"></div><button id="fs-poi-done" type="button" class="primary">Done</button></div>
         </div>
         <button id="btn-full" class="map-btn" type="button" title="Full-screen map" aria-label="Full-screen map" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="i-open" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-close" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
@@ -176,7 +176,7 @@
 
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612212100"></script>
+  <script src="js/routes-page.js?v=202612212230"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
