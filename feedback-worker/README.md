@@ -23,11 +23,25 @@ issue on `ProfB-1111/ride-studio`. Riders need no GitHub account. Only Evan runs
 5. Check: open `https://ride-studio-feedback.benej435.workers.dev/` — it should say
    `{"ok":true,...}`. Then send a test from any Feedback button.
 
+## Contact info (private)
+
+The form has an optional "How can I reach you if I have questions?" box. What's
+typed there never goes to GitHub: the issue only says "Contact info: left
+privately for Evan". To read it: Cloudflare → Storage & databases → Workers KV →
+`ride-studio-feedback` → KV Pairs → the entry **`contact:issue-12`** (the issue's
+number). No address of the Worker returns it. Deleted after 180 days; delete the
+entry yourself to remove it sooner.
+
+## Updating the code
+
+Cloudflare → Workers & Pages → `ride-studio-feedback` → Edit code: replace
+everything with `feedback.js`, Deploy. The secret and the storage stay as they are.
+
 ## Limits
 
 5 sends per hour per connection, 60 a day in total, 5000 characters, one picture
-(made smaller in the browser first). Screenshots are kept 180 days. Everything sent
-is public on GitHub; the form says so.
+(made smaller in the browser first). Screenshots are kept 180 days. Everything sent,
+except contact info, is public on GitHub; the form says so.
 
 If the Worker is down or the day's limit is reached, the form offers the GitHub
 issue form instead, filled in the same way.
