@@ -257,6 +257,28 @@
     let n = 0;
     files.forEach((f) => f.parts.forEach((p) => p.forEach((c, i) => { if (i % 10 === 0 || i === p.length - 1) { b.extend({ lat: c[1], lng: c[0] }); n++; } })));
     if (n) W.map.fitBounds(b, 40);
+    return n > 0;
+  }
+
+  // Where the map opens: the picked ride's main route (as sent to its Public
+  // Map), else its alternates, else this device's files for it. Files on no
+  // ride show with every ride, so they only count when there's nothing else.
+  function fitRide() {
+    if (!W.map) return;
+    const id = curRide();
+    if (id && T.view?.id === id && fitTo(T.view.files)) return;
+    if (id && fitTo(W.files.filter((f) => f.ride === id))) return;
+    fitTo(W.files.filter(on));
+  }
+  async function focusRide(opening) {
+    const ride = T.ride;
+    if (!ride) return;
+    const all = ride.routes || [], mains = all.filter((x) => x.role === "main");
+    const got = await Promise.all((mains.length ? mains : all).map((x) => tapi("GET", `/rides/${encodeURIComponent(ride.id)}/routes/${encodeURIComponent(x.id)}`).catch(() => null)));
+    if (curRide() !== ride.id) return; // another ride was picked meanwhile
+    const parts = got.flatMap((g) => g?.features || []).flatMap(({ geometry: g }) => (g?.type === "LineString" ? [g.coordinates] : g?.type === "MultiLineString" ? g.coordinates : []));
+    T.view = { id: ride.id, files: [{ parts }] };
+    if (!(opening && W.touched)) fitRide(); // already moving the map: leave it there
   }
 
   // Ends within JOIN_MAX_M of another part's end (each end once, nearest).
@@ -2065,6 +2087,7 @@
     $("sync-ui").hidden = false;
     fillRidePicker(new URLSearchParams(location.search).get("ride") || read("workshop.ride"));
     await loadSendRide();
+    focusRide(true);
     syncState();
   }
 
@@ -2246,7 +2269,9 @@
     $("map").addEventListener("contextmenu", (e) => { if (inCard(e.target)) e.stopPropagation(); }, true);
     // Two quick taps (A then B) or a tap then a hold mustn't zoom the map in.
     W.map.l?.doubleClickZoom?.disable(); // free maps (Leaflet)
-    renderAll(true);
+    ["pointerdown", "wheel"].forEach((t) => $("map").addEventListener(t, () => { W.touched = true; }, { capture: true, passive: true }));
+    renderAll(false);
+    fitRide();
   };
 
   // Phone: drag bar between the map and the list below (like the Planner's).
@@ -2448,7 +2473,7 @@
       else if (W.partPal != null) { W.partPal = null; renderAll(false); }
       else if (W.sel) select(null);
     });
-    $("send-ride").addEventListener("change", loadSendRide);
+    $("send-ride").addEventListener("change", async () => { await loadSendRide(); focusRide(); });
     $("send-target").addEventListener("change", updateSendButtons);
     $("all-rides").addEventListener("change", () => { if (W.sel != null && !inRide(W.files.find((f) => f.id === W.sel) || {})) select(null); renderAll(false); });
     $("btn-sync-up").addEventListener("click", syncUp);
@@ -2458,7 +2483,8 @@
     document.addEventListener("tracker:units-changed", () => renderAll(false));
     await restore();
     await takeFromGo();
-    renderAll(true);
+    renderAll(false);
+    if (!W.touched) fitRide();
     // Back on a Workshop that stayed open in the meantime.
     document.addEventListener("visibilitychange", () => { if (!document.hidden) takeFromGo(); });
     window.addEventListener("pageshow", (e) => { if (e.persisted) takeFromGo(); });
