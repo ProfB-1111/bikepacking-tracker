@@ -10,3 +10,4 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 ## Waiting to go to the kit
 
 - Studio home, Today at a glance: a refresh circle on the weather uses the phone's position, so it works before the first ping (site/js/studio-home.js, site/studio.html, site/js/qtip.js, test/specs/studio-weather.spec.mjs). Web only.
+- **Go somewhere: Add to ride** (go.html, js/go.js, css/go.css, js/qtip.js, guide/everything.html): puts the chosen route straight on a ride, main or alternate, with Undo; signed-in devices only. No Worker change. Port by patch, bump the kit's cache name and `?v=` tags.

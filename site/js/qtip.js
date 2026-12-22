@@ -58,6 +58,7 @@
     ],
     go: [
       ["label.prof", "Which roads to prefer: quiet, fast, or gravel.", { match: /^Ride style/ }],
+      ["#add-role", "Alternate: a side trip, your ride's miles stay the same. Main: counts as part of the ride. Followers see both on your map.", { where: "after" }],
       ["#dl-rte", "Track: every turn. Route: shorter, for your Garmin's turn prompts.", { where: "after" }],
     ],
   };
