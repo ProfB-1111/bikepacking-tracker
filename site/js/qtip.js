@@ -18,7 +18,7 @@
       ["#cards h2", "The whole route: done and left. Tap for the live map.", { match: /^Ride at a glance/ }],
       [".ringrow b", "Your estimated day and days left, based on the daily distance and climbing you set in <a href=\"admin.html\">Base Camp</a>.", { first: true }],
       ["#needs > h2, #needs > b", "The things that need your attention, like an update or an expired key. Only you see this."],
-      ["#wx-today .wx-row > div > b", "The weather where you last checked in. Saved, so you still see it with no signal."],
+      ["#wx-today .wx-row > div > b", "The weather where you last checked in. Tap the circle for where you are now. Saved, so you still see it with no signal."],
       ["#btn-gps", "No signal? Shows where you are using your phone's GPS.", { where: "after" }],
       ["#cards h2", "Each day's distance, climbing and riding time.", { match: /^Day by day/ }],
     ],

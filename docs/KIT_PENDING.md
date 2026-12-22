@@ -9,4 +9,4 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 ## Waiting to go to the kit
 
-Nothing.
+- Studio home, Today at a glance: a refresh circle on the weather uses the phone's position, so it works before the first ping (site/js/studio-home.js, site/studio.html, site/js/qtip.js, test/specs/studio-weather.spec.mjs). Web only.
