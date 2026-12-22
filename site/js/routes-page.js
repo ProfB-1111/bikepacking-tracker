@@ -715,7 +715,7 @@
         if (f.partColors) { f.partColors.splice(pi, 1); if (f.parts.length === 1) f.color = f.partColors[0]; }
         ensurePartColors(f);
         const id = W.seq++;
-        W.files.splice(W.files.indexOf(f) + 1, 0, { id, name: `${f.name.replace(/\.[^.]+$/, "")} part ${pi + 1}.gpx`, color: col, visible: true, parts: [moved], history: [] });
+        W.files.splice(W.files.indexOf(f) + 1, 0, { id, name: `${f.name.replace(/\.[^.]+$/, "")} part ${pi + 1}.gpx`, color: col, visible: true, parts: [moved], history: [], ...(f.ride ? { ride: f.ride } : {}) });
         W.part = null;
         W.a = W.b = null;
         save();
@@ -1684,10 +1684,13 @@
 
   function renderMerge(f) {
     const sel = $("merge-file");
-    const others = W.files.filter((x) => x.id !== f.id && !x.notesOnly);
+    // Only the picked ride's own files: one not on a ride yet has to be put on
+    // it first ("+ Ride" in Files). "All rides" offers every file.
+    const routes = W.files.filter((x) => x.id !== f.id && !x.notesOnly);
+    const others = allRides() || !curRide() ? routes : routes.filter((x) => x.ride === curRide());
     const keep = sel.value;
     sel.textContent = "";
-    if (!others.length) sel.append(new Option("Add another file first", ""));
+    if (!others.length) sel.append(new Option(routes.length ? "No other files on this ride" : "Add another file first", ""));
     others.forEach((x) => sel.append(new Option(`${x.name} (${fmt(fileLength(x))})`, String(x.id))));
     if (others.some((x) => String(x.id) === keep)) sel.value = keep;
     $("btn-merge-after").disabled = $("btn-merge-before").disabled = !others.length;
@@ -2338,7 +2341,7 @@
       if (!f || f.parts.length < 2) return;
       const base = f.name.replace(/\.[^.]+$/, "");
       const at = W.files.indexOf(f);
-      const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: partColor(f, pi), visible: true, parts: [p], history: [] }; });
+      const made = f.parts.map((p, pi) => { const id = W.seq++; return { id, name: `${base} part ${pi + 1}.gpx`, color: partColor(f, pi), visible: true, parts: [p], history: [], ...(f.ride ? { ride: f.ride } : {}) }; });
       W.pois.filter((q) => q.fileId === f.id).forEach((q) => {
         let best = null;
         made.forEach((m) => { const d = nearOnFile(m, q.lat, q.lng).d; if (!best || d < best.d) best = { d, id: m.id }; });
