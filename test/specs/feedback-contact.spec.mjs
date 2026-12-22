@@ -1,12 +1,10 @@
 // The Feedback form's optional contact box: what's typed goes to Evan's private
 // storage only, never into the public issue. Runs the real feedback Worker with
-// an in-memory KV and a fake GitHub.
-import { test, expect, SITE, REPO, KIT } from "../lib/site.mjs";
+// an in-memory KV and a fake GitHub. The Worker always comes from this repo; the
+// form is the tested copy's (tracker or kit).
+import { test, expect, SITE } from "../lib/site.mjs";
 import { MemoryKV } from "../mock/kv.mjs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 
-test.skip(KIT, "the feedback Worker lives in Evan's repo only");
 test.use({ who: "rider" });
 
 const RELAY = "https://ride-studio-feedback.benej435.workers.dev";
@@ -16,7 +14,7 @@ let kv, issues, worker;
 
 test.beforeEach(async () => {
   // Outside test/ there's no "type": "module", so the export can arrive wrapped once more.
-  const mod = (await import(pathToFileURL(path.join(REPO, "feedback-worker/feedback.js")).href)).default;
+  const mod = (await import(new URL("../../feedback-worker/feedback.js", import.meta.url).href)).default;
   worker = mod.fetch ? mod : mod.default;
   kv = new MemoryKV();
   issues = [];

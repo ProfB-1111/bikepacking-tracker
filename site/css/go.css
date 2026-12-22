@@ -78,6 +78,10 @@ button.small { min-height: 32px; padding: 3px 9px; font-size: 12.5px; }
 .row button { flex: 1 1 140px; }
 
 .pick { display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+/* The map popup is white, but on this dark page Google draws its X white too. */
+#map .gm-ui-hover-effect { opacity: 1 !important; }
+#map .gm-ui-hover-effect > span { background-color: #000 !important; }
+#map a.leaflet-popup-close-button { color: #000; }
 .pick button { min-height: 36px; color: #111; background: #f1f3f4; border-color: #ccc; }
 .pick button.go { color: #fff; background: var(--go); }
 

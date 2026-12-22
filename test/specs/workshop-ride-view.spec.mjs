@@ -5,7 +5,9 @@ import { seedRide, routeLine, geo } from "../lib/seed.mjs";
 test.use({ who: "rider", standalone: true });
 const gpx = (name, pts) => ({ name: `${name}.gpx`, mimeType: "application/gpx+xml", buffer: Buffer.from(`<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${name}</name><trkseg>${pts.map(([lon, lat, e]) => `<trkpt lat="${lat}" lon="${lon}"><ele>${e}</ele></trkpt>`).join("")}</trkseg></trk></gpx>`) });
 const view = (page) => page.evaluate(() => {
-  const m = window.__workshop.map, has = (lng, lat) => m.getBounds().contains({ lat, lng });
+  const m = window.__workshop?.map;
+  if (!m) return {}; // still loading: polled again
+  const has = (lng, lat) => m.getBounds().contains({ lat, lng });
   return { zoom: m.getZoom(), big: has(-72.5, 44.28), short: has(-71.0, 42.0) };
 });
 const onShort = (page) => expect.poll(async () => { const v = await view(page); return v.short && !v.big && v.zoom >= 13; }).toBe(true);
