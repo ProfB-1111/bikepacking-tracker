@@ -81,6 +81,7 @@ referrer-restricted), optional `MAPSHARE_PASSWORD`, `SPOT_FEED_PASSWORD`,
 
 - Button at the bottom of every rider page (`js/feedback-button.js`): kind, text, optional screenshot (html2canvas) → POST to `https://ride-studio-feedback.benej435.workers.dev/feedback` → issue in `ProfB-1111/ride-studio` (labels `bug` / `enhancement` / `question`). Fallback: the GitHub issue forms (`.github/ISSUE_TEMPLATE/1-bug.yml`, `2-idea.yml`, `3-setup-help.yml`).
 - Relay: Cloudflare Worker `ride-studio-feedback`, code `feedback-worker/feedback.js` in Evan's repo; KV binding `FEEDBACK`; secret `GITHUB_TOKEN` (fine-grained, ride-studio only, Issues read/write). **Token expires 2027-12-20**; a scheduled task reminds Evan on 2027-12-06. Limits: 5/hour per connection, 60/day, 5000 chars, one picture.
+- Contact info: optional box on the form → KV `contact:issue-<number>` (180 days), read by Evan in Cloudflare; never in the issue, no Worker address returns it. With an older relay the form still sends and says the contact info couldn't be saved.
 - Evan gets issue emails via repo Watch → Issues and "Include your own updates" (the relay posts as him).
 - To work through feedback: `gh issue list -R ProfB-1111/ride-studio`, batch fixes into the tracker, log for the kit, release on Evan's go-ahead.
 
