@@ -20,6 +20,8 @@ async function open(page) {
     { name: "spur.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(trk("Spur", routeLine(10, [-72.5, 44.0]))) },
   ]);
   await expect(page.locator("#files")).toContainText("spur");
+  // The map moves to the ride's main route once that has loaded: measure after.
+  await page.waitForLoadState("networkidle");
 }
 const pick = (page, name) => page.locator(".file", { hasText: name }).locator(".pick").click();
 
