@@ -172,4 +172,59 @@ test.describe("Go somewhere", () => {
     expect(text).toContain("<trkpt");
     expectClean(log);
   });
+
+  test("a follower sees no Add to ride", async ({ page }) => {
+    await seedRide({ kind: "live" });
+    await findRoute(page);
+    await expect(page.locator("#add")).toBeHidden();
+  });
+});
+
+async function findRoute(page) {
+  await page.goto(SITE + "go.html");
+  await page.locator("#q").fill("Testville");
+  await page.locator("#search").evaluate((f) => f.requestSubmit());
+  await page.locator("#results li").first().click();
+  await expect(page.locator("#dl-trk")).toBeEnabled();
+}
+
+test.describe("Go somewhere, signed in", () => {
+  test.use({ who: "rider", permissions: ["geolocation"], geolocation: { latitude: 44.2, longitude: -72.7 } });
+  const routesOf = async (id) => (await mock.admin("GET", `/rides/${id}`)).routes;
+
+  test("Add to ride: straight onto the Workshop's ride, once, with Undo", async ({ page, log }) => {
+    await seedRide({ kind: "live" });
+    const ride = await seedRide({ kind: "planned", name: "SystemsTest" });
+    await page.addInitScript((id) => localStorage.setItem("workshop.ride", id), ride.id);
+    await findRoute(page);
+    const btn = page.locator("#btn-add");
+    await expect(btn).toHaveText("Add to SystemsTest");
+    await expect(page.locator("#add-role")).toHaveValue("alt");
+    await page.locator("#fname").fill("Bike_shop");
+    await btn.click();
+    await expect(page.locator("#add-msg")).toContainText('"Bike shop" is on SystemsTest as an alternate route.');
+    await expect(btn).toBeDisabled();
+    const added = (await routesOf(ride.id)).filter((r) => r.name === "Bike shop");
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ role: "alt", visible: true, hasEle: true });
+    await page.locator("#add-msg button", { hasText: "Undo" }).click();
+    await expect(page.locator("#add-msg")).toContainText("Took");
+    expect((await routesOf(ride.id)).some((r) => r.name === "Bike shop")).toBe(false);
+    await expect(btn).toBeEnabled();
+    expectClean(log);
+  });
+
+  test("Add to ride: a ride with no route yet gets it as the main route; another ride can be picked", async ({ page }) => {
+    const live = await seedRide({ kind: "live", name: "Live one" });
+    const empty = await mock.admin("POST", "/admin/rides", { name: "Empty ride", startDate: "2030-01-01" });
+    await findRoute(page);
+    await expect(page.locator("#btn-add")).toHaveText("Add to Live one");
+    await page.locator("#add-ride").selectOption(empty.id);
+    await expect(page.locator("#btn-add")).toHaveText("Add to Empty ride");
+    await expect(page.locator("#add-role")).toHaveValue("main");
+    await page.locator("#btn-add").click();
+    await expect(page.locator("#add-msg")).toContainText("as a main route");
+    expect(await routesOf(empty.id)).toHaveLength(1);
+    expect(await routesOf(live.id)).toHaveLength(2);
+  });
 });
