@@ -10,3 +10,4 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 ## Waiting to go to the kit
 
 - Workshop: "Merge another file" lists only the picked ride's files ("All rides" lists every file), and files split out of a ride's file stay on that ride (`site/js/routes-page.js`, `test/specs/workshop-merge-ride.spec.mjs`).
+- **Go somewhere: Add to ride** (go.html, js/go.js, css/go.css, js/qtip.js, guide/everything.html): puts the chosen route straight on a ride, main or alternate, with Undo; signed-in devices only. No Worker change. Port by patch, bump the kit's cache name and `?v=` tags.
