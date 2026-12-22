@@ -9,4 +9,4 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 ## Waiting to go to the kit
 
-Nothing right now.
+- Workshop downloads on phones ask first: "Downloads folder" or "Pick a folder" (Android's folder screen refuses the main storage and Downloads folders). Computers and iPhones unchanged. Files: `site/js/routes-page.js`, `site/routes.html` (new `where-dlg`), `site/sw-app.js` cache name, `?v=` tag.

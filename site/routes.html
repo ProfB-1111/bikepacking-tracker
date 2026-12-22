@@ -182,11 +182,22 @@
     </form>
   </dialog>
 
+  <dialog id="where-dlg" class="dlg" aria-labelledby="where-title">
+    <h3 id="where-title">Where should it save?</h3>
+    <p>Your Downloads folder is the simplest. To use another folder, pick one or make a new one on the next screen.</p>
+    <p class="hint" id="where-last"></p>
+    <div class="row">
+      <button type="button" class="primary" id="where-downloads">Downloads folder</button>
+      <button type="button" id="where-pick">Pick a folder</button>
+      <button type="button" id="where-cancel">Cancel</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
 
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
-  <script src="js/routes-page.js?v=202612221815"></script>
+  <script src="js/routes-page.js?v=202612222140"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initWorkshopMap&loading=async"
     async defer>
