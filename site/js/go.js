@@ -448,6 +448,23 @@
     $("add-ride").disabled = $("add-role").disabled = T.busy;
   }
 
+  // A copy for the Workshop's files on this device (its own storage), left in
+  // "from-go" for the Workshop to take in. change(list) returns the new list;
+  // resolves false if this browser can't store it.
+  function workshopCopies(change) {
+    return new Promise((resolve) => {
+      const req = indexedDB.open("route-workshop", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onerror = () => resolve(false);
+      req.onsuccess = () => {
+        const t = req.result.transaction("kv", "readwrite"), s = t.objectStore("kv"), r = s.get("from-go");
+        r.onsuccess = () => s.put(change(r.result || []), "from-go");
+        t.oncomplete = () => { req.result.close(); resolve(true); };
+        t.onerror = t.onabort = () => { req.result.close(); resolve(false); };
+      };
+    }).catch(() => false);
+  }
+
   $("add-ride").addEventListener("change", () => { addMsg(""); loadRide(); });
 
   $("btn-add").addEventListener("click", async () => {
@@ -462,10 +479,12 @@
       const geo = Geo.parseRoute(trackGpx(r, n), file); // same clean-up as a file from the Workshop
       await tapi("PUT", `/admin/rides/${ride.id}/routes/${rid}`, geo, { name, role, file });
       (r.added = r.added || new Set()).add(ride.id);
+      const parts = geo.features.filter((f) => f.geometry.type === "LineString").map((f) => f.geometry.coordinates);
+      const copied = await workshopCopies((list) => [...list, { rid, name: `${n}.gpx`, ride: ride.id, parts }]);
       const undo = document.createElement("button");
       undo.type = "button"; undo.className = "small"; undo.textContent = "Undo";
       undo.onclick = () => undoAdd(r, ride, rid, name, undo);
-      addMsg(`"${name}" is on ${ride.name} as ${role === "alt" ? "an alternate" : "a main"} route.`, "ok", link("Edit this ride", `admin.html?from=workshop#ride=${encodeURIComponent(ride.id)}`), undo);
+      addMsg(`"${name}" is on ${ride.name} as ${role === "alt" ? "an alternate" : "a main"} route${copied ? ", with a copy in the Workshop" : ". No copy in the Workshop: this browser wouldn't save it"}.`, "ok", link("Edit this ride", `admin.html?from=workshop#ride=${encodeURIComponent(ride.id)}`), undo);
     } catch (e) {
       addMsg(`Not added: ${e.message}`, "bad");
     }
@@ -478,7 +497,9 @@
     try {
       await tapi("DELETE", `/admin/rides/${ride.id}/routes/${rid}`);
       r.added.delete(ride.id);
-      addMsg(`Took "${name}" off ${ride.name}.`);
+      let waiting = false; // false: a Workshop open elsewhere already took the copy in
+      await workshopCopies((list) => { waiting = list.some((x) => x.rid === rid); return list.filter((x) => x.rid !== rid); });
+      addMsg(`Took "${name}" off ${ride.name}.${waiting ? "" : " If a copy is in the Workshop's files, remove it there."}`);
     } catch (e) {
       btn.disabled = false;
       addMsg(`Couldn't undo: ${e.message}`, "bad", btn);

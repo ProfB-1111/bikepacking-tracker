@@ -99,6 +99,30 @@
     } catch (e) { W.files = []; }
   }
 
+  // Routes added to a ride on the Go page wait in "from-go": the Workshop takes
+  // them in itself, so one that's already open never saves over them.
+  async function takeFromGo() {
+    let got = [];
+    try {
+      const d = await db();
+      got = await new Promise((res) => {
+        const s = d.transaction("kv", "readwrite").objectStore("kv"), r = s.get("from-go");
+        r.onsuccess = () => { if (r.result) s.delete("from-go"); res(r.result || []); };
+        r.onerror = () => res([]);
+      });
+    } catch (e) { /* private mode */ }
+    if (!got.length) return;
+    got.forEach(({ name, ride, parts }) => {
+      const id = W.seq++;
+      const f = { id, name, color: COLORS[(id - 1) % COLORS.length], visible: true, parts, history: [], ride };
+      ensurePartColors(f);
+      W.files.push(f);
+    });
+    await save();
+    rideFacts();
+    renderAll(false);
+  }
+
   // ---------- loading files ----------
 
   async function addFiles(list) {
@@ -2433,7 +2457,11 @@
     initSend();
     document.addEventListener("tracker:units-changed", () => renderAll(false));
     await restore();
+    await takeFromGo();
     renderAll(true);
+    // Back on a Workshop that stayed open in the meantime.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) takeFromGo(); });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) takeFromGo(); });
   });
 
   window.__workshop = W; // for debugging

@@ -202,7 +202,7 @@ test.describe("Go somewhere, signed in", () => {
     await expect(page.locator("#add-role")).toHaveValue("alt");
     await page.locator("#fname").fill("Bike_shop");
     await btn.click();
-    await expect(page.locator("#add-msg")).toContainText('"Bike shop" is on SystemsTest as an alternate route.');
+    await expect(page.locator("#add-msg")).toContainText('"Bike shop" is on SystemsTest as an alternate route, with a copy in the Workshop.');
     await expect(btn).toBeDisabled();
     const added = (await routesOf(ride.id)).filter((r) => r.name === "Bike shop");
     expect(added).toHaveLength(1);
@@ -211,7 +211,35 @@ test.describe("Go somewhere, signed in", () => {
     await expect(page.locator("#add-msg")).toContainText("Took");
     expect((await routesOf(ride.id)).some((r) => r.name === "Bike shop")).toBe(false);
     await expect(btn).toBeEnabled();
+    await expect(page.locator("#add-msg")).not.toContainText("remove it there");
+    // Undone: nothing waits for the Workshop.
+    await page.goto(SITE + `routes.html?ride=${ride.id}`);
+    await expect(page.locator("#ride-facts")).toContainText("0 files here");
+    await expect(page.locator(".file")).toHaveCount(0);
     expectClean(log);
+  });
+
+  test("Add to ride: a copy lands in the Workshop, on that ride only, also in one that's already open", async ({ page, context }) => {
+    const ride = await seedRide({ kind: "live", name: "SystemsTest" });
+    const other = await seedRide({ kind: "planned", name: "Other ride" });
+    const shop = await context.newPage();
+    await shop.goto(SITE + `routes.html?ride=${ride.id}`);
+    await expect(shop.locator("#ride-facts")).toContainText("0 files here");
+    await page.bringToFront();
+    await findRoute(page);
+    await page.locator("#fname").fill("Bike_shop");
+    await page.locator("#btn-add").click();
+    await expect(page.locator("#add-msg")).toContainText("with a copy in the Workshop");
+    await shop.bringToFront();
+    await shop.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(shop.locator(".file")).toHaveCount(1);
+    await expect(shop.locator(".file")).toContainText("Bike_shop");
+    await expect(shop.locator("#ride-facts")).toContainText("1 file here");
+    await shop.reload(); // kept, and not taken in twice
+    await expect(shop.locator("#ride-facts")).toContainText("1 file here");
+    await expect(shop.locator(".file")).toHaveCount(1);
+    await shop.locator("#send-ride").selectOption(other.id);
+    await expect(shop.locator(".file")).toHaveCount(0);
   });
 
   test("Add to ride: a ride with no route yet gets it as the main route; another ride can be picked", async ({ page }) => {
