@@ -6,18 +6,23 @@
  * Only Evan runs this (one copy for everyone). Riders' own Workers never see
  * the GitHub token.
  *
- *   POST /feedback      { kind, text, page, version, details:{...}, image? }
- *                       → { number, url }
+ *   POST /feedback      { kind, text, page, version, details:{...}, image?, contact? }
+ *                       → { number, url, contactSaved }
  *   GET  /img/<id>.png  a screenshot sent with feedback (linked in the issue)
+ *
+ * Contact info is private: it's kept only in the FEEDBACK storage, under
+ * "contact:issue-<number>", for Evan to read in Cloudflare. No address of this
+ * Worker returns it, and the issue only says that it was left.
  *
  * Settings (Cloudflare → this Worker → Settings):
  *   GITHUB_TOKEN  Secret. Fine-grained token, repository ride-studio only,
  *                 permission Issues: Read and write. Nothing else.
- *   FEEDBACK      KV namespace binding (screenshots and rate limits).
+ *   FEEDBACK      KV namespace binding (screenshots, contact info and rate limits).
  *
  * Limits, so a public button can't be used to flood the repo:
  *   5 sends per hour per connection, 60 per day in total, text up to 5000
- *   characters, one picture up to 4 MB, screenshots kept 180 days.
+ *   characters, one picture up to 4 MB; screenshots and contact info
+ *   kept 180 days.
  */
 
 const REPO = "ProfB-1111/ride-studio";
@@ -26,7 +31,7 @@ const KINDS = {
   idea: { label: "enhancement", title: "Idea", head: "The idea" },
   setup: { label: "question", title: "Setup help", head: "Where I'm stuck" },
 };
-const PER_HOUR = 5, PER_DAY = 60, MAX_TEXT = 5000, MAX_IMG = 4 * 1024 * 1024, IMG_DAYS = 180;
+const PER_HOUR = 5, PER_DAY = 60, MAX_TEXT = 5000, MAX_IMG = 4 * 1024 * 1024, IMG_DAYS = 180, MAX_CONTACT = 200, CONTACT_DAYS = 180;
 
 export default {
   async fetch(request, env) {
@@ -62,6 +67,9 @@ async function send(request, env) {
   if (text.length < 3) throw err(400, "Write a few words first");
   if (text.length > MAX_TEXT) throw err(400, `Please keep it under ${MAX_TEXT} characters`);
 
+  const contact = String(b.contact || "").replace(/\s+/g, " ").trim();
+  if (contact.length > MAX_CONTACT) throw err(400, `Please keep the contact info under ${MAX_CONTACT} characters`);
+
   // Rate limits (KV is eventually consistent: these are soft, which is fine).
   const ip = request.headers.get("CF-Connecting-IP") || "?";
   const hour = new Date().toISOString().slice(0, 13), day = hour.slice(0, 10);
@@ -93,7 +101,7 @@ async function send(request, env) {
   const body = [
     `### ${k.head}\n\n${text}`,
     picture ? `### Screenshot\n\n![screenshot](${picture})` : "",
-    `### Details\n\n- Ride Studio: ${clean(b.version, 20) || "?"}\n- Page: ${clean(b.page, 60) || "?"}${details ? "\n" + details : ""}`,
+    `### Details\n\n- Ride Studio: ${clean(b.version, 20) || "?"}\n- Page: ${clean(b.page, 60) || "?"}${details ? "\n" + details : ""}${contact ? "\n- Contact info: left privately for Evan" : ""}`,
     "_Sent from the Feedback button in Ride Studio._",
   ].filter(Boolean).join("\n\n");
 
@@ -104,7 +112,16 @@ async function send(request, env) {
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw err(502, res.status === 401 || res.status === 403 ? "Feedback can't reach GitHub right now (token)" : `GitHub said ${res.status}`);
-  return { number: out.number, url: out.html_url };
+  // The issue exists now: a storage hiccup mustn't look like "not sent" (it
+  // would be sent twice), so the form is told whether the contact was kept.
+  let contactSaved = false;
+  if (contact) {
+    try {
+      await env.FEEDBACK.put(`contact:issue-${out.number}`, contact, { expirationTtl: CONTACT_DAYS * 86400 });
+      contactSaved = true;
+    } catch (e) { console.error("contact info not saved for issue", out.number); }
+  }
+  return { number: out.number, url: out.html_url, contactSaved };
 }
 
 async function hash(s) {
