@@ -10,3 +10,4 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 ## Waiting to go to the kit
 
 - Workshop downloads on phones ask first: "Downloads folder" or "Pick a folder" (Android's folder screen refuses the main storage and Downloads folders). Computers and iPhones unchanged. Files: `site/js/routes-page.js`, `site/routes.html` (new `where-dlg`), `site/sw-app.js` cache name, `?v=` tag.
+- At a glance after the day's riding: once tracking is turned off, or the day's recorded ride arrives from Garmin Connect / Ride with GPS, Today ends where the rider stopped ("Done for today") and Tomorrow starts there; riding on the same day puts both back to the plan. The page also refreshes when it's reopened. Web only (kit issue 28). Files: `site/js/studio-home.js`, `site/studio.html` `?v=` tag, `site/sw-app.js` cache name.
