@@ -88,6 +88,42 @@ test("photo album: a ride with no photos says so", async ({ page, log }) => {
   expectClean(log, { allowFailed: NORMAL_FAILS });
 });
 
+test("phone: scrolling the page past the profile leaves the map's zoom alone", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "touch only");
+  await seedRide();
+  await page.goto(SITE);
+  await expect(page.locator("#profile")).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => { followRider = false; window.tracker.map.setZoom(window.tracker.map.getZoom() + 3); });
+  await page.waitForTimeout(700);
+  // Each time the profile re-fits the map (the zoom may happen to come out the same).
+  await page.evaluate(() => {
+    const m = window.tracker.map, fit = m.fitBounds.bind(m);
+    window.fits = 0;
+    m.fitBounds = (...a) => { window.fits++; return fit(...a); };
+  });
+  const zoom = () => page.evaluate(() => window.tracker.map.getZoom());
+  const before = await zoom();
+  const svg = page.locator("#profile-svg");
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (dx, dy) => {
+    await svg.scrollIntoViewIfNeeded();
+    const b = await svg.boundingBox();
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await send("touchStart", [{ x, y }]);
+    for (let k = 1; k <= 10; k++) { await send("touchMove", [{ x: x + (dx * k) / 10, y: y + (dy * k) / 10 }]); await page.waitForTimeout(16); }
+    await send("touchEnd", []);
+    await page.waitForTimeout(500);
+  };
+  await swipe(6, -120);
+  await swipe(-6, 120);
+  expect(await page.evaluate(() => window.fits)).toBe(0);
+  expect(await zoom()).toBe(before);
+  await swipe(-120, 8); // sideways still moves the map with the profile
+  expect(await page.evaluate(() => window.fits)).toBe(1);
+});
+
 test.describe("installed follower app (RideTracker)", () => {
   test.use({ standalone: true });
   test("Map and Photo album tabs only", async ({ page }) => {

@@ -179,7 +179,7 @@
         if (typeof html2canvas !== "function") await new Promise((ok, no) => { const s = document.createElement("script"); s.src = H2C; s.integrity = H2C_HASH; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("needs signal the first time")); document.head.appendChild(s); });
         d.close();
         await new Promise((r) => setTimeout(r, 150));
-        const canvas = await html2canvas(document.body, { backgroundColor: getComputedStyle(document.body).backgroundColor || "#111", useCORS: true, logging: false, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, scale: Math.min(2, devicePixelRatio || 1), ignoreElements: (el) => el.classList?.contains("rs-fb") });
+        const canvas = await html2canvas(document.body, { backgroundColor: getComputedStyle(document.body).backgroundColor || "#111", useCORS: true, logging: false, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, scale: Math.min(2, devicePixelRatio || 1), ignoreElements: (el) => el.classList?.contains("rs-fb"), onclone: sizeSvgs });
         const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
         setShot(blob);
         d.showModal();
@@ -260,6 +260,23 @@
       window.open(`https://github.com/${KIT}/issues/new?${q}`, "_blank", "noopener");
     }
     return d;
+  }
+
+  // Google's map buttons and logo are SVG pictures with a viewBox but no width
+  // or height, which html2canvas crops wrongly: give its copy of the page sized ones.
+  function sizeSvgs(doc) {
+    return Promise.all([...doc.images].map((img) => {
+      const src = img.getAttribute("src") || "";
+      if (!/^data:image\/svg\+xml[^,]*,/.test(src) || /^[^,]*;base64,/.test(src)) return null;
+      try {
+        const head = src.slice(0, src.indexOf(",") + 1), svg = decodeURIComponent(src.slice(head.length));
+        const tag = /<svg\b[^>]*>/.exec(svg)?.[0];
+        const box = tag && !/\s(width|height)=/.test(tag) && /viewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
+        if (!box) return null;
+        img.src = head + encodeURIComponent(svg.replace("<svg", `<svg width="${box[1]}" height="${box[2]}"`));
+        return img.decode().catch(() => {});
+      } catch (e) { return null; }
+    }));
   }
 
   // A screenshot as a JPEG data URL, at most 1600 px wide (a few hundred KB).
