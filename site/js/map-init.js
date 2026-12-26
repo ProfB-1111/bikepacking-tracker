@@ -313,32 +313,37 @@ function fitToAllData(map, routeData, trackData) {
   if (hasPoints) fitBoundsClamped(map, bounds, 15);
 }
 
-// ---------- the view while riding ----------
-// During a ride the map opens on the rider instead of the whole route: today's
-// ride so far (the last RIDING_BACK_M of a long day) and the planned route
-// coming up, about as far ahead as is shown behind. It moves along with each
-// new position until someone moves the map themselves.
+// ---------- the view during a ride ----------
+// From the first position until the ride is archived, the map opens on the
+// rider instead of the whole route: the day's ride and the planned route coming
+// up. On the move that's the last RIDING_BACK_M of today; at camp, or with no
+// news for a while, the whole of the latest day. Before today has got going,
+// the day before counts too. It moves along with each new position until
+// someone moves the map themselves.
 
 const RIDING_BACK_M = 40000;
-const RIDING_AHEAD_M = [10000, 25000];       // shortest, longest stretch ahead
-const RIDING_STALE_MS = 12 * 60 * 60 * 1000; // no position for this long: whole route again
+const RIDING_AHEAD_M = [10000, 25000];      // shortest, longest stretch ahead
+const RIDING_FRESH_MS = 3 * 60 * 60 * 1000; // no position for this long: not on the move
+const SHORT_DAY_M = 5000;                   // a day shorter than this brings in the one before
+const AWAY_MS = 30 * 60 * 1000;             // back to the page after this long: show the rider again
 let followRider = true;
 
-function isRidingNow() {
+function hasRider() {
   const { ride, trackData } = window.tracker;
-  if (ride?.status !== "live") return false;
-  const last = sortedTrackFeatures(trackData.features).at(-1);
-  return !!last && !isTrackingOffEvent(last) && Date.now() - Date.parse(last.properties.timestamp) < RIDING_STALE_MS;
+  return ride?.status === "live" && trackData.features.length > 0;
 }
 
-// Today's ride so far, back to RIDING_BACK_M or the last car / bus / train hop.
+// The latest day's ride (all of it, or its last maxM), back to the last
+// car / bus / train / ferry hop; with the day(s) before while it's still short.
 // → { coords, meters }
-function riddenToday(days, today) {
+function riddenLately(days, maxM) {
   const hop = Math.max(-Infinity, ...(days.teleports || []).map((t) => t.toT));
-  const pts = (days.ridden || []).filter((p) => p.key === today && p.t >= hop);
+  const pts = (days.ridden || []).filter((p) => p.t >= hop);
   if (!pts.length) return { coords: [], meters: 0 };
   const end = pts[pts.length - 1].m;
-  const shown = pts.filter((p) => end - p.m <= RIDING_BACK_M);
+  let i = pts.length - 1;
+  while (i > 0 && (pts[i - 1].key === pts[i].key || end - pts[i].m < SHORT_DAY_M)) i--;
+  const shown = pts.slice(i).filter((p) => end - p.m <= maxM);
   return { coords: shown.map((p) => p.c), meters: end - shown[0].m };
 }
 
@@ -355,11 +360,11 @@ function routeAhead(days, metres) {
 
 // Shows that view if the ride is under way; false when it isn't.
 function fitToRider() {
-  const { map, days } = window.tracker;
-  if (!map || !days || !isRidingNow()) return false;
-  const last = sortedTrackFeatures(window.tracker.trackData.features).at(-1);
-  const today = Geo.dateKey(Date.parse(last.properties.timestamp), last.properties.tz);
-  const behind = riddenToday(days, today);
+  const { map, days, trackData } = window.tracker;
+  if (!map || !days || !hasRider()) return false;
+  const last = sortedTrackFeatures(trackData.features).at(-1);
+  const moving = !isTrackingOffEvent(last) && Date.now() - Date.parse(last.properties.timestamp) < RIDING_FRESH_MS;
+  const behind = riddenLately(days, moving ? RIDING_BACK_M : Infinity);
   const ahead = routeAhead(days, Math.min(RIDING_AHEAD_M[1], Math.max(RIDING_AHEAD_M[0], behind.meters)));
   const bounds = new google.maps.LatLngBounds();
   [last.geometry.coordinates, ...behind.coords, ...ahead].forEach((c) => bounds.extend({ lat: c[1], lng: c[0] }));
@@ -373,6 +378,14 @@ function watchForTouch() {
   document.querySelectorAll(".map-wrap, #profile").forEach((el) =>
     ["pointerdown", "wheel", "keydown"].forEach((ev) => el.addEventListener(ev, stop, { capture: true, passive: true })));
   document.querySelectorAll("#day-list, #photo-list").forEach((el) => el.addEventListener("click", stop, true));
+  // The installed app often comes back as it was left, hours ago.
+  let left = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { left = Date.now(); return; }
+    if (!left || Date.now() - left < AWAY_MS || window.tracker.currentDayKey) return;
+    followRider = true;
+    fitToRider();
+  });
 }
 
 // ---------- status + picker ----------
@@ -478,7 +491,7 @@ async function initMap() {
     window.tracker.routeData = { type: "FeatureCollection", features: ride.routes.flatMap((r) => r.data.features) };
     window.tracker.routePolylines = renderRoutes(map, ride.routes);
     renderTrack(map, trackData);
-    if (!isRidingNow()) fitToAllData(map, window.tracker.routeData, trackData);
+    if (!hasRider()) fitToAllData(map, window.tracker.routeData, trackData);
     updateStatus();
 
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
