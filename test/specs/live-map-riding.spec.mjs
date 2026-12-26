@@ -186,6 +186,31 @@ test("photos: file names, and a long stop in one place counts as known", async (
   expect(out.moved).toBe(true);
 });
 
+test("photos: a ferry crossing with nothing recorded is approximate, or the photo's own GPS", async ({ page }) => {
+  await seedRide();
+  await page.goto(SITE);
+  const out = await page.evaluate(() => {
+    const T = Date.UTC(2026, 11, 25, 0, 0, 0), MIN = 60e3;
+    // Recorded up to the Wellington terminal, then again from Picton 3.5 h later.
+    const track = [[-10, -41.29, 174.78], [0, -41.28, 174.78], [210, -41.29, 174.0], [220, -41.3, 174.0]].map(([m, lat, lng]) => ({ t: T + m * MIN, lat, lng }));
+    const at = (min, extra) => {
+      const p = placeFile({ mimeType: "image/jpeg", utcTime: new Date(T + min * MIN).toISOString(), ...extra }, track, ["Pacific/Auckland"]).location;
+      return { lat: p.lat, lng: p.lng, approximate: p.approximate };
+    };
+    return {
+      riding: at(-5), boarding: at(3), leaving: at(50), arriving: at(170),
+      gps: at(100, { gps: { lat: -41.35, lng: 174.5 } }),
+      badGps: at(100, { gps: { lat: -36.8, lng: 174.7 } }),
+      noTime: at(100, { approxTime: true, gps: { lat: -41.35, lng: 174.5 } }),
+    };
+  });
+  expect([out.riding, out.boarding, out.leaving, out.arriving].map((p) => p.approximate)).toEqual([false, false, true, true]);
+  expect(out.gps).toEqual({ lat: -41.35, lng: 174.5, approximate: false });
+  expect(out.badGps.approximate).toBe(true);
+  expect(out.badGps.lat).toBeCloseTo(-41.285, 2);
+  expect(out.noTime.approximate).toBe(true);
+});
+
 test.describe("Feedback on the live map", () => {
   test.use({ who: "rider" });
   test("Screenshot this page works", async ({ page }) => {

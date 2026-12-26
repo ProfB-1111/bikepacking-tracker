@@ -32,6 +32,11 @@ const APPROX_THRESHOLD_MS = 2 * 60 * 60 * 1000;
 // …unless the points before and after are this close together: the rider
 // stayed put (camp, a long stop), so the spot is known however long it took.
 const STAYED_PUT_M = 300;
+// A break in the recording (a ferry, a lift, tracking off): nothing says where
+// the rider went in between, so a spot worked out from the points either side is
+// approximate unless it is this close to one of them.
+const NEAR_POINT_M = 2000;
+const breakMs = () => Math.max(75, 4 * (window.tracker.ride?.intervalMin || 10)) * 60000;
 
 let photoInfoWindow = null;
 
@@ -123,11 +128,18 @@ function metresBetween(a, b) {
 
 // Placed by time along the track; then, if the photo has its own GPS within
 // PHOTO_GPS_MAX_M of that spot, pinned exactly there (more precise between
-// sparse pings). Further away is treated as a bad fix and ignored.
+// sparse pings). Further away is treated as a bad fix and ignored, except
+// during a break in the recording (a ferry), when the spot is only a guess: then
+// the photo's own GPS wins if the rider could have got there in the time.
+const TOP_SPEED_MS = 130 / 3.6; // a ferry, bus or car
+function reachable(gps, { utcMs, location }) {
+  if (!location.approximate || location.timeUnknown) return false;
+  return [location.before, location.after].every((p) => metresBetween(gps, p) <= PHOTO_GPS_MAX_M + TOP_SPEED_MS * Math.abs(utcMs - p.t) / 1000);
+}
 function placeFile(file, sortedTrack, zones) {
   const placed = placeFileByTime(file, sortedTrack, zones);
   const gps = placed && photoGps(file);
-  if (gps && metresBetween(gps, placed.location) <= PHOTO_GPS_MAX_M) {
+  if (gps && (metresBetween(gps, placed.location) <= PHOTO_GPS_MAX_M || reachable(gps, placed))) {
     placed.location = { lat: gps.lat, lng: gps.lng, approximate: !!file.approxTime, fromPhoto: true };
   }
   return placed;
@@ -353,11 +365,12 @@ function matchPhotoLocation(utcMs, sortedTrack) {
   const stayed = before !== after && metresBetween(before, after) <= STAYED_PUT_M;
   const nearest = Math.min(Math.abs(utcMs - before.t), Math.abs(utcMs - after.t));
   const frac = before.t === after.t ? 0 : Math.max(0, Math.min(1, (utcMs - before.t) / (after.t - before.t)));
-  return {
+  const spot = {
     lat: before.lat + (after.lat - before.lat) * frac,
     lng: before.lng + (after.lng - before.lng) * frac,
-    approximate: nearest > APPROX_THRESHOLD_MS && !stayed,
   };
+  const inBreak = after.t - before.t > breakMs() && Math.min(metresBetween(spot, before), metresBetween(spot, after)) > NEAR_POINT_M;
+  return { ...spot, before, after, approximate: (nearest > APPROX_THRESHOLD_MS || inBreak) && !stayed };
 }
 
 // "2026:07:16 08:00:00" (local, no zone) → { utcMs, tz, location }
@@ -371,7 +384,7 @@ function placePhoto(exifTime, sortedTrack, candidateZones) {
 function placeUtc(utcMs, sortedTrack, approximate) {
   const location = matchPhotoLocation(utcMs, sortedTrack);
   if (!location) return null;
-  if (approximate) location.approximate = true;
+  if (approximate) location.approximate = location.timeUnknown = true;
   return { utcMs, tz: Geo.tzAt(location.lng, location.lat), location };
 }
 
@@ -488,7 +501,7 @@ function buildInfoWindowContent(photo) {
     note.className = "photo-approx-note";
     note.textContent = !photo.timeKnown
       ? `Approximate spot: this ${photo.video ? "video" : "photo"} doesn't say when it was taken`
-      : "Approximate spot: no GPS ping near this time";
+      : "Approximate spot: your position wasn't being recorded at this time";
     wrap.appendChild(note);
   }
   return wrap;
