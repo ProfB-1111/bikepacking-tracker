@@ -55,6 +55,8 @@ export async function installRoutes(context, log) {
     const host = url.hostname;
     // No signal: Chromium's offline mode doesn't stop routed requests, so refuse them here too.
     if (log.offline) return route.abort("internetdisconnected");
+    // Weak signal: the phone says "online", but no request is ever answered.
+    if (log.weak) return;
     if (url.origin === ORIGIN) {
       let p = decodeURIComponent(url.pathname);
       if (!p.startsWith(`/${REPO_NAME}/`)) return route.fulfill({ status: 404 });
@@ -130,10 +132,10 @@ async function call(method, p, body, headers = {}) {
 
 export const test = base.extend({
   // Per-test record of what went wrong in the browser.
-  log: async ({}, use) => { await use({ errors: [], failed: [], unexpected: [], console: [], offline: false }); },
-  // Turn the signal off and on: network(false) / network(true).
+  log: async ({}, use) => { await use({ errors: [], failed: [], unexpected: [], console: [], offline: false, weak: false }); },
+  // The signal: network(false) = none, network("weak") = "online" but nothing answers, network(true) = back.
   network: async ({ context, log }, use) => {
-    await use(async (on) => { log.offline = !on; await context.setOffline(!on); });
+    await use(async (on) => { log.offline = !on; log.weak = on === "weak"; await context.setOffline(!on); });
   },
   // Set to true in a test (test.use) to mimic an installed app (iPhone's navigator.standalone).
   standalone: [false, { option: true }],
