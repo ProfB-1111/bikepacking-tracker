@@ -81,7 +81,6 @@ export async function installRoutes(context, log) {
       return route.fulfill({ response: res, headers: { ...res.headers(), "access-control-allow-origin": "*" } }).catch(() => {});
     }
     if (host === "cdn.jsdelivr.net") return jsdelivr(route, url);
-    if (host === "cdnjs.cloudflare.com" && url.pathname.includes("html2canvas")) return fromModule(route, "html2canvas/dist/html2canvas.min.js");
     // Base Camp's update check reads the kit's release version: answer with this checkout's.
     if (host === "raw.githubusercontent.com" && url.pathname.endsWith("/site/version.json")) return fromDisk(route, path.join(REPO, "site/version.json"));
     if (host === "api.open-meteo.com") return jsonBody(route, openMeteo(url));
@@ -107,10 +106,6 @@ export async function installRoutes(context, log) {
     log.unexpected.push(`${req.method()} ${req.url()}`);
     return route.abort("blockedbyclient");
   });
-}
-
-function fromModule(route, rel) {
-  return route.fulfill({ body: fs.readFileSync(path.join(MODULES, rel)), headers: { "Content-Type": "text/javascript", "Access-Control-Allow-Origin": "*" } });
 }
 
 // Talk to the mock Worker directly (seeding, inspecting KV).

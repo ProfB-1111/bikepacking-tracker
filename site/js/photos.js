@@ -9,9 +9,10 @@
  * candidate timezone the ride passes through is tried; the one whose matched
  * position lies in that same timezone wins.
  *
- * Drive doesn't report when a video was recorded, so its time comes from the
- * file name: Pixel "PXL_20260713_180730123.mp4" is UTC; other Android
- * "VID_20260713_180730.mp4" is local time. Otherwise (iPhone "IMG_1234.MOV")
+ * Drive doesn't report when a video was recorded, and leaves the time out for
+ * some photos, so theirs comes from the file name: Pixel
+ * "PXL_20260713_180730123.jpg" is UTC; other Android "IMG_20260713_180730.jpg"
+ * or "20260713_180730.mp4" is local time. Otherwise, for a video (iPhone "IMG_1234.MOV")
  * the recording time is read from the start of the file itself (QuickTime /
  * MP4 "mvhd", UTC). Failing all that, Drive's modified time is used and the
  * spot is marked approximate. Photos without a time inside (screenshots,
@@ -28,6 +29,9 @@ const LEGACY_DRIVE_FOLDER_ID = "1NMc7sxZqDqDuoXaF3DTgRtlBxaQuodTe"; // July 2026
 
 // Further than this from the nearest ping → placement flagged approximate.
 const APPROX_THRESHOLD_MS = 2 * 60 * 60 * 1000;
+// …unless the points before and after are this close together: the rider
+// stayed put (camp, a long stop), so the spot is known however long it took.
+const STAYED_PUT_M = 300;
 
 let photoInfoWindow = null;
 
@@ -86,6 +90,24 @@ function openUrl(p) {
 // When and where: a UTC time from the source (iCloud, or a video's own
 // header) wins; then EXIF (photos) or the file name (videos); then Drive's
 // modified time, marked approximate.
+// The capture time in a phone's own file name:
+// "PXL_20260713_180730123.jpg" (UTC), "IMG_20260713_180730.jpg",
+// "20260713_180730.jpg", "Screenshot_20260713-180730.png" (local time).
+// → { utc, fields: [y, m, d, h, min, s] } or null
+function timeInName(name) {
+  const m = /(?:(?:^|[^A-Za-z])(PXL|VID|IMG|MVIMG|PANO|Screenshot)_|^)(20\d{2})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})/.exec(name || "");
+  if (!m) return null;
+  const fields = m.slice(2).map(Number);
+  const [, mo, d, h, mi, s] = fields;
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && s < 60 ? { utc: m[1] === "PXL", fields } : null;
+}
+function placeByName(file, sortedTrack, zones) {
+  const t = timeInName(file.name);
+  if (!t) return null;
+  const [y, mo, d, h, mi, s] = t.fields;
+  return t.utc ? placeUtc(Date.UTC(y, mo - 1, d, h, mi, s), sortedTrack, false) : placeLocalFields(t.fields, sortedTrack, zones);
+}
+
 // Where the photo itself says it was taken (its own GPS), when it has one.
 const PHOTO_GPS_MAX_M = 2000;
 function photoGps(file) {
@@ -114,7 +136,7 @@ function placeFile(file, sortedTrack, zones) {
 function placeFileByTime(file, sortedTrack, zones) {
   if (file.utcTime) return placeUtc(Date.parse(file.utcTime), sortedTrack, !!file.approxTime);
   if ((file.mimeType || "").startsWith("video/")) return placeVideo(file, sortedTrack, zones);
-  const placed = placePhoto(file.imageMediaMetadata?.time, sortedTrack, zones);
+  const placed = placePhoto(file.imageMediaMetadata?.time, sortedTrack, zones) || placeByName(file, sortedTrack, zones);
   if (placed) return placed;
   const t = Date.parse(file.modifiedTime || "");
   return Number.isFinite(t) ? placeUtc(t, sortedTrack, true) : null;
@@ -200,7 +222,7 @@ function retryWhenExpired(el, photo, url) {
 // two or three small range requests, remembered on this device.
 const VIDEO_TIME_KEY = "photos.videoTime.";
 async function addVideoTimes(files) {
-  const todo = files.filter((f) => (f.mimeType || "").startsWith("video/") && !/(PXL|VID)_\d{8}_\d{6}/.test(f.name || ""));
+  const todo = files.filter((f) => (f.mimeType || "").startsWith("video/") && !timeInName(f.name));
   let i = 0;
   const worker = async () => {
     while (i < todo.length) {
@@ -328,12 +350,13 @@ function matchPhotoLocation(utcMs, sortedTrack) {
   else if (idx === 0) before = after = sortedTrack[0];
   else [before, after] = [sortedTrack[idx - 1], sortedTrack[idx]];
 
+  const stayed = before !== after && metresBetween(before, after) <= STAYED_PUT_M;
   const nearest = Math.min(Math.abs(utcMs - before.t), Math.abs(utcMs - after.t));
   const frac = before.t === after.t ? 0 : Math.max(0, Math.min(1, (utcMs - before.t) / (after.t - before.t)));
   return {
     lat: before.lat + (after.lat - before.lat) * frac,
     lng: before.lng + (after.lng - before.lng) * frac,
-    approximate: nearest > APPROX_THRESHOLD_MS,
+    approximate: nearest > APPROX_THRESHOLD_MS && !stayed,
   };
 }
 
@@ -352,14 +375,9 @@ function placeUtc(utcMs, sortedTrack, approximate) {
   return { utcMs, tz: Geo.tzAt(location.lng, location.lat), location };
 }
 
-// A video's time: from a Pixel / Android file name, else Drive's modified time.
+// A video's time: from the file name, else Drive's modified time.
 function placeVideo(file, sortedTrack, candidateZones) {
-  const m = /(PXL|VID)_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(file.name || "");
-  if (m) {
-    const f = m.slice(2).map(Number);
-    if (m[1] === "PXL") return placeUtc(Date.UTC(f[0], f[1] - 1, f[2], f[3], f[4], f[5]), sortedTrack, false);
-    return placeLocalFields(f, sortedTrack, candidateZones);
-  }
+  if (timeInName(file.name)) return placeByName(file, sortedTrack, candidateZones);
   const t = Date.parse(file.modifiedTime || "");
   return Number.isFinite(t) ? placeUtc(t, sortedTrack, true) : null;
 }
@@ -468,8 +486,8 @@ function buildInfoWindowContent(photo) {
   if (photo.approximate) {
     const note = document.createElement("div");
     note.className = "photo-approx-note";
-    note.textContent = photo.video && !photo.timeFromName
-      ? "Approximate spot: recording time not in the file name"
+    note.textContent = !photo.timeKnown
+      ? `Approximate spot: this ${photo.video ? "video" : "photo"} doesn't say when it was taken`
       : "Approximate spot: no GPS ping near this time";
     wrap.appendChild(note);
   }
@@ -644,7 +662,7 @@ async function initPhotos() {
       if (!placed || !inRideWindow(placed.utcMs) || isRemoved(placed.utcMs)) return;
       photos.push({
         video,
-        timeFromName: video && (!!file.utcTime || /(PXL|VID)_\d{8}_\d{6}/.test(file.name || "")),
+        timeKnown: file.utcTime ? !file.approxTime : !!((!video && file.imageMediaMetadata?.time) || timeInName(file.name)),
         ...photoFields(file),
         utcMs: placed.utcMs,
         tz: placed.tz,
