@@ -61,10 +61,48 @@ test("riding: the map moves along with new positions until it's touched", async 
   expect(await shownKm(page)).toEqual(before);
 });
 
-test("done for the day: opens on the whole route", async ({ page }) => {
-  await longRide({ days: 10, event: "Tracking turned off from device." });
+// Positions on given days: [[hours ago of the last one, first km, last km, tracking off?], …], 3 km / 10 min apart.
+const legs = (now, list) => list.flatMap(([ago, a, b, off]) => {
+  const n = (b - a) / 3 + 1;
+  return Array.from({ length: n }, (_, i) => ({ t: iso(now - ago * 3600e3 - (n - 1 - i) * 10 * 60e3), lon: -72.7, lat: LONG[a + i * 3][1], ele: 200, ...(off && i === n - 1 ? { event: "Tracking turned off from device." } : {}) }));
+});
+async function expectAround(page, [lo, hi], [min, max]) {
+  await expect.poll(async () => (await shownKm(page))[1]).toBeLessThan(max);
+  const [from, to] = await shownKm(page);
+  expect(from).toBeLessThanOrEqual(lo);
+  expect(from).toBeGreaterThanOrEqual(min);
+  expect(to).toBeGreaterThanOrEqual(hi);
+}
+
+test("at camp overnight: opens on the last day's ride and what's next", async ({ page }) => {
+  const { now } = await longRide({ days: 1 });
+  await mock.pings(legs(now, [[14, 120, 150, true]]));
   await page.goto(SITE);
   await expect(page.locator("#status-line")).toContainText(/Done riding|Not riding/);
+  await expectAround(page, [120, 160], [40, 250]);
+});
+
+test("no news since yesterday (tracking never turned off): still the last day's ride", async ({ page }) => {
+  const { now } = await longRide({ days: 1 });
+  await mock.pings(legs(now, [[15, 120, 150]]));
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("No update for");
+  await expectAround(page, [120, 160], [40, 250]);
+});
+
+test("a new day just started: the day before stays in view", async ({ page }) => {
+  const { now } = await longRide({ days: 1 });
+  await mock.pings(legs(now, [[26, 120, 150, true], [0.02, 150, 150]]));
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("Riding");
+  await expectAround(page, [120, 160], [40, 250]);
+});
+
+test("before the first position: the whole route", async ({ page }) => {
+  await longRide({ days: 1 });
+  await mock.pings([]);
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("waiting for the first ping");
   await expect.poll(async () => (await shownKm(page)).join()).toBe("0,300");
 });
 
