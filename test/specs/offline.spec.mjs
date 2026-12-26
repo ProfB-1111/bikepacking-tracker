@@ -25,10 +25,10 @@ test.describe("rider", () => {
     await expect(page.locator("#ride")).toContainText(ride.name);
     await swReady(page);
     const app = cacheName("plan/sw.js", "APP_CACHE");
-    await expect.poll(async () => (await cacheKeys(page, app)).length).toBeGreaterThanOrEqual(12);
-    // Every file the service worker means to keep was actually there.
-    const listed = /const APP_FILES = \[([\s\S]*?)\];/.exec(read("plan/sw.js"))[1].match(/"[^"]+"/g).length;
-    expect((await cacheKeys(page, app)).length, "plan/sw.js APP_FILES that failed to cache").toBe(listed);
+    // Everything the page loads from this site is kept, under the address it's loaded by.
+    const loads = await page.evaluate(() => [...document.querySelectorAll("script[src], link[href]")].map((e) => e.src || e.href).filter((u) => u.startsWith(location.origin)));
+    const kept = await cacheKeys(page, app);
+    expect(loads.filter((u) => !kept.includes(u)), "loaded by the planner but not kept").toEqual([]);
     const lib = await cacheKeys(page, "plan-lib-v1");
     expect(lib.some((u) => u.includes("maplibre-gl.js")), "map library cached").toBe(true);
 

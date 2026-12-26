@@ -44,7 +44,8 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
   admin API.
 - Options per test: `test.use({ who: "rider" })` (signed in to Base Camp) or
   `"follower"`; `test.use({ standalone: true })` for the installed app.
-  `network(false)` / `network(true)` turns the signal off and on.
+  `network(false)` / `network(true)` turns the signal off and on;
+  `network("weak")` leaves every request unanswered while the phone says "online".
 
 ## What's covered
 
@@ -60,6 +61,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/feedback-contact.spec.mjs` | Feedback form's contact box against the real `feedback-worker/feedback.js`: kept privately, never in the issue or readable from the Worker; still sends with an older Worker |
 | `specs/guide-album.spec.mjs` | Optional guide page "A photo album for your ride": in the menu and at a glance, Drive / iCloud choice shows only its steps, Check my album link for good, unshared, refused, keyless and not-a-link cases |
 | `specs/guide-album-links.spec.mjs` | Base Camp links to the photo album guide from Tools and settings and from the ? on Photo folder |
+| `specs/planner-saved-first.spec.mjs` | Planner opens from its saved copy (ride, routes, map) at once on a weak signal; newer rides, routes and planner versions arrive behind it |
 | `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
 
 Known issues the tests found are listed in `lib/expected.mjs` (allowed so the
