@@ -98,6 +98,32 @@ test("a new day just started: the day before stays in view", async ({ page }) =>
   await expectAround(page, [120, 160], [40, 250]);
 });
 
+for (const kind of ["archived", "planned"]) {
+  test(`${kind} ride picked from the list: the full map, also after 30 minutes away`, async ({ page }) => {
+    const other = await seedRide({ kind, name: "Other ride" });
+    const { now } = await longRide({ days: 1 });
+    await mock.pings(legs(now, [[14, 120, 150, true]]));
+    await page.goto(SITE);
+    await expectAround(page, [120, 160], [40, 250]); // the active ride: zoomed in
+    await page.locator("#ride-select").selectOption(other.id);
+    await expect(page.locator("#status-line")).toContainText(kind === "archived" ? "Ride finished" : "Starts");
+    // Both ends of the route on the map; then hidden for 40 minutes and back.
+    const ends = [other.line[0], other.line[other.line.length - 1]];
+    const wholeRoute = () => page.evaluate((e) => e.every((c) => window.tracker.map.getBounds().contains({ lat: c[1], lng: c[0] })), ends);
+    await expect.poll(wholeRoute).toBe(true);
+    const zoom = await page.evaluate(() => window.tracker.map.getZoom());
+    await page.evaluate(() => {
+      const real = Date.now, show = (hidden) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden }); document.dispatchEvent(new Event("visibilitychange")); };
+      show(true);
+      Date.now = () => real() + 40 * 60e3;
+      show(false);
+    });
+    await settle(page);
+    expect(await wholeRoute()).toBe(true);
+    expect(await page.evaluate(() => window.tracker.map.getZoom())).toBe(zoom);
+  });
+}
+
 test("before the first position: the whole route", async ({ page }) => {
   await longRide({ days: 1 });
   await mock.pings([]);
