@@ -17,7 +17,10 @@
   "use strict";
   const KIT = "ProfB-1111/ride-studio";
   const RELAY = "https://ride-studio-feedback.benej435.workers.dev/feedback";
-  const H2C = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+  // html2canvas-pro: the maintained copy of html2canvas. The original stops with
+  // "unsupported color function" on the Live map's and guide's mixed colours.
+  const H2C = "https://cdn.jsdelivr.net/npm/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js";
+  const H2C_HASH = "sha384-6qZO6lryREJ+dPJtvG/S58G/8Jm3fc7nfePtV+qTf0t/8rQ5w2BoZQKibkUPIDki";
   const script = document.currentScript;
   const base = new URL("../", script ? script.src : location.href).href; // the site/ folder
   const rel = location.href.startsWith(base) ? location.href.slice(base.length).split(/[?#]/)[0] : location.pathname;
@@ -173,7 +176,7 @@
       b.disabled = true;
       say("Taking the screenshot…");
       try {
-        if (typeof html2canvas !== "function") await new Promise((ok, no) => { const s = document.createElement("script"); s.src = H2C; s.onload = ok; s.onerror = () => no(new Error("needs signal the first time")); document.head.appendChild(s); });
+        if (typeof html2canvas !== "function") await new Promise((ok, no) => { const s = document.createElement("script"); s.src = H2C; s.integrity = H2C_HASH; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("needs signal the first time")); document.head.appendChild(s); });
         d.close();
         await new Promise((r) => setTimeout(r, 150));
         const canvas = await html2canvas(document.body, { backgroundColor: getComputedStyle(document.body).backgroundColor || "#111", useCORS: true, logging: false, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, scale: Math.min(2, devicePixelRatio || 1), ignoreElements: (el) => el.classList?.contains("rs-fb") });

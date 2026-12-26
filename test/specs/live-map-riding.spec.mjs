@@ -1,0 +1,140 @@
+// The Live map while riding: opens on the rider (today's ride and the route
+// ahead), follows new positions until the map is touched, and settles photos
+// once the recorded activity arrives. Also the Feedback form's screenshot here.
+import { test, expect, SITE, mock } from "../lib/site.mjs";
+import { seedRide, geo } from "../lib/seed.mjs";
+import { PNG } from "../lib/fakes.mjs";
+
+const KM = 1 / 111.32; // degrees of latitude
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z/, "Z");
+// A 300 km route due north; a position every 10 minutes, 3 km apart.
+const LONG = Array.from({ length: 301 }, (_, i) => [-72.7, +(42 + i * KM).toFixed(5), 200]);
+
+async function longRide({ days = 20, event } = {}) {
+  const now = Date.now();
+  const ride = await mock.admin("POST", "/admin/rides", { name: "Long one", startUtc: iso(now - 30 * 3600e3), startDate: iso(now - 30 * 3600e3).slice(0, 10), intervalMin: 10 });
+  await mock.admin("PUT", `/admin/rides/${ride.id}/routes/main?name=Main&role=main&file=main.gpx`, geo(LONG));
+  const at = (n) => Array.from({ length: n }, (_, i) => ({ t: iso(now - (n - 1 - i) * 10 * 60e3 - 60e3), lon: -72.7, lat: LONG[i * 3][1], ele: 200 }));
+  const pings = at(days);
+  if (event) pings[pings.length - 1].event = event;
+  await mock.pings(pings);
+  return { ride, now, at };
+}
+// Which kilometres of the route the map shows (from its south and north edges).
+const shownKm = (page) => page.evaluate(() => {
+  const b = window.tracker.map.getBounds();
+  const km = [];
+  for (let i = 0; i <= 300; i++) if (b.contains({ lat: 42 + i / 111.32, lng: -72.7 })) km.push(i);
+  return [km[0], km[km.length - 1]];
+});
+// The test map drops a move asked for while it is still gliding: let it settle.
+const settle = (page) => page.waitForTimeout(700);
+const refresh = (page) => page.evaluate(() => refreshLive());
+
+test("riding: opens on today's ride and the route ahead, not the whole route", async ({ page }) => {
+  await longRide({ days: 10 }); // rider at km 27
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("Riding");
+  await expect.poll(async () => (await shownKm(page))[1]).toBeLessThan(150);
+  const [from, to] = await shownKm(page);
+  expect(from).toBeLessThanOrEqual(27);
+  expect(to).toBeGreaterThanOrEqual(37);
+  await settle(page);
+  await page.locator("#btn-fit-route").click();
+  await expect.poll(async () => (await shownKm(page)).join()).toBe("0,300");
+});
+
+test("riding: the map moves along with new positions until it's touched", async ({ page }) => {
+  const { at } = await longRide({ days: 5 });
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("Riding");
+  await settle(page);
+  await mock.pings(at(40)); // now at km 117
+  await refresh(page);
+  await expect.poll(async () => (await shownKm(page))[1]).toBeGreaterThan(125);
+  await settle(page);
+  await page.locator("#map").click({ position: { x: 150, y: 60 } });
+  const before = await shownKm(page);
+  await mock.pings(at(60));
+  await refresh(page);
+  await settle(page);
+  expect(await shownKm(page)).toEqual(before);
+});
+
+test("done for the day: opens on the whole route", async ({ page }) => {
+  await longRide({ days: 10, event: "Tracking turned off from device." });
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText(/Done riding|Not riding/);
+  await expect.poll(async () => (await shownKm(page)).join()).toBe("0,300");
+});
+
+test("riding the route the other way: shows what's ahead of the rider", async ({ page }) => {
+  await longRide({ days: 1 });
+  const now = Date.now();
+  await mock.pings(Array.from({ length: 10 }, (_, i) => ({ t: iso(now - (9 - i) * 10 * 60e3 - 60e3), lon: -72.7, lat: LONG[200 - i * 3][1], ele: 200 })));
+  await page.goto(SITE);
+  await expect(page.locator("#status-line")).toContainText("Riding");
+  await expect.poll(async () => (await shownKm(page))[0]).toBeGreaterThan(50);
+  expect((await shownKm(page))[0]).toBeLessThanOrEqual(155); // rider at 173, going down
+});
+
+test("photos: exact once the activity is in, even when Drive gives no time", async ({ page, context }) => {
+  const now = Date.now();
+  const { ride } = await longRide({ days: 1 });
+  await mock.admin("PUT", `/admin/rides/${ride.id}`, { photosFolderId: "folder123456789012345" });
+  // One old position, then nothing: the photo at -4 h has no position near it.
+  await mock.pings([{ t: iso(now - 9 * 3600e3), lon: -72.7, lat: 42, ele: 200 }, { t: iso(now - 60e3), lon: -72.7, lat: LONG[90][1], ele: 200 }]);
+  const shot = now - 4 * 3600e3 - (now % 1000);
+  const name = `PXL_${iso(shot).replace(/[-:Z]/g, "").replace("T", "_")}123.jpg`;
+  await context.route("https://www.googleapis.com/drive/v3/files?**", (r) => r.fulfill({ json: { files: [{ id: "p1", name, mimeType: "image/jpeg", modifiedTime: iso(now), thumbnailLink: "https://maps.gstatic.com/x=s220" }] }, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await context.route("https://maps.gstatic.com/**", (r) => r.fulfill({ body: PNG, contentType: "image/png" }));
+  await page.goto(SITE);
+  const item = page.locator(".photo-item");
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("approx. spot");
+  expect(await page.evaluate(() => window.tracker.photos[0].utcMs)).toBe(shot); // from its name, not the upload
+  // The recorded activity lands while the page is open; no new position comes.
+  const points = Array.from({ length: 60 }, (_, i) => [Math.round(shot / 1000) - 1800 + i * 60, -72.65, 42.3 + i * 0.001]);
+  await mock.admin("PUT", `/admin/rides/${ride.id}/trail`, { points });
+  await refresh(page);
+  await expect(item).not.toContainText("approx. spot");
+  const p = await page.evaluate(() => window.tracker.photos[0]);
+  expect(p.lng).toBeCloseTo(-72.65, 4);
+  expect(p.lat).toBeCloseTo(42.33, 3);
+});
+
+test("photos: file names, and a long stop in one place counts as known", async ({ page }) => {
+  await seedRide();
+  await page.goto(SITE);
+  const out = await page.evaluate(() => ({
+    pxl: timeInName("PXL_20260713_180730123.NIGHT.jpg"),
+    img: timeInName("IMG_20260713_180730.jpg"),
+    bare: timeInName("20260713_180730.jpg"),
+    none: ["IMG_1234.HEIC", "IMG-20260713-WA0001.jpg", "IMG_20261399_180730.jpg", ""].map(timeInName),
+    camp: matchPhotoLocation(5 * 3600e3, [{ t: 0, lat: 42, lng: -72 }, { t: 10 * 3600e3, lat: 42.001, lng: -72 }]).approximate,
+    moved: matchPhotoLocation(5 * 3600e3, [{ t: 0, lat: 42, lng: -72 }, { t: 10 * 3600e3, lat: 42.1, lng: -72 }]).approximate,
+  }));
+  expect(out.pxl).toEqual({ utc: true, fields: [2026, 7, 13, 18, 7, 30] });
+  expect(out.img).toEqual({ utc: false, fields: [2026, 7, 13, 18, 7, 30] });
+  expect(out.bare).toEqual(out.img);
+  expect(out.none).toEqual([null, null, null, null]);
+  expect(out.camp).toBe(false);
+  expect(out.moved).toBe(true);
+});
+
+test.describe("Feedback on the live map", () => {
+  test.use({ who: "rider" });
+  test("Screenshot this page works", async ({ page }) => {
+    await seedRide();
+    await page.addInitScript(() => sessionStorage.setItem("rs.app", "rider"));
+    await page.goto(SITE);
+    await expect(page.locator("#status-line")).toContainText("Riding");
+    await page.locator(".rs-fb-btn").click();
+    await page.getByRole("button", { name: "Screenshot this page" }).click();
+    await expect(page.locator("dialog.rs-fb .msg")).toContainText(/Maps can come out blank|Couldn't take it/, { timeout: 20000 });
+    await expect(page.locator("dialog.rs-fb .msg")).not.toContainText("Couldn't take it");
+    await expect(page.locator("dialog.rs-fb .preview img")).toHaveJSProperty("complete", true);
+    const src = await page.locator("dialog.rs-fb .preview img").getAttribute("src");
+    if (process.env.SHOT_OUT) (await import("node:fs")).writeFileSync(process.env.SHOT_OUT, Buffer.from(await page.evaluate(async (u) => { const b = new Uint8Array(await (await fetch(u)).arrayBuffer()); let s = ""; b.forEach((x) => (s += String.fromCharCode(x))); return btoa(s); }, src), "base64"));
+  });
+});

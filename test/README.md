@@ -52,6 +52,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 |---|---|
 | `specs/smoke.spec.mjs` | Every page and guide page opens for follower and rider: no script errors, no 404s, no unstubbed outside calls, no sideways scroll |
 | `specs/live-map.spec.mjs` | Live map states (riding, no recent update, done for today, waiting, upcoming, finished, no rides), track and route drawn, profile, weather, private tracker lock, album, follower app tabs |
+| `specs/live-map-riding.spec.mjs` | While riding the live map opens on the rider (today and the route ahead) and follows until touched; whole route when done; photos settle when the recorded activity arrives or from their file names; Screenshot this page on the live map |
 | `specs/rider-pages.spec.mjs` | Studio home cards, Base Camp sign-in and daily plan, Workshop GPX + Export, Friends' rides, Go somewhere search → route → GPX |
 | `specs/studio-day-over.spec.mjs` | Studio home once the day's riding is over (tracking off, or the recorded ride arrived): Today ends and Tomorrow starts where the rider stopped; riding on goes back to the plan |
 | `specs/help-icons.spec.mjs` | "?" help icons on Studio, Base Camp, Workshop, Planner, live map and Go: each shows, opens on hover (computer) or tap (phone), stays on screen, and tapping one doesn't open the card or button it sits on |
