@@ -1,12 +1,22 @@
 // The planner opens from what's saved on the phone, without waiting for the
 // network, then updates itself (Evan, 2026-12-26, ride-studio issue 27).
-import { test, expect, SITE, REPO, mock } from "../lib/site.mjs";
+import { test, expect, SITE, REPO, KIT, WORKER, MOCK, mock } from "../lib/site.mjs";
 import { seedRide, routeLine, geo } from "../lib/seed.mjs";
 import { tinyMap } from "../lib/tiny-map.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
 const PLAN = SITE + "plan/index.html";
+
+// The kit reads its Google key from the Worker's /config; the mock Worker has none.
+test.beforeEach(async ({ context, log }) => {
+  if (!KIT) return;
+  await context.route(`${WORKER}/config`, async (route) => {
+    if (log.offline || log.weak) return route.fallback();
+    const cfg = await (await fetch(`${MOCK}/config`)).json();
+    return route.fulfill({ body: JSON.stringify({ ...cfg, googleMapsKey: "test-key" }), headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
+  });
+});
 const routes = (page) => page.evaluate(() => window.__plan?.routes?.length || 0);
 const totalKm = (page) => page.evaluate(() => (window.__plan.routes[0]?.totalM || 0) / 1000);
 // Which map is showing: "google", "saved" (map files) or "none".

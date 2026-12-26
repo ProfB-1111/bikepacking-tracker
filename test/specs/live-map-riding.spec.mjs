@@ -104,6 +104,7 @@ for (const kind of ["archived", "planned"]) {
     const { now } = await longRide({ days: 1 });
     await mock.pings(legs(now, [[14, 120, 150, true]]));
     await page.goto(SITE);
+    await expect(page.locator("#status-line")).toContainText(/Done riding|Not riding/); // the map is ready
     await expectAround(page, [120, 160], [40, 250]); // the active ride: zoomed in
     await page.locator("#ride-select").selectOption(other.id);
     await expect(page.locator("#status-line")).toContainText(kind === "archived" ? "Ride finished" : "Starts");
