@@ -62,6 +62,14 @@ test("photo pop-up: narrower than Google allows, both arrows inside it", async (
     expect(s.l).toBeGreaterThanOrEqual(r.box.l - 1);
     expect(s.r).toBeLessThanOrEqual(r.box.r + 1);
   }
+  expect(r.sides[0].r).toBeLessThanOrEqual(r.sides[1].l); // side by side, not over each other
+  const count = () => page.evaluate(() => /(\d+) \/ 3/.exec(document.querySelector(".photo-time").textContent)[1]);
+  expect(await count()).toBe("2");
+  await page.getByRole("button", { name: "Forward in time" }).click();
+  await expect.poll(count).toBe("3");
+  await expect(page.getByRole("button", { name: "Forward in time" })).toBeDisabled();
+  await page.getByRole("button", { name: "Backward in time" }).click();
+  await expect.poll(count).toBe("2");
 });
 
 test("Needs you: a waiting ride links to its recorded tracks in Base Camp", async ({ page, context }) => {

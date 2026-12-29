@@ -298,27 +298,22 @@ html, body {
 .ping-msg { margin: 6px 0 0; font-style: italic; }
 
 /* Google Maps info window content (light background) */
-.photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 80vw); }
-.photo-infowindow .photo-stage { display: grid; grid-template-columns: 30px minmax(0, auto) 30px; gap: 4px; justify-content: center; align-items: stretch; margin: 0 0 6px; }
-.photo-infowindow .photo-stage > a, .photo-infowindow .photo-stage > video, .photo-infowindow .photo-stage > iframe { grid-column: 2; grid-row: 1; display: block; min-width: 0; }
-.photo-infowindow img { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--ph, 62svh); border-radius: 4px; background: #eef0ee; }
+.photo-infowindow { font-family: var(--font-body); color: #14181a; width: min(400px, 60vw); padding-bottom: 4px; }
+.photo-infowindow .photo-stage { display: flex; justify-content: center; margin: 0 0 8px; }
+.photo-infowindow .photo-stage > * { display: block; min-width: 0; }
+.photo-infowindow img, .photo-infowindow video { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--ph, 45svh); border-radius: 4px; background: #eef0ee; }
+.photo-infowindow video { background: #000; }
 .photo-infowindow .video-still { position: relative; display: block; }
 .photo-infowindow .video-still::after { content: "▶"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -60%); width: 56px; height: 56px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 24px; line-height: 56px; text-align: center; }
-.photo-infowindow video { width: auto; height: auto; max-width: 100%; max-height: var(--ph, 62svh); border-radius: 4px; background: #000; }
-.photo-infowindow iframe { width: calc(min(400px, 80vw) - 68px); max-width: 100%; aspect-ratio: 16 / 9; max-height: var(--ph, 62svh); border: 0; border-radius: 4px; background: #000; }
-.photo-infowindow .photo-side { grid-row: 1; padding: 0; border: 1px solid #c8cdd0; border-radius: 6px; background: #eef1f0; color: #14181a; font: 700 24px/1 var(--font-body); cursor: pointer; }
-.photo-infowindow .photo-side.prev { grid-column: 1; }
-.photo-infowindow .photo-side.next { grid-column: 3; }
+.photo-infowindow iframe { width: 100%; aspect-ratio: 16 / 9; max-height: var(--ph, 45svh); border: 0; border-radius: 4px; background: #000; }
+.photo-infowindow .photo-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.photo-infowindow .photo-side { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 44px; padding: 0 4px; border: 1px solid #c8cdd0; border-radius: 6px; background: #eef1f0; color: #14181a; font: 600 12px/1.15 var(--font-body); cursor: pointer; }
+.photo-infowindow .photo-side span { font-size: 20px; line-height: 1; margin-top: -3px; }
 .photo-infowindow .photo-side:hover, .photo-infowindow .photo-side:focus-visible { background: #dfe4e2; border-color: #9aa4a8; outline: none; }
-.photo-infowindow .photo-side:disabled { visibility: hidden; }
-/* Phones: the ‹ › on the photo's edges, so the photo keeps the pop-up's width */
-.photo-infowindow.tight .photo-stage { grid-template-columns: minmax(0, auto); position: relative; }
-.photo-infowindow.tight .photo-stage > * { grid-column: 1; }
-.photo-infowindow.tight .photo-side { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 56px; background: rgba(255, 255, 255, 0.82); }
-.photo-infowindow.tight .photo-side.prev { left: 4px; }
-.photo-infowindow.tight .photo-side.next { right: 4px; }
-.fm-popup .photo-infowindow .photo-stage { margin-top: 14px; }
-.photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
+.photo-infowindow .photo-side:disabled { opacity: 0.4; cursor: default; }
+.photo-time { font: 0.8rem/1.3 var(--font-mono); color: #14181a; }
+.photo-infowindow .photo-time { margin-bottom: 6px; padding-right: 28px; }
+.photo-infowindow .photo-tip { font-size: 0.75rem; color: #6b7478; margin-top: 6px; text-align: center; }
 .photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }
 
 /* Desktop: sidebar left, map fills the rest */

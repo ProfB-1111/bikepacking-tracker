@@ -439,10 +439,15 @@ function albumUrl(photo) {
 }
 
 // Large preview: Drive serves any size via the thumbnail's =s<px> suffix.
-// Tapping the photo opens it in the album; ‹ › sit just left and right of it.
+// Tapping the photo opens it in the album; the buttons to step through the
+// photos in time sit under it. When it was taken goes in the pop-up's own top
+// row, beside its ✕ (Google), or above the photo.
 function buildInfoWindowContent(photo) {
   const wrap = document.createElement("div");
   wrap.className = "photo-infowindow";
+  const time = document.createElement("div");
+  time.className = "photo-time";
+  wrap.appendChild(time);
   const stage = document.createElement("div");
   stage.className = "photo-stage";
   const link = document.createElement("a");
@@ -489,13 +494,17 @@ function buildInfoWindowContent(photo) {
   }
   const seq = photoSequence();
   const i = seq.indexOf(photo);
-  stage.append(...photoSides(seq, i));
-  const time = document.createElement("div");
-  time.className = "photo-time";
+  const nav = document.createElement("div");
+  nav.className = "photo-nav";
+  nav.append(...photoSides(seq, i));
+  wrap.appendChild(nav);
   const dur = photo.video && photo.durationMs ? ` · ${fmtDuration(photo.durationMs)}` : "";
   const count = i >= 0 && seq.length > 1 ? `${i + 1} / ${seq.length} · ` : "";
-  time.textContent = `${count}${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)}${dur} · ${photo.video ? "tap to play (muted)" : "tap photo to open the album"}`;
-  wrap.appendChild(time);
+  time.textContent = `${count}${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)}${dur}`;
+  const tip = document.createElement("div");
+  tip.className = "photo-tip";
+  tip.textContent = photo.video ? "Tap to play (muted)" : "Tap photo to open the album";
+  wrap.appendChild(tip);
   if (photo.approximate) {
     const note = document.createElement("div");
     note.className = "photo-approx-note";
@@ -515,15 +524,17 @@ function photoSequence() {
 
 // Tall ‹ › just outside the photo's left and right edges.
 function photoSides(seq, i) {
-  // Both are always there (a missing one is invisible) so the photo stays centred.
-  return [["prev", "‹", seq[i - 1], "Previous photo"], ["next", "›", seq[i + 1], "Next photo"]]
-    .map(([cls, label, target, aria]) => {
+  // Both are always there (greyed out at the first and last photo).
+  return [["prev", "‹", seq[i - 1], "Backward in time"], ["next", "›", seq[i + 1], "Forward in time"]]
+    .map(([cls, arrow, target, label]) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `photo-side ${cls}`;
-      b.textContent = label;
-      b.setAttribute("aria-label", aria);
-      if (!target) { b.disabled = true; b.setAttribute("aria-hidden", "true"); return b; }
+      const mark = document.createElement("span");
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = arrow;
+      b.append(...(cls === "prev" ? [mark, label] : [label, mark]));
+      if (!target) { b.disabled = true; return b; }
       // Keep the click from reaching the map, which would close the pop-up.
       b.addEventListener("click", (e) => { e.stopPropagation(); showPhoto(target); });
       return b;
@@ -545,9 +556,6 @@ function showPhoto(photo) {
     photoInfoWindow = new google.maps.InfoWindow({ maxWidth: 420 });
   }
   const content = buildInfoWindowContent(photo);
-  // Fit the photo inside the map so the pop-up never needs a scroll bar.
-  const mapH = document.getElementById("map")?.clientHeight || window.innerHeight;
-  content.style.setProperty("--ph", `${Math.max(140, Math.min(520, mapH - 200))}px`);
   // Open once the photo has loaded, so the map pans to fit its real size.
   const im = content.querySelector("img");
   const token = (showPhoto.token = (showPhoto.token || 0) + 1);
@@ -562,20 +570,31 @@ function showPhoto(photo) {
   openPhotoWindow(photo, content);
 }
 
+// Sizes follow the map on the screen, not the phone's model: the photo keeps
+// its shape and is made as big as fits, up to 400 px wide and 520 px tall.
+// Google keeps a pop-up 126 px narrower than the map (12 px of that its left
+// margin, so 12 more for the right) and leaves its content 216 px less
+// than the map's height; anything bigger is cut off.
 function openPhotoWindow(photo, content) {
-  // Shrink the pop-up to the photo's width, so a tall photo isn't framed by
-  // white space (the ‹ › buttons and gaps take 68 px beside it; text needs 240 px).
-  const im = content.querySelector(".photo-stage img");
-  if (im && im.naturalWidth && im.naturalHeight) {
-    // Google keeps a pop-up's content 138 px narrower than the map; anything
-    // wider is cut off (the › button was). On a phone the ‹ › sit on the photo.
-    const maxW = Math.min(400, (document.getElementById("map")?.clientWidth || window.innerWidth) - 140);
-    const sides = maxW < 340 ? 0 : 68;
-    content.classList.toggle("tight", !sides);
-    const ph = parseFloat(content.style.getPropertyValue("--ph")) || 500;
-    const shown = im.naturalWidth * Math.min(1, ph / im.naturalHeight, (maxW - sides) / im.naturalWidth);
-    content.style.width = `${Math.round(Math.min(maxW, Math.max(240, shown + sides)))}px`;
+  const map = document.getElementById("map");
+  const mapW = map?.clientWidth || window.innerWidth, mapH = map?.clientHeight || window.innerHeight;
+  const maxW = Math.min(400, mapW - 150);
+  const inHeader = typeof photoInfoWindow.setHeaderContent === "function";
+  if (inHeader) {
+    const time = content.querySelector(".photo-time");
+    if (time) photoInfoWindow.setHeaderContent(time);
   }
+  const im = content.querySelector(".photo-stage img");
+  // A tall photo on a phone, or any on a very small map, gets the hint line's room too.
+  const tight = !!im && im.naturalHeight > im.naturalWidth && mapH < 600 || mapH < 430;
+  content.querySelector(".photo-tip").hidden = tight;
+  const rows = 60 + (tight ? 0 : 24) + (photo.approximate ? 36 : 0) + (inHeader ? 0 : 24); // buttons, hint, note, time
+  const maxH = Math.max(90, Math.min(520, mapH - 216 - rows));
+  content.style.setProperty("--ph", `${maxH}px`);
+  // Shrink the pop-up to the photo's width, so a tall photo isn't framed by
+  // white space (the two buttons need 262 px).
+  const shown = im && im.naturalWidth && im.naturalHeight ? im.naturalWidth * Math.min(1, maxH / im.naturalHeight, maxW / im.naturalWidth) : maxW;
+  content.style.width = `${Math.round(Math.min(maxW, Math.max(262, shown)))}px`;
   photoInfoWindow.setContent(content);
   photoInfoWindow.open({ map: window.tracker.map, anchor: photo._marker });
 }
