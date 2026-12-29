@@ -59,7 +59,8 @@ test("photo pop-up: narrower than Google allows, both arrows inside it", async (
   const ride = await seedRide();
   await photos(context, ride);
   await page.goto(SITE);
-  await expect(page.locator(".photo-item")).toHaveCount(3);
+  await expect(page.locator("#photo-note")).toContainText("3 photos on the map");
+  await expect(page.locator(".photo-item")).toHaveCount(0);
   await page.evaluate(() => showPhoto(window.tracker.photos[1]));
   const box = page.locator(".photo-infowindow");
   await expect(box).toBeVisible();

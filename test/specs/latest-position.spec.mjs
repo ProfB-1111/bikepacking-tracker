@@ -85,7 +85,7 @@ test("Studio: only the picture of Ride at a glance opens the live map", async ({
   await page.goto(`${SITE}studio.html`);
   const card = page.locator("#cards .card.ride");
   await expect(card.locator("a.pic")).toHaveAttribute("href", /^\.\/\?ride=/);
-  await expect(card.locator('a[href*="?ride="]')).toHaveCount(1);
+  await expect(card.locator('a[href*="?ride="]:not(.strip a)')).toHaveCount(1); // the day squares open their own day
   await card.locator(".when").click();
   await card.locator(".hero").click();
   expect(page.url()).toContain("studio.html");

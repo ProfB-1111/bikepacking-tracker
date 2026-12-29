@@ -79,7 +79,7 @@ test.describe("rider", () => {
       await page.goto(SITE + "studio.html");
       const key = new URL(await page.locator(sel).getAttribute("href"), SITE).searchParams.get("day");
       await page.locator(sel).click();
-      await expect(page.locator(".day-item.active")).toHaveAttribute("data-day-key", key);
+      await expect(page.locator('#glance [aria-pressed="true"]')).toHaveAttribute("data-day-key", key);
       // The whole day is on the screen, and stays the view.
       await page.waitForTimeout(700);
       const inView = await page.evaluate((k) => {
@@ -114,8 +114,8 @@ test.describe("rider", () => {
   test("a day the ride doesn't have: the map opens as usual", async ({ page }) => {
     await ride(8);
     await page.goto(SITE + "?day=2020-01-01");
-    await expect(page.locator(".day-item").first()).toBeVisible();
-    await expect(page.locator(".day-item.active")).toHaveCount(0);
+    await expect(page.locator("#glance .strip button").first()).toBeVisible();
+    await expect(page.locator('#glance [aria-pressed="true"]')).toHaveCount(0);
   });
 
   test("tracking from camp doesn't take the rest day choice away", async ({ page }) => {
@@ -174,13 +174,13 @@ test.describe("follower", () => {
   const today = () => new Date(Date.now()).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const marked = (r) => mock.admin("PUT", `/admin/rides/${r.id}`, { excluded: [{ from: `${today()}T12:00:00.500Z`, to: `${today()}T12:00:00.501Z`, label: `Rest day ${today()}` }] });
 
-  test("live map: status and day list say rest day", async ({ page }) => {
+  test("live map: status and calendar say rest day", async ({ page }) => {
     await marked(await ride(8));
     await page.goto(SITE);
     await expect(page.locator("#status-line")).toContainText(/^Rest day today · last update/);
     await expect(page.locator("#status-line")).toHaveAttribute("data-state", "rest");
-    await expect(page.locator(".day-item", { hasText: "Rest day" })).toHaveCount(1);
-    await expect(page.locator("#days-total")).toContainText("1 day ·");
+    await expect(page.locator("#glance .strip .today")).toHaveClass(/rest/);
+    await expect(page.locator("#glance .strip .rode")).toHaveCount(1);
   });
 
   test("before the first ping", async ({ page }) => {

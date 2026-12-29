@@ -159,6 +159,8 @@ test("photos: exact once the activity is in, even when Drive gives no time", asy
   await context.route("https://www.googleapis.com/drive/v3/files?**", (r) => r.fulfill({ json: { files: [{ id: "p1", name, mimeType: "image/jpeg", modifiedTime: iso(now), thumbnailLink: "https://maps.gstatic.com/x=s220" }] }, headers: { "Access-Control-Allow-Origin": "*" } }));
   await context.route("https://maps.gstatic.com/**", (r) => r.fulfill({ body: PNG, contentType: "image/png" }));
   await page.goto(SITE);
+  await expect(page.locator("#photo-note")).toContainText("1 photo on the map");
+  await page.evaluate(() => selectDay(window.tracker.photos[0].dayKey, false));
   const item = page.locator(".photo-item");
   await expect(item).toHaveCount(1);
   await expect(item).toContainText("approx. spot");
@@ -243,6 +245,9 @@ test.describe("Feedback on the live map", () => {
     await context.route("https://maps.gstatic.com/x*", (r) => { asked.add(r.request().url()); return r.fulfill({ body: PNG, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } }); });
     await page.addInitScript(() => sessionStorage.setItem("rs.app", "rider"));
     await page.goto(SITE);
+    await expect(page.locator("#photo-note")).toContainText("30 photos on the map");
+    // One day holds them all, whatever the time of the test run.
+    await page.evaluate(() => { const k = window.tracker.photos[0].dayKey; window.tracker.photos.forEach((p) => (p.dayKey = k)); selectDay(k, false); });
     await expect(page.locator(".photo-item")).toHaveCount(30);
     const last = page.locator(".photo-item").last();
     const shotOf = async () => {
