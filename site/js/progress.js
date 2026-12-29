@@ -379,5 +379,24 @@
     return Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
 
-  window.Progress = { build, DAY_COLORS };
+  // ---------- rest days ----------
+  // A day the rider marked as a rest day (Studio home, today's square). It is
+  // kept on the ride as a removed time range one millisecond long, between two
+  // whole seconds, so it never hides a ping, a recorded point or a photo, and
+  // every Worker can already store it. Its label carries the date.
+  const REST = /^Rest day (\d{4}-\d{2}-\d{2})$/;
+  // Ridden further than this: a riding day, marked or not.
+  const RIDING_DAY_M = 2000;
+  const isRestMark = (x) => REST.test(x?.label || "");
+  const restKeys = (ride) => (ride?.excluded || []).filter(isRestMark).map((x) => x.label.match(REST)[1]);
+  // The ride's removed ranges with that day marked (on) or not.
+  function withRest(ride, key, on) {
+    const list = (ride?.excluded || []).filter((x) => x.label !== `Rest day ${key}`);
+    if (on) list.push({ from: `${key}T12:00:00.500Z`, to: `${key}T12:00:00.501Z`, label: `Rest day ${key}` });
+    return list;
+  }
+  // Marked, and not ridden after all (days: from build).
+  const isRestDay = (ride, days, key) => restKeys(ride).includes(key) && !((days || []).find((d) => d.key === key)?.meters > RIDING_DAY_M);
+
+  window.Progress = { build, DAY_COLORS, RIDING_DAY_M, isRestMark, withRest, restKeys, isRestDay };
 })();

@@ -45,6 +45,12 @@ function buildDays() {
   (window.tracker.photoDayKeys || []).forEach((k) => {
     if (!days.some((d) => d.key === k)) days.push({ key: k, color: "#888888", pings: [], paths: [], meters: 0 });
   });
+  // Days marked as rest days, unless they were ridden after all.
+  Progress.restKeys(window.tracker.ride).filter((k) => Progress.isRestDay(window.tracker.ride, days, k)).forEach((k) => {
+    const day = days.find((d) => d.key === k);
+    if (day) day.rest = true;
+    else days.push({ key: k, color: "#5b82c9", pings: [], paths: [], meters: 0, rest: true });
+  });
   days.sort((a, b) => a.key.localeCompare(b.key));
   window.tracker.days = days;
   window.tracker.dayGroups = Object.fromEntries(days.map((d) => [d.key, d.pings]));
@@ -292,7 +298,7 @@ function renderDayList() {
 
   // Riding days = days with GPS pings (photo-only days don't count).
   const totalMeters = days.reduce((s, d) => s + d.meters, 0);
-  const ridingDays = days.filter((d) => d.pings.length || d.trailPoints).length;
+  const ridingDays = days.filter((d) => !d.rest && (d.pings.length || d.trailPoints)).length;
   const parts = [];
   if (ridingDays) parts.push(`${ridingDays} day${ridingDays === 1 ? "" : "s"}`);
   if (totalMeters) parts.push(`≈ ${fmtDist(totalMeters)}`);
@@ -313,10 +319,12 @@ function renderDayList() {
     meta.className = "pts";
     const n = photoCounts[day.key] || 0;
     const parts = [];
-    if (day.meters) parts.push(`≈ ${fmtDist(day.meters)}`);
+    if (day.rest) parts.push("Rest day");
+    else if (day.meters) parts.push(`≈ ${fmtDist(day.meters)}`);
     if (n) parts.push(`${n} photo${n === 1 ? "" : "s"}`);
     meta.textContent = parts.join(" · ") || (day.pings.length ? "short stop" : "no GPS");
     item.append(name, meta);
+    if (day.rest && !day.pings.length && !n) item.disabled = true; // nothing to show on the map
     item.addEventListener("click", () => selectDay(day.key === window.tracker.currentDayKey ? null : day.key, true));
     container.appendChild(item);
   });

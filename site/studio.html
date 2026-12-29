@@ -107,11 +107,23 @@
   .daycount b { display: block; font: 700 26px/1.05 var(--cond); }
   .daycount small { display: block; font-size: 13px; color: var(--soft); }
   .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
-  .strip div { height: 40px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 1px solid #36454c; color: var(--soft); }
+  .strip div, .strip button { height: 40px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 1px solid #36454c; color: var(--soft); }
   .strip .done { background: var(--orange); border-color: var(--orange); color: #1a0f08; }
   .strip .today { background: var(--amber); border-color: #ffd28a; color: #1a0f08; box-shadow: 0 0 0 2px #ffb34755; }
   .strip .rest { background: #16233a; border: 1.5px dashed #5b82c9; color: #9cc1ff; }
   .strip .rest.past { background: #2a4475; color: #e3ecff; }
+  .strip button { padding: 0; font-family: inherit; cursor: pointer; }
+  .strip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .strip .today.rest { background: #2a4475; border: 2px solid var(--amber); color: #e3ecff; }
+  .rest-dlg { width: min(400px, calc(100vw - 32px)); padding: 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .rest-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
+  .rest-dlg h2 { margin: 0; font-size: 18px; }
+  .rest-dlg p { margin: 8px 0 0; color: var(--soft); }
+  .rest-dlg .err { color: #ffcf7a; }
+  .rest-dlg a { color: var(--amber); }
+  .rest-dlg .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .rest-dlg button { flex: 1 1 auto; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--tile); color: var(--text); font: 600 15px var(--font); cursor: pointer; }
+  .rest-dlg .go { background: var(--amber); border-color: var(--amber); color: #1a0f08; }
   .strip-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: -6px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; }
   .strip .blank { border: 0; background: none; }
   .strip small { font-size: 9px; font-weight: 600; line-height: 1; }
@@ -174,8 +186,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/geo.js?v=202612142344"></script>
-<script src="js/progress.js?v=202612160407"></script>
-<script src="js/studio-home.js?v=202612290830"></script>
+<script src="js/progress.js?v=202612290900"></script>
+<script src="js/studio-home.js?v=202612290900"></script>
 <script src="js/app.js?v=202612290630"></script>
 <script src="js/qtip.js?v=202612290830"></script>
 <script src="js/feedback-button.js?v=202612290805"></script>

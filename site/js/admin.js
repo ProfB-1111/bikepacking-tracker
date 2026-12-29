@@ -1124,7 +1124,7 @@
       (track.features || []).forEach((f) => add(Date.parse(f.properties.timestamp), ...f.geometry.coordinates.slice(0, 2), "pings"));
       trail.forEach((q) => add(q[0] * 1000, q[1], q[2], "trail"));
       box.textContent = "";
-      const removed = (r.excluded || []).map((x, i) => ({ ...x, i, sortKey: x.from }));
+      const removed = (r.excluded || []).filter((x) => !Progress.isRestMark(x)).map((x, i) => ({ ...x, i, sortKey: x.from })); // rest days are set on the Studio home
       if (!days.size && !removed.length) return (box.textContent = "No GPS pings yet.");
       // Days with data, and removed days (struck through), in date order.
       const chips = [...days.values()].map((d) => ({ d, sortKey: new Date(Geo.zonedToUtc([...d.key.split("-").map(Number), 0, 0, 0], d.tz)).toISOString() }))

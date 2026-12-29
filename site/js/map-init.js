@@ -407,8 +407,13 @@ function statusText(ride, trackData) {
 //   riding  – pings arriving on schedule
 //   stopped – "Tracking turned off from device" (done for the day)
 //   quiet   – pings overdue with no "off" event (no sky view, battery…)
+//   rest    – the rider marked today as a rest day, and hasn't ridden after all
 function liveState(ride, trackData) {
   const last = sortedTrackFeatures(trackData.features).at(-1);
+  if (Progress.isRestDay(ride, window.tracker.days, Geo.dateKey(Date.now(), last?.properties.tz || routeTimezone(ride)))) {
+    const min = last && Math.round((Date.now() - Date.parse(last.properties.timestamp)) / 60000);
+    return { state: "rest", text: `Rest day today${last ? ` · last update ${min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`} ago` : ""}` };
+  }
   if (!last) return { state: "waiting", text: "Live · waiting for the first ping" };
   const t = Date.parse(last.properties.timestamp);
   const tz = last.properties.tz;
@@ -495,6 +500,7 @@ async function initMap() {
     updateStatus();
 
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
+    updateStatus(); // a rest day depends on what was ridden
     fitToRider(); // needs the days drawn by the event above
     if (ride.status === "live") startLiveUpdates();
   } catch (err) {
