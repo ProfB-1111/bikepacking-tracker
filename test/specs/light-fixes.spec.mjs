@@ -163,6 +163,31 @@ test("Hide photos takes the pins off the map until a photo is opened", async ({ 
   expect(right).toBeLessThan(w - 55);
 });
 
+test("Hide photos takes the bike and both ends of a teleport off, not the line", async ({ page, context }) => {
+  const ride = await seedRide({ pings: false });
+  const now = Date.now();
+  await mock.admin("PUT", `/admin/rides/${ride.id}`, { startUtc: iso(now - 24 * 3600e3), startDate: iso(now - 24 * 3600e3).slice(0, 10) });
+  const at = (min, lon, event) => ({ t: iso(now - min * 60e3), lon, lat: 44.2, ele: 200, ...(event ? { event } : {}) });
+  await mock.pings([at(300, -72.7), at(290, -72.69, "Tracking turned off from device."), at(30, -72.2), at(20, -72.19), at(10, -72.18)]);
+  await photos(context, ride);
+  await page.goto(SITE);
+  const b = page.locator("#btn-photos");
+  await expect(b).toBeVisible();
+  const shown = () => page.evaluate(() => ({ bike: !!window.tracker.latestMarker.map, ends: window.tracker.teleportObjs.filter((o) => o.end).map((o) => !!o.obj.map), line: window.tracker.teleportObjs.filter((o) => !o.end).map((o) => !!o.obj.map), photos: window.tracker.photoMarkers.filter((m) => m.map).length }));
+  const all = { bike: true, ends: [true, true], line: [true], photos: 3 };
+  expect(await shown()).toEqual(all);
+  await b.evaluate((el) => el.click());
+  expect(await shown()).toEqual({ bike: false, ends: [false, false], line: [true], photos: 0 });
+  // A new position keeps them off.
+  await mock.pings([at(300, -72.7), at(290, -72.69, "Tracking turned off from device."), at(30, -72.2), at(20, -72.19), at(10, -72.18), at(1, -72.17)]);
+  await page.evaluate(() => refreshLive());
+  await expect.poll(() => page.evaluate(() => window.tracker.trackData.features.length)).toBe(6);
+  await page.waitForTimeout(500);
+  expect(await shown()).toEqual({ bike: false, ends: [false, false], line: [true], photos: 0 });
+  await b.evaluate((el) => el.click());
+  expect(await shown()).toEqual(all);
+});
+
 test("Hide photos takes the camp tents off too", async ({ page, context }) => {
   const ride = await seedRide({ pings: false });
   const now = Date.now();

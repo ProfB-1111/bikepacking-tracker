@@ -274,7 +274,7 @@ function renderTrack(map, trackData) {
   const t = Date.parse(last.properties.timestamp);
   window.tracker.latestMarker = new google.maps.Marker({
     position: { lat: last.geometry.coordinates[1], lng: last.geometry.coordinates[0] },
-    map,
+    map: window.tracker.iconsHidden ? null : map, // "Hide photos" (photos.js)
     title: `Last position ${Geo.dateKey(t, last.properties.tz)} ${Geo.clock(t, last.properties.tz)} ${Geo.tzLabel(t, last.properties.tz)}`,
     zIndex: 30,
     icon: {
