@@ -140,3 +140,57 @@ test("upcoming ride: the plan's totals", async ({ page }) => {
   await expect(card(page)).toContainText("planned");
   await expect(card(page)).not.toContainText(/NaN|undefined|Base Camp|your/i);
 });
+
+// A 60 km loop back to where it began, ridden in three days (then a rest day).
+const LOOP = Array.from({ length: 121 }, (_, i) => { const a = (i / 120) * 2 * Math.PI; return [+(-72.7 + 0.12 * Math.sin(a)).toFixed(5), +(44.2 + 0.086 * (1 - Math.cos(a))).toFixed(5), Math.round(400 + 100 * Math.sin(i / 9))]; });
+async function loopRide(extra = []) {
+  const r = await ride();
+  await mock.admin("PUT", `/admin/rides/${r.id}/routes/main?name=Main%20route&role=main&file=main.gpx`, geo(LOOP));
+  const leg = (d, a, b) => LOOP.slice(a, b + 1).map((c, i) => ({ t: iso(noon(d) + i * 6 * 60e3), lon: c[0], lat: c[1], ele: c[2], ...(i === b - a ? { event: OFF } : {}) }));
+  await mock.pings([...leg(5, 0, 40), ...leg(4, 40, 80), ...leg(2, 80, 120), ...extra]);
+  return r;
+}
+const inViewMi = async (page) => parseFloat((await page.locator("#profile-stats").textContent()).match(/In view: ([\d.]+)/)[1]);
+
+test("a loop: a picked day's profile is that day only, though the ride's other end is on the map", async ({ page }, info) => {
+  await loopRide();
+  await page.goto(SITE);
+  await expect(page.locator("#photo-note")).toContainText("5 photos");
+  for (const n of [5, 2]) {
+    await square(page, n).click();
+    await page.waitForTimeout(1200);
+    const mi = await page.evaluate((k) => {
+      const t = window.tracker, b = t.map.getBounds(), d = t.days.find((x) => x.key === k);
+      const others = t.days.ridden.some((p) => p.key !== k && b.contains({ lat: p.c[1], lng: p.c[0] }));
+      return { day: d.meters / 1609.344, others };
+    }, key(n));
+    expect(mi.others).toBe(true); // the case that went wrong
+    expect(Math.abs((await inViewMi(page)) - mi.day)).toBeLessThan(0.6);
+  }
+  await shot(page, info, "4-loop-day");
+  // Close in on where the loop's ends meet, no day picked: one end, not all of it.
+  await page.locator("#profile-clear").click();
+  await page.evaluate(([lng, lat]) => { const b = new google.maps.LatLngBounds(); b.extend({ lat: lat - 0.01, lng: lng - 0.02 }); b.extend({ lat: lat + 0.01, lng: lng + 0.02 }); window.tracker.map.fitBounds(b); }, LOOP[0]);
+  await expect.poll(() => inViewMi(page)).toBeLessThan(10);
+  // And the whole route shows it all.
+  await page.locator("#btn-fit-route").evaluate((b) => b.click());
+  await expect.poll(() => inViewMi(page)).toBeGreaterThan(35);
+});
+
+for (const tracked of [false, true])
+  test(`photos taken on a rest day show when it's picked, ${tracked ? "with" : "without"} tracking that day`, async ({ page, context }) => {
+    const camp = LOOP[80], extra = tracked ? [0, 60].map((min) => ({ t: iso(noon(3) + min * 60e3), lon: camp[0] + 0.001, lat: camp[1] })) : [];
+    const r = await loopRide(extra);
+    const names = [30, 90].map((min) => `PXL_${iso(noon(3) + min * 60e3).replace(/[-:Z]/g, "").replace("T", "_")}123.jpg`);
+    await context.route("https://www.googleapis.com/drive/v3/files?**", (x) => x.fulfill({ json: { files: names.map((name, i) => ({ id: `r${i}`, name, mimeType: "image/jpeg", modifiedTime: iso(Date.now()), thumbnailLink: `https://maps.gstatic.com/x${i}=s220` })) }, headers: { "Access-Control-Allow-Origin": "*" } }));
+    await page.goto(SITE);
+    await expect(page.locator("#photo-note")).toContainText("2 photos on the map");
+    await expect(square(page, 3)).toHaveClass(/rest/);
+    await square(page, 3).click();
+    await expect(page.locator(".photo-item")).toHaveCount(2);
+    await expect(page.locator("#map")).toContainText("'s ride ended");
+    // From Studio's calendar too.
+    await page.goto(`${SITE}?ride=${r.id}&rest=${key(3)}`);
+    await expect(page.locator(".photo-item")).toHaveCount(2);
+    await expect(pressed(page)).toHaveAttribute("data-day-key", key(3));
+  });

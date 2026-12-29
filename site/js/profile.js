@@ -9,7 +9,8 @@
  * leaves them for detours, so the ridden part never uses them.)
  *
  * The profile and the map follow each other: after every map pan or zoom
- * the profile shows just the stretch inside the view; dragging, pinching or
+ * the profile shows just the stretch inside the view (of a picked day, only its
+ * own miles); dragging, pinching or
  * scrolling the profile moves the map to the stretch it shows. Tap it for
  * details: the nearest GPS ping's popup, or a marker on the map.
  *
@@ -159,17 +160,47 @@
     P.future.forEach(fn);
   }
 
-  // Stretch of the profile inside the map view.
+  // Stretch of the profile inside the map view. A picked day: only that day's
+  // own miles, wherever else the ride passes through the view.
   function rangeFromMap() {
     const bounds = window.tracker.map?.getBounds?.();
     if (!bounds || !P.mode) return null;
-    let lo = Infinity, hi = -Infinity;
+    const day = window.tracker.currentDayKey;
+    return (day && inView(bounds, (p) => p.key === day, 0)) || inView(bounds, () => true, 0.03);
+  }
+
+  // The ride can enter the view more than once (a loop's start and end, an
+  // out-and-back): take the stretch nearest the middle of the map, as the
+  // planner does, not everything from the first to the last point in view.
+  // Stretches with only a short way out of view between them count as one.
+  function inView(bounds, mine, padShare) {
+    const map = window.tracker.map, c = map.l ? map.l.getCenter() : map.getCenter().toJSON(); // l: the free map (Leaflet)
+    const { lat, lng } = c, kx = Math.cos((lat * Math.PI) / 180);
+    let runs = [], run = null;
     eachPoint((p) => {
-      if (bounds.contains({ lat: p.c[1], lng: p.c[0] })) { lo = Math.min(lo, p.m); hi = Math.max(hi, p.m); }
+      if (!mine(p) || !bounds.contains({ lat: p.c[1], lng: p.c[0] })) { run = null; return; }
+      if (!run) runs.push((run = { lo: p.m, hi: p.m, near: Infinity }));
+      run.hi = p.m;
+      run.near = Math.min(run.near, ((p.c[0] - lng) * kx) ** 2 + (p.c[1] - lat) ** 2);
     });
-    if (!(hi > lo)) return null;
-    const pad = Math.max((hi - lo) * 0.03, 200);
-    return [Math.max(P.full[0], lo - pad), Math.min(P.full[1], hi + pad)];
+    runs = runs.reduce((out, r) => {
+      const last = out[out.length - 1];
+      if (last && r.lo - last.hi <= Math.max(200, (last.hi - last.lo + r.hi - r.lo) / 2)) {
+        last.hi = r.hi;
+        last.near = Math.min(last.near, r.near);
+      } else out.push(r);
+      return out;
+    }, []);
+    const best = runs.filter((r) => r.hi > r.lo).sort((x, y) => x.near - y.near)[0];
+    if (!best) return null;
+    const pad = padShare && Math.max((best.hi - best.lo) * padShare, 200);
+    return [Math.max(P.full[0], best.lo - pad), Math.min(P.full[1], best.hi + pad)];
+  }
+
+  // A day just picked: all of it at once, before the map has moved there.
+  function wholeDay(key) {
+    const pts = key ? P.trk.filter((p) => p.key === key) : [];
+    return pts.length && pts[pts.length - 1].m > pts[0].m ? [pts[0].m, pts[pts.length - 1].m] : null;
   }
 
   // ---------- drawing ----------
@@ -220,7 +251,7 @@
     out += `<text x="${W - M.r}" y="${H - 6}" text-anchor="end" class="pf-axis">${Units.distUnit()}</text>`;
 
     out += `<defs><radialGradient id="pf-portal"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#7ee8fa"/><stop offset="1" stop-color="#7b2ff7"/></radialGradient></defs>`;
-    out += `<clipPath id="pf-clip"><rect x="${M.l}" y="0" width="${W - M.l - M.r}" height="${H}"/></clipPath><g clip-path="url(#pf-clip)">`;
+    out += `<clipPath id="pf-clip"><rect x="${M.l - 8}" y="0" width="${W - M.l - M.r + 16}" height="${H}"/></clipPath><g clip-path="url(#pf-clip)">`;
 
     // shaded ground under what was ridden, then the planned route ahead in blue
     P.runs.forEach((r) => {
@@ -613,7 +644,13 @@
     new ResizeObserver(() => draw()).observe(svg);
   });
   document.addEventListener("tracker:days-drawn", build);
-  document.addEventListener("tracker:day-selected", () => { P.cross = null; if (P.crossMarker) P.crossMarker.setMap(null); draw(); });
+  document.addEventListener("tracker:day-selected", (e) => {
+    P.cross = null;
+    if (P.crossMarker) P.crossMarker.setMap(null);
+    if (P.mode) P.range = (e.detail.fit && wholeDay(e.detail.dayKey)) || rangeFromMap() || P.range;
+    P.hold = 0; // the map's move to that day counts
+    draw();
+  });
   document.addEventListener("tracker:units-changed", draw);
 
   // "✕ Show all days" above the profile while a day is selected.
