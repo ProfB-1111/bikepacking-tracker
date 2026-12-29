@@ -311,6 +311,12 @@ html, body {
 .photo-infowindow .photo-side.next { grid-column: 3; }
 .photo-infowindow .photo-side:hover, .photo-infowindow .photo-side:focus-visible { background: #dfe4e2; border-color: #9aa4a8; outline: none; }
 .photo-infowindow .photo-side:disabled { visibility: hidden; }
+/* Phones: the ‹ › on the photo's edges, so the photo keeps the pop-up's width */
+.photo-infowindow.tight .photo-stage { grid-template-columns: minmax(0, auto); position: relative; }
+.photo-infowindow.tight .photo-stage > * { grid-column: 1; }
+.photo-infowindow.tight .photo-side { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 56px; background: rgba(255, 255, 255, 0.82); }
+.photo-infowindow.tight .photo-side.prev { left: 4px; }
+.photo-infowindow.tight .photo-side.next { right: 4px; }
 .fm-popup .photo-infowindow .photo-stage { margin-top: 14px; }
 .photo-infowindow .photo-time { font: 0.8rem var(--font-mono); }
 .photo-infowindow .photo-approx-note { font-size: 0.75rem; font-style: italic; color: #6b7478; margin-top: 4px; }

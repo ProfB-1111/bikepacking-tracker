@@ -7,7 +7,7 @@
 // scripts. If something changed, the open page is told (plan.js offers to
 // reload). Map libraries, fonts and map icons from the CDNs are cached once.
 // Rides, routes and the downloaded map are stored by plan.js ("plan-data").
-const APP_CACHE = "plan-app-v60";
+const APP_CACHE = "plan-app-v61";
 const LIB_CACHE = "plan-lib-v1";
 const NET_TIMEOUT_MS = 3500;
 const REFRESH_WAIT_MS = 3000; // let the ride and the map load first
