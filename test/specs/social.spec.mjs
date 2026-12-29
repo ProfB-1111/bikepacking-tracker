@@ -460,21 +460,58 @@ test.describe("the New strip", () => {
 test.describe("Base Camp", () => {
   test.use({ who: "rider" });
 
-  test("thoughts, reply, delete", async ({ page, log }) => {
+  const thoughts = (page) => page.locator("#cards").getByLabel("Your thoughts on the day");
+
+  test("thoughts on the day: on Ride Studio's home, right under today", async ({ page, context, log }) => {
+    const ride = await seedRide();
+    await page.goto(`${SITE}studio.html`);
+    await expect(page.locator("#cards > *").nth(0)).toContainText("Today at a glance");
+    await expect(page.locator("#cards > *").nth(1)).toContainText("Your thoughts on the day");
+    const card = page.locator(".so-thoughts"), says = page.locator(".so-says");
+    await thoughts(page).fill("Super rainy, but the miles went by quickly.");
+    await expect(page.locator("#cards")).toContainText("Your thoughts on the day");
+    // The page works itself out again (other units): same card, same words, still writing.
+    await page.evaluate(() => document.dispatchEvent(new Event("tracker:units-changed")));
+    await expect(thoughts(page)).toHaveValue(/Super rainy/);
+    await page.reload(); // what was typed is still there
+    await expect(thoughts(page)).toHaveValue(/Super rainy/);
+    // No signal: kept, and it says so.
+    const fail = (r) => r.abort();
+    await context.route(/\/thoughts$/, fail);
+    await card.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(says).toContainText("kept on this phone");
+    await expect(thoughts(page)).toHaveValue(/Super rainy/);
+    await context.unroute(/\/thoughts$/, fail);
+    await card.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(says).toHaveText("Posted");
+    expect((await social(ride)).messages.filter((m) => m.day)).toHaveLength(1);
+    await thoughts(page).fill("Rainy.");
+    await card.getByRole("button", { name: "Save the change" }).click();
+    await expect.poll(async () => (await social(ride)).messages.find((m) => m.day)?.text).toBe("Rainy.");
+    await page.reload();
+    await expect(thoughts(page)).toHaveValue("Rainy.");
+    await noSideways(page);
+    log.errors.splice(0, log.errors.length, ...log.errors.filter((e) => !/ERR_FAILED/.test(e)));
+    expect(log.errors).toEqual([]);
+  });
+
+  test("thoughts of a finished ride: Studio's home and Base Camp", async ({ page }) => {
+    const ride = await seedRide({ kind: "archived" });
+    await page.goto(`${SITE}studio.html`);
+    await expect(page.locator("#cards > *").nth(1)).toContainText("Your thoughts on the day");
+    await page.goto(`${SITE}admin.html#ride=${ride.id}`);
+    await expect(page.locator("#social-ride").getByLabel("Your thoughts on the day")).toBeVisible();
+  });
+
+  test("messages: reply, delete; no thoughts box here", async ({ page, log }) => {
     const ride = await seedRide();
     await say(ride, "Dave", "40 miles in that rain?");
+    await mock.admin("PUT", `/admin/rides/${ride.id}/thoughts`, { day: today(), text: "Rainy." });
     await page.goto(`${SITE}admin.html`);
     const home = page.locator("#social-home");
     await expect(home).toContainText("Dave");
-    await home.getByLabel("Your thoughts on the day").fill("Super rainy, but the miles went by quickly.");
-    await page.reload(); // what was typed is still there
-    await expect(home.getByLabel("Your thoughts on the day")).toHaveValue(/Super rainy/);
-    await home.getByRole("button", { name: "Post", exact: true }).click();
-    await expect(home.locator(".so-msg.rider")).toContainText("Super rainy");
-    expect((await social(ride)).messages.filter((m) => m.day)).toHaveLength(1);
-    await home.getByLabel("Your thoughts on the day").fill("Rainy.");
-    await home.getByRole("button", { name: "Save the change" }).click();
-    await expect.poll(async () => (await social(ride)).messages.find((m) => m.day)?.text).toBe("Rainy.");
+    await expect(home.locator(".so-msg.rider")).toContainText("Rainy.");
+    await expect(home.getByLabel("Your thoughts on the day")).toHaveCount(0);
     const reply = home.locator(".so-reply textarea"), low = (await reply.boundingBox()).height;
     await reply.fill("Thanks Dave! ".repeat(20));
     expect((await reply.boundingBox()).height).toBeGreaterThan(low + 40);
