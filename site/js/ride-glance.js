@@ -363,14 +363,18 @@ window.RideGlance = function (S, opts = {}) {
     const plan = ride.dayPlan, planned = hasPlan(plan);
     const live = ride.status === "live";
     const totalM = R ? R.totalM : 0;
-    const pct = totalM ? Math.min(1, now / totalM) : 0;
     const toGo = Math.max(0, totalM - now);
     const climbLeft = !R ? 0 : now > 0 ? climbBetween(R, now, totalM).up : R.totUp;
     // Totals ridden so far.
     const ridden = S.days.reduce((s, d) => s + (d.meters || 0), 0);
+    // The ride's length as it turns out: ridden plus still to go. A stretch
+    // skipped (ferry, lift) or added (detour) changes it, so the ring, the
+    // miles ridden and the miles to go always agree, and the finish is 100%.
+    const rideM = ridden + toGo;
+    const pct = rideM > 0 ? ridden / rideM : 0;
     const cl = Geo.climbStats(S.days.ridden.map((p) => ({ d: p.m, e: p.e })));
     let hero = "", records = "", count = "", cal = "", line = "", whenTxt = "";
-    if (live) hero = `<div class="hero">${R ? ring(pct) : ""}<div class="tally"><b>${U.dist(ridden).toFixed(1)}</b><span> ${R ? `of ${fmtD(totalM)}` : U.distUnit()} ridden</span><div class="ud"><span class="up">↑ ${fmtE(cl.up)}<small>climbed</small></span><span class="dn">↓ ${fmtE(cl.down)}<small>descended</small></span></div></div></div>`;
+    if (live) hero = `<div class="hero">${R ? ring(pct) : ""}<div class="tally"><b>${U.dist(ridden).toFixed(1)}</b><span> ${R ? `of ${fmtD(rideM)}` : U.distUnit()} ridden</span><div class="ud"><span class="up">↑ ${fmtE(cl.up)}<small>climbed</small></span><span class="dn">↓ ${fmtE(cl.down)}<small>descended</small></span></div></div></div>`;
     else {
       hero = `<div class="tally"><b>${numD(totalM)}</b><span> ${U.distUnit()} planned${ride.startDate ? ` · ${keyLabel(ride.startDate)}` : ""}</span></div><div class="pair"><div><div class="k">Climb</div><div class="v">↑ ${fmtE(R.totUp)}</div></div><div><div class="k">Descent</div><div class="v">↓ ${fmtE(R.totDown)}</div></div></div>`;
       if (planned && !opts.map) hero += `<div class="note">${planText(plan)}</div>`;
@@ -433,7 +437,7 @@ window.RideGlance = function (S, opts = {}) {
     }
     if (live && R) {
       const lp = S.last ? Date.parse(S.last.properties.timestamp) : null;
-      const posTxt = (m) => `near ${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}${pointAt(R, m).e != null ? ` · ${fmtE(pointAt(R, m).e)}` : ""}`;
+      const posTxt = (m) => `near ${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)} of the route${pointAt(R, m).e != null ? ` · ${fmtE(pointAt(R, m).e)}` : ""}`;
       if (opts.map) line = lp ? `Last position ${S.pos != null ? posTxt(S.pos) : "off the planned route"}` : "";
       else {
         const offline = opts.offline?.();

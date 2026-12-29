@@ -30,3 +30,28 @@ for (const recorded of [false, true]) test(`Wellington to Picton, ${recorded ? "
   await expect(page.locator("#profile-svg .pf-tp-label")).toContainText("teleport");
   expect(await page.evaluate(() => window.tracker.teleportObjs.length)).toBe(3);
 });
+
+// Ride at a glance: skipping part of the route must not make the ring, the
+// miles ridden and the miles to go disagree.
+for (const where of ["", "studio.html"]) test.describe(where || "live map", () => {
+  test.use({ who: where ? "rider" : "follower" });
+  test("the ring matches the miles ridden after a teleport", async ({ page }) => {
+    const T = Date.now() - 6 * 3600e3;
+    const r = await mock.admin("POST", "/admin/rides", { name: "Lift", startUtc: iso(T - 3600e3), startDate: iso(T).slice(0, 10), intervalMin: 10 });
+    await mock.admin("PUT", `/admin/rides/${r.id}/routes/main?name=Main&role=main&file=main.gpx`, geo(Array.from({ length: 101 }, (_, i) => [-72 + i * 0.01, 44, 20])));
+    // 0 to 0.1 degrees ridden, a lift to 0.6, ridden on to 0.7: 20% ridden, 70% of the way along.
+    const leg = (from, lon) => Array.from({ length: 6 }, (_, i) => ({ t: iso(T + (from + i * 10) * MIN), lon: +(lon + i * 0.02).toFixed(5), lat: 44, ele: 20 }));
+    const a = leg(0, -72), b = leg(300, -71.4);
+    a.at(-1).event = OFF;
+    await mock.pings([...a, ...b]);
+    await page.goto(SITE + where);
+    const hero = page.locator(".hero");
+    await expect(hero).toContainText("ridden");
+    const [, rode, all] = /([\d.]+)\s*of ([\d.]+) mi ridden/.exec(await hero.innerText());
+    const pct = parseInt(await hero.locator("svg text").first().textContent(), 10);
+    const toGo = Number(/([\d.]+) mi (?:and .*)?to go/.exec(await page.locator(".daycount").innerText())[1]);
+    expect(Math.abs(pct - 100 * rode / all)).toBeLessThan(1.5);
+    expect(Math.abs(+rode + toGo - all)).toBeLessThan(1.1);
+    expect(pct).toBeLessThan(50);
+  });
+});
