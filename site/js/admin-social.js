@@ -1,6 +1,6 @@
 /**
  * admin-social.js — Base Camp's side of messages, thoughts on the day, "Show in
- * Rides" and the highlight photo. admin.js calls it:
+ * Rides" and the highlight photos. admin.js calls it:
  *
  *   AdminSocial.home(ctx, rides)   the front page: the ride being ridden (or last ridden)
  *   AdminSocial.editor(ctx, ride)  the ride editor
@@ -205,10 +205,11 @@ window.AdminSocial = (function () {
     return card;
   }
 
+  // Up to three photos: the most votes, or the rider's own in the order tapped.
   function highlight(ctx, ride, data) {
     if (!ride.photosFolderId) return null;
-    const card = el("section", "so-card so-high"), top = el("div", "so-photo"), grid = el("div", "so-grid"), hint = el("p", "hint", "Loading your photos…");
-    let photos = [], mine = !!ride.highlight, chosen = ride.highlight || null;
+    const card = el("section", "so-card so-high"), top = el("div", "trio"), grid = el("div", "so-grid"), hint = el("p", "hint", "Loading your photos…");
+    let photos = [], mine = !!ride.highlight?.length, chosen = (ride.highlight || []).slice();
     const n = (p) => data.votes[RideSocial.photoKey(p)] || 0;
     const radio = (name, words, on) => {
       const l = el("label", "so-opt"), r = el("input"), t = el("span");
@@ -219,32 +220,37 @@ window.AdminSocial = (function () {
       l.append(r, t);
       return l;
     };
-    const auto = radio("Most votes", "Changes by itself as people vote.", !mine), own = radio("My pick", "Stays until you change it. Votes still count.", mine);
+    const auto = radio("Most votes", "Changes by itself as people vote.", !mine), own = radio("My picks", "Up to three. They stay until you change them; votes still count.", mine);
     const save = button("so-go", "Save", (b) => ctx.busy(b, async () => {
       const saved = await ctx.api("PUT", path(ride), { highlight: mine ? chosen : null });
       ride.highlight = saved.highlight || null;
+      chosen = (saved.highlight || chosen).slice();
       ctx.saved(saved);
       ctx.toast("Saved");
     }).then(draw));
     [auto, own].forEach((l) => l.addEventListener("change", () => { mine = own.firstChild.checked; draw(); }));
     function draw() {
-      const lead = photos.find((p) => n(p) > 0), show = mine ? photos.find((p) => p.id === chosen) : lead;
-      auto.querySelector("small").textContent = `Changes by itself as people vote. ${lead ? `In the lead: ${RideSocial.plural(n(lead))}.` : "No votes yet."}`;
-      top.hidden = !show;
-      if (show && top.dataset.id !== show.id) {
-        top.dataset.id = show.id;
-        const img = el("img");
-        img.alt = "";
-        img.src = mediaUrl(show, 1000);
-        top.replaceChildren(img);
+      chosen = photos.length ? chosen.filter((id) => photos.some((p) => p.id === id)) : chosen; // taken out of the folder since
+      const lead = photos.filter((p) => n(p) > 0).slice(0, RideSocial.TOP), show = mine ? chosen.map((id) => photos.find((p) => p.id === id)).filter(Boolean) : lead;
+      auto.querySelector("small").textContent = `Changes by itself as people vote. ${lead.length ? `In the lead: ${lead.map(n).join(", ").replace(/, (\d+)$/, " and $1")} vote${lead.length === 1 && n(lead[0]) === 1 ? "" : "s"}.` : "No votes yet."}`;
+      const ids = show.map((p) => p.id).join(" ");
+      top.hidden = !show.length;
+      if (top.dataset.ids !== ids) {
+        top.dataset.ids = ids;
+        top.className = `trio n${show.length}`;
+        top.replaceChildren(...show.map((p, i) => { const box = el("div"), img = el("img"); img.alt = ""; img.src = mediaUrl(p, i ? 500 : 1000); box.append(img); return box; }));
       }
       grid.hidden = !mine;
       hint.hidden = !mine && photos.length > 0;
-      if (photos.length) hint.textContent = "Tap the photo to use";
-      grid.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === chosen)));
-      save.disabled = (mine ? chosen : null) === (ride.highlight || null) || (mine && !chosen);
+      if (photos.length) hint.textContent = !chosen.length ? "Tap up to three photos. The first one shows largest." : chosen.length < RideSocial.TOP ? "The first one shows largest. Tap a photo again to take it off." : "That's three. Tap one to take it off.";
+      grid.querySelectorAll("button").forEach((b) => {
+        const at = chosen.indexOf(b.dataset.id);
+        b.setAttribute("aria-pressed", String(at >= 0));
+        b.dataset.n = at + 1;
+      });
+      save.disabled = JSON.stringify(mine ? chosen : []) === JSON.stringify(ride.highlight || []) || (mine && !chosen.length);
     }
-    card.append(el("h3", "", "Highlight photo"), top, auto, own, hint, grid, save);
+    card.append(el("h3", "", "Highlight photos"), top, auto, own, hint, grid, save);
     draw();
     (async () => {
       window.tracker.ride = ride; // an iCloud album is read by ride
@@ -253,7 +259,11 @@ window.AdminSocial = (function () {
       photos = files.sort((a, b) => n(b) - n(a) || (n(a) ? String(a.id).localeCompare(String(b.id)) : when(b).localeCompare(when(a)))).map(photoFields);
       if (!photos.length) hint.textContent = "No photos in the folder yet.";
       grid.append(...photos.map((p, i) => {
-        const b = button("so-pic", null, () => { chosen = p.id; draw(); }), img = el("img");
+        const b = button("so-pic", null, () => {
+          if (chosen.includes(p.id)) chosen = chosen.filter((id) => id !== p.id);
+          else if (chosen.length < RideSocial.TOP) chosen.push(p.id);
+          draw();
+        }), img = el("img");
         b.dataset.id = p.id;
         b.setAttribute("aria-label", `${p.name || `Photo ${i + 1}`}${n(p) ? `, ${RideSocial.plural(n(p))}` : ""}`);
         img.loading = "lazy";

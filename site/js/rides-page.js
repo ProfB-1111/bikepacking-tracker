@@ -1,7 +1,7 @@
 /**
  * rides-page.js — the Rides page: every ride under way or coming up, then a
- * postcard for each finished one: its photo (the rider's pick, else the most
- * votes), the line ridden, the distance and the dates.
+ * postcard for each finished one: up to three photos (the rider's picks, else
+ * the most votes), the line ridden, the distance and the dates.
  *
  * What a postcard draws is kept on the ride (card, see worker.js). When it isn't
  * there yet this page works it out from the whole ride, and the rider's own
@@ -52,18 +52,15 @@
     return card;
   }
 
-  // The photo on it: { photo, votes } or { photo, picked } or null.
+  // The photos on it, up to three: { list, picked, votes (the first one's) }, { none } or null.
   async function photoOf(r) {
     if (!r.photosFolderId) return null;
     const votes = await fetch(`${S.api}/rides/${r.id}/votes`, { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).then((x) => x?.votes || null).catch(() => null);
-    if (!r.highlight && !Object.keys(votes || {}).length) return votes ? { none: true } : null;
+    if (!r.highlight?.length && !Object.keys(votes || {}).length) return votes ? { none: true } : null;
     window.tracker.ride = r; // an iCloud album is read by ride
     const photos = dedupeFiles(isICloud(r.photosFolderId) ? await fetchICloudFiles() : await fetchDriveFiles(r.photosFolderId));
-    const picked = photos.find((p) => p.id === r.highlight);
-    if (picked) return { photo: photoFields(picked), picked: true };
-    const n = (p) => votes?.[RideSocial.photoKey(p)] || 0;
-    const best = photos.reduce((a, p) => (n(p) > (a ? n(a) : 0) || (a && n(p) === n(a) && String(p.id).localeCompare(String(a.id)) < 0) ? p : a), null);
-    return best ? { photo: photoFields(best), votes: n(best) } : { none: true };
+    const top = RideSocial.winners(photos.map(photoFields), r.highlight, votes || {});
+    return top.list.length ? { ...top, votes: votes?.[RideSocial.photoKey(top.list[0])] || 0 } : { none: true };
   }
 
   // ---------- drawing ----------
@@ -122,18 +119,24 @@
       text();
       document.addEventListener("tracker:units-changed", text);
       const got = await photoOf(r).catch((e) => { console.error(e); return null; });
-      a.querySelector(".words").insertAdjacentHTML("beforebegin", lineSvg(card.line, !got?.photo));
-      if (!got?.photo) {
+      words.insertAdjacentHTML("beforebegin", lineSvg(card.line, !got?.list));
+      if (!got?.list) {
         words.classList.add("plain");
         if (got?.none) { right.className = "none"; right.textContent = "No votes yet"; }
         return;
       }
-      const img = el("img");
-      img.alt = "";
-      img.src = mediaUrl(got.photo, 1000);
-      img.addEventListener("error", () => img.remove());
-      a.querySelector(".hills").after(img);
-      if (got.picked) right.textContent = `${S.rider || "The rider"}'s pick`;
+      const pics = el("div", "pics");
+      const count = () => (box.dataset.pics = pics.children.length);
+      pics.append(...got.list.map((p, i) => {
+        const img = el("img");
+        img.alt = "";
+        img.src = mediaUrl(p, i ? 600 : 1000);
+        img.addEventListener("error", () => { img.remove(); count(); });
+        return img;
+      }));
+      count();
+      a.querySelector(".hills").after(pics);
+      if (got.picked) right.textContent = `${S.rider || "The rider"}'s pick${got.list.length > 1 ? "s" : ""}`;
       else {
         right.innerHTML = RideSocial.HEART;
         right.append(RideSocial.plural(got.votes));

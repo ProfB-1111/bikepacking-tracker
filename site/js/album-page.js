@@ -82,6 +82,8 @@ window.tracker = { ride: null, trail: [], trackData: null };
       });
     });
     A.photos.sort((a, b) => a.utcMs - b.utcMs);
+    window.tracker.photos = A.photos;
+    document.dispatchEvent(new Event("tracker:photos")); // news.js
     if (!A.photos.length) return routeOnly("No photos for this ride yet.");
 
     // Day menu: all days, or one day that has photos.

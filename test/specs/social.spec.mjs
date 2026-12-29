@@ -1,5 +1,6 @@
 // Messages, kudos, photo votes, thoughts on the day, the Rides page and "Show in
 // Rides" (issues 33, 40, 41): the Worker's side, then the pages.
+import fs from "node:fs";
 import { test, expect, expectClean, SITE, KIT, mock } from "../lib/site.mjs";
 import { seedRide } from "../lib/seed.mjs";
 import { drivePhotos, FOLDER } from "../lib/photos.mjs";
@@ -94,9 +95,9 @@ test.describe("Worker", () => {
 
   test("the ride list says what the Rides page needs, and stays readable", async () => {
     const ride = await seedRide({ kind: "archived" });
-    await mock.admin("PUT", `/admin/rides/${ride.id}`, { photosFolderId: FOLDER, highlight: "photo-1234", hidden: true, card: { m: 1000, from: "2026-07-01", to: "2026-07-02", line: [[[-72, 44], [-71, 44.5]]] } });
+    await mock.admin("PUT", `/admin/rides/${ride.id}`, { photosFolderId: FOLDER, highlight: ["photo-1234", "photo-1234", "bad id!", "photo-5678", "photo-9012", "photo-3456"], hidden: true, card: { m: 1000, from: "2026-07-01", to: "2026-07-02", line: [[[-72, 44], [-71, 44.5]]] } });
     const [r] = await mock.get("/rides");
-    expect(r).toMatchObject({ id: ride.id, name: ride.name, archived: true, hidden: true, highlight: "photo-1234", photosFolderId: FOLDER, card: { m: 1000 } });
+    expect(r).toMatchObject({ id: ride.id, name: ride.name, archived: true, hidden: true, highlight: ["photo-1234", "photo-5678", "photo-9012"], photosFolderId: FOLDER, card: { m: 1000 } });
     // A changed track: the card is worked out again.
     await mock.admin("PUT", `/admin/rides/${ride.id}`, { excluded: [] }).catch(() => {});
     await mock.admin("PUT", `/admin/rides/${ride.id}`, { highlight: null, hidden: false });
@@ -235,7 +236,7 @@ test("finished ride: photo of the trip, messages open, no kudos button", async (
   await expect(page.locator("#msgs-kudos")).toBeHidden();
   await expect(page.locator("#msgs-form")).toBeVisible();
   // The rider's own pick wins.
-  await mock.admin("PUT", `/admin/rides/${ride.id}`, { highlight: PHOTOS[0] });
+  await mock.admin("PUT", `/admin/rides/${ride.id}`, { highlight: [PHOTOS[0]] });
   await page.reload();
   await expect(card).toContainText("Evan's pick");
   await card.getByRole("link", { name: /Vote for your favorites/ }).click();
@@ -297,6 +298,103 @@ test("Rides: live, coming up, postcards; hidden rides aren't there; a card opens
   expect(log.errors).toEqual([]);
 });
 
+test("emojis: typed, picked on a computer, saved whole, in names and the rider's posts", async ({ page, context, isMobile, log }) => {
+  const ride = await withPhotos(context), rider = "🚵‍♀️", flag = "🇳🇿";
+  await page.goto(SITE);
+  if (!isMobile) await page.locator("#msgs-bar").click();
+  await page.locator("#msgs-name").fill(`${flag} Jo`);
+  const text = page.locator("#msgs-text"), button = page.locator("#msgs-emoji");
+  await text.fill(`Go ${rider}!`);
+  let want = `Go ${rider}!`;
+  if (isMobile) await expect(button).toBeHidden(); // the keyboard has them
+  else {
+    await button.click();
+    await expect(page.locator("#msgs-emojis button")).toHaveCount(18);
+    await text.evaluate((t) => t.setSelectionRange(3, 3));
+    await page.locator("#msgs-emojis").getByRole("button", { name: "🔥" }).click();
+    await page.locator("#msgs-emojis").getByRole("button", { name: "⛰️" }).click();
+    want = `Go 🔥⛰️${rider}!`;
+    await expect(text).toHaveValue(want);
+    await expect(text).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#msgs-emojis")).toBeHidden();
+  }
+  await page.locator("#msgs-send").click();
+  const row = page.locator(".msg", { hasText: "Jo" });
+  await expect(row.locator("p")).toHaveText(want);
+  await expect(row.locator(".msg-face")).toHaveText(flag);
+  const long = "🚴".repeat(150); // as many as the box takes
+  const send = (body) => fetch(`${WORKER}/rides/${ride.id}/messages`, { method: "POST", body: JSON.stringify({ device: "e".repeat(16), ...body }) });
+  expect((await send({ name: "Max", text: long })).status).toBe(201);
+  expect((await send({ name: "Max", text: "\u200d\ufe0f" })).status).toBe(400); // nothing to see
+  expect((await send({ name: "Evan 🚴", text: "hi" })).status).toBe(400);
+  await mock.admin("POST", `/admin/rides/${ride.id}/messages`, { text: `x${"🎉".repeat(1200)}` });
+  await mock.later(120);
+  const { messages } = await (await fetch(`${WORKER}/rides/${ride.id}/social`)).json();
+  expect(messages.map((m) => m.text).sort()).toEqual([want, long, `x${"🎉".repeat(999)}`].sort());
+  await noSideways(page);
+  expect(log.errors).toEqual([]);
+});
+
+test("three highlight photos: on the postcard and the finished ride, by votes", async ({ page, context, log }) => {
+  const ride = await withPhotos(context, "archived");
+  const shown = (sel) => page.locator(sel).evaluateAll((l) => l.map((i) => /x(\d)/.exec(i.src)?.[1]));
+  for (const [votes, order] of [[{ 2: 1 }, ["2"]], [{ 2: 1, 0: 2 }, ["0", "2"]], [{ 2: 1, 0: 2, 1: 3, 3: 4 }, ["3", "1", "0"]]]) {
+    await vote(ride, Object.fromEntries(Object.entries(votes).map(([i, n]) => [PHOTOS[i], n])));
+    await page.goto(SITE);
+    await expect.poll(() => shown("#favorites .trio img")).toEqual(order);
+    await page.goto(`${SITE}rides.html`);
+    await expect.poll(() => shown(".post .pics img")).toEqual(order);
+  }
+  await noSideways(page);
+  expect(log.errors).toEqual([]);
+});
+
+test.describe("the New strip", () => {
+  const until = (context, when) => context.route(/\/site\/(index|album)?(\.html)?(\?.*)?$/, async (r) => {
+    const file = /album/.test(r.request().url()) ? "album.html" : "index.html";
+    return r.fulfill({ body: fs.readFileSync(new URL(`../../site/${file}`, import.meta.url), "utf8").replace(/data-until="[^"]*"/, `data-until="${new Date(Date.now() + when).toISOString()}"`), contentType: "text/html" });
+  });
+  const strip = "#news";
+
+  test("on the map and the album, leads to messages and votes, closed for good", async ({ page, context, log }) => {
+    await withPhotos(context);
+    await until(context, 3600e3);
+    await page.goto(SITE);
+    await expect(page.locator(strip)).toHaveText(/New: post a message and vote for your favorite photos/);
+    // A line of its own: over neither the status nor the map.
+    const [n, s, m] = [await page.locator(strip).boundingBox(), await page.locator("#status-line").boundingBox(), await page.locator(".map-wrap").boundingBox()];
+    expect(n.y).toBeGreaterThanOrEqual(s.y + s.height);
+    expect(m.y).toBeGreaterThanOrEqual(n.y + n.height - 1);
+    await noSideways(page);
+    await page.locator(strip).getByRole("link").click();
+    await expect(page.locator("#msgs-name")).toBeFocused();
+    await expect(page.locator("#msgs-name")).toBeInViewport();
+    await page.locator(strip).getByRole("button", { name: /vote/ }).click();
+    await expect(page.locator("#favorites .heart").first()).toBeInViewport();
+    await page.goto(`${SITE}album.html`);
+    await expect(page.locator(strip).getByText(/vote for your favorite photos with the ♥/)).toBeVisible();
+    await noSideways(page);
+    await page.locator(strip).getByRole("link").click();
+    await expect(page.locator("#msgs-name")).toBeFocused();
+    await expect(page.locator("#msgs-name")).toBeInViewport();
+    await page.locator(".news-close").click();
+    await expect(page.locator(strip)).toBeHidden();
+    await page.goto(`${SITE}album.html`);
+    await expect(page.locator("#vote .heart")).toBeVisible();
+    await expect(page.locator(strip)).toBeHidden();
+    expect(log.errors).toEqual([]);
+  });
+
+  test("gone after its last day", async ({ page, context }) => {
+    await withPhotos(context);
+    await until(context, -1000);
+    await page.goto(SITE);
+    await expect(page.locator("#favorites .heart").first()).toBeVisible();
+    await expect(page.locator(strip)).toBeHidden();
+  });
+});
+
 test.describe("Base Camp", () => {
   test.use({ who: "rider" });
 
@@ -337,10 +435,14 @@ test.describe("Base Camp", () => {
     await look.getByLabel("Show in Rides").check();
     await expect.poll(async () => (await mock.get("/rides"))[0].hidden).toBe(false);
     await expect(look).toContainText("In the lead: 2 votes.");
-    await look.getByLabel("My pick").check();
-    await look.locator(".so-pic").nth(2).click();
+    await look.getByLabel("My picks").check();
+    for (const i of [2, 0, 1, 3]) await look.locator(".so-pic").nth(i).click(); // the fourth is one too many
+    await expect(look.locator('.so-pic[aria-pressed="true"]')).toHaveCount(3);
+    await expect(look.locator(".so-pic").nth(2)).toHaveAttribute("data-n", "1");
+    await look.locator(".so-pic").nth(0).click(); // and off again
+    await expect(look.locator(".trio img")).toHaveCount(2);
     await look.getByRole("button", { name: "Save" }).click();
-    await expect.poll(async () => (await mock.get("/rides"))[0].highlight).toMatch(/^photo-/);
+    await expect.poll(async () => (await mock.get("/rides"))[0].highlight?.length).toBe(2);
     await look.getByLabel("Most votes").check();
     await look.getByRole("button", { name: "Save" }).click();
     await expect.poll(async () => (await mock.get("/rides"))[0].highlight).toBe(null);
@@ -388,6 +490,7 @@ test.describe("with the Worker from before", () => {
     await page.waitForLoadState("networkidle");
     await expect(page.locator("#messages")).toBeHidden();
     await expect(page.locator("#favorites")).toBeHidden();
+    await expect(page.locator("#news")).toBeHidden();
     await page.goto(`${SITE}album.html`);
     await expect(page.locator("#count")).toHaveText("4 / 4");
     await expect(page.locator("#vote")).toBeHidden();

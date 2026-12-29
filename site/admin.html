@@ -175,8 +175,7 @@
   .so-msg time { color: var(--muted); font-size: 0.82rem; }
   .so-msg p { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
   .so-switch { color: var(--text); font-size: 1rem; }
-  .so-photo { margin: 10px 0; aspect-ratio: 2 / 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
-  .so-photo img, .so-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .so-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .so-opt { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; }
   .so-opt:has(input:checked) { border-color: #ff6a2b; background: #2a1c15; }
   .so-opt input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #ff6a2b; }
@@ -185,10 +184,11 @@
   .so-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 400px; overflow-y: auto; margin-top: 8px; padding: 3px; }
   .so-pic { position: relative; aspect-ratio: 1; min-height: 0; padding: 0; border: 0; overflow: hidden; background: var(--bg); }
   .so-pic[aria-pressed="true"] { outline: 3px solid #ff6a2b; }
-  .so-pic[aria-pressed="true"]::after { content: "✓"; position: absolute; right: 5px; top: 5px; width: 24px; height: 24px; border-radius: 50%; background: #ff6a2b; color: #1a0f08; font-size: 14px; line-height: 24px; }
+  .so-pic[aria-pressed="true"]::after { content: attr(data-n); position: absolute; right: 5px; top: 5px; width: 24px; height: 24px; border-radius: 50%; background: #ff6a2b; color: #1a0f08; font-size: 14px; line-height: 24px; }
   .so-pic span { position: absolute; left: 5px; bottom: 5px; padding: 2px 7px; border-radius: 99px; background: rgb(12 22 18 / 0.82); color: #fff; font-size: 0.78rem; }
   [hidden] { display: none !important; }
 </style>
+<link rel="stylesheet" href="css/social.css?v=202612310000" />
 <link rel="manifest" href="app.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/rider-apple-180.png" />
@@ -363,8 +363,8 @@
 <script>window.tracker = {};</script>
 <script src="js/photos.js?v=202612302300"></script>
 <script src="js/ride-list.js?v=202612302300"></script>
-<script src="js/social.js?v=202612302300"></script>
-<script src="js/admin-social.js?v=202612302300"></script>
+<script src="js/social.js?v=202612310000"></script>
+<script src="js/admin-social.js?v=202612310000"></script>
 <script src="js/admin.js?v=202612302345"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>

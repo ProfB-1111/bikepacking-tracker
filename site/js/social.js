@@ -147,10 +147,16 @@ window.RideSocial = (function () {
   }
 
   // Most votes first; a tie always falls the same way.
-  function ranked(photos) {
-    const votes = shownData().votes;
+  function ranked(photos, votes = shownData().votes) {
     return photos.map((p) => ({ p, n: votes[photoKey(p)] || 0 })).filter((x) => x.n > 0)
       .sort((a, b) => b.n - a.n || String(a.p.id).localeCompare(String(b.p.id))).map((x) => x.p);
+  }
+
+  // The ride's highlight photos, up to three: the rider's own picks, else the most votes.
+  const TOP = 3;
+  function winners(photos, picks, votes = shownData().votes) {
+    const own = (picks || []).map((id) => photos.find((p) => p.id === id)).filter(Boolean);
+    return own.length ? { list: own, picked: true } : { list: ranked(photos, votes).slice(0, TOP), picked: false };
   }
 
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3C5.4 15.7 2.8 12.3 2.8 8.7a4.9 4.9 0 0 1 9.2-2.3 4.9 4.9 0 0 1 9.2 2.3c0 3.6-2.6 7-9.2 11.6z"/></svg>';
@@ -228,5 +234,5 @@ window.RideSocial = (function () {
   document.addEventListener("visibilitychange", () => { if (document.hidden) sendVotes(true); else load(); });
   window.addEventListener("pagehide", () => sendVotes(true));
 
-  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
+  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, winners, TOP, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
 })();

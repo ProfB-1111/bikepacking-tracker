@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" />
 <link rel="stylesheet" href="css/ride-glance.css?v=202612291200" />
-<link rel="stylesheet" href="css/social.css?v=202612302300" />
+<link rel="stylesheet" href="css/social.css?v=202612310000" />
 <link rel="manifest" href="map.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/map-apple-180.png" />
@@ -34,6 +34,9 @@
     <a href="#" data-rs-install="map" hidden>Download the RideTracker app</a>
     <a href="https://share.garmin.com/EBsMap" target="_blank" rel="noopener">Garmin MapShare ↗ <span class="toplinks-note">(backup if this page has trouble)</span></a>
   </nav>
+
+  <!-- "New" strip for followers (news.js), gone after data-until -->
+  <div id="news" class="news" data-until="2027-01-02T12:00:00Z" hidden></div>
 
   <div class="layout">
     <main class="main-col">
@@ -84,8 +87,10 @@
             </div>
             <form id="msgs-form" novalidate>
               <input id="msgs-name" type="text" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="given-name" />
-              <input id="msgs-text" type="text" maxlength="300" placeholder="Write a message" aria-label="Write a message" autocomplete="off" enterkeyhint="send" />
-              <button id="msgs-send" class="msgs-send" type="submit">Send</button>
+              <input id="msgs-text" type="text" maxlength="300" placeholder="Message everyone" aria-label="Message everyone" autocomplete="off" enterkeyhint="send" />
+              <button id="msgs-emoji" class="msgs-emoji" type="button" aria-expanded="false" aria-controls="msgs-emojis" aria-label="Emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.2 14.2a4.6 4.6 0 0 0 7.6 0M9 9.6v.1M15 9.6v.1"/></svg></button>
+              <button id="msgs-send" class="msgs-send" type="submit">Post</button>
+              <div id="msgs-emojis" class="msgs-emojis" role="group" aria-label="Emojis" hidden></div>
               <p id="msgs-as" class="msgs-as" hidden>Posting as <b id="msgs-as-name"></b><span id="msgs-change"> · <button type="button">change</button></span></p>
               <p id="msgs-says" class="msgs-says" aria-live="polite"></p>
               <!-- Not for people: programs that fill in everything give themselves away -->
@@ -129,9 +134,10 @@
   <script src="js/day-view.js?v=202612301000"></script>
   <script src="js/zoom-controls.js?v=202612291000"></script>
   <script src="js/photos.js?v=202612302300"></script>
-  <script src="js/social.js?v=202612302300"></script>
-  <script src="js/favorites.js?v=202612302300"></script>
-  <script src="js/messages.js?v=202612302300"></script>
+  <script src="js/social.js?v=202612310000"></script>
+  <script src="js/news.js?v=202612310000"></script>
+  <script src="js/favorites.js?v=202612310000"></script>
+  <script src="js/messages.js?v=202612310000"></script>
   <script src="js/details.js?v=202612141238"></script>
   <script src="js/weather.js?v=202612141238"></script>
   <script src="js/profile.js?v=202612291300"></script>

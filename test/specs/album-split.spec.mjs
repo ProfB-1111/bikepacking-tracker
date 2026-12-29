@@ -8,6 +8,7 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z/, "Z");
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="#4a7a5a"/><circle cx="600" cy="600" r="300" fill="#e8c46a"/></svg>`;
 
 async function openAlbum(page, context) {
+  await page.addInitScript(() => localStorage.setItem("rs.news.messages", "1")); // the "New" strip closed, as after its few days: it takes room from the map
   const ride = await seedRide();
   await mock.admin("PUT", `/admin/rides/${ride.id}`, { photosFolderId: "folder123456789012345" });
   const files = [1, 2, 3].map((n) => {

@@ -12,7 +12,7 @@
   const COLORS = ["#7cc7ff", "#9ff0b8", "#d3b8ff", "#ff9d7a", "#ffd166", "#8fe3dc", "#ffb3d1"];
   const BIKE = '<svg viewBox="0 0 46 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="23" r="7.5"/><circle cx="35" cy="23" r="7.5"/><path d="M11 23 18 11h12l5 12M18 11l5 12H11m12 0 7-12M15 7h6m9 4-1.5-5H33"/></g></svg>';
   const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14c-1.6-1.6-2-3.2-2-6.5a5 5 0 0 0-10 0c0 3.3-.4 4.9-2 6.5zM10 20.2h4M12 5.5V3.8"/></svg>';
-  let open = false, sig = "", wantDay = null;
+  let open = false, sig = "", wantDay = null, asked = location.hash === "#messages";
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -42,12 +42,14 @@
   }
 
   // ---------- drawing ----------
+  // The first letter, or a whole emoji (a flag is several characters).
+  const firstOf = (s) => (window.Intl?.Segmenter ? [...new Intl.Segmenter().segment(s)][0].segment : [...s][0]);
   function one(m) {
     const row = el("div", `msg${m.rider ? " rider" : ""}`);
     const face = el("span", "msg-face");
     if (m.rider) face.innerHTML = BIKE;
     else {
-      face.textContent = [...m.name][0].toUpperCase();
+      face.textContent = firstOf(m.name).toUpperCase();
       face.style.background = COLORS[[...m.name.toLowerCase()].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
     }
     const body = el("div", "msg-body"), top = el("div", "msg-top");
@@ -100,7 +102,7 @@
     const badge = $("msgs-new"), last = d.messages[0];
     badge.hidden = !(fresh || (!seen && d.messages.length));
     badge.textContent = fresh ? `${fresh} new` : d.messages.length;
-    $("msgs-last").textContent = last ? `${last.name}: ${last.text}` : `Say hello${d.rider ? ` to ${d.rider}` : ""}`;
+    $("msgs-last").textContent = last ? `${last.name}: ${last.text}` : "Post the first message";
 
     who(d.rider);
     const now = JSON.stringify([d.messages, d.kudos, today, S().startKey, (window.tracker.days || []).map((x) => [x.key, x.color])]);
@@ -120,6 +122,7 @@
     }
     if (looking()) markSeen();
     toDay();
+    if (asked) { asked = false; setTimeout(openUp, 300); }
   }
 
   const looking = () => !box.hidden && (open || !wide.matches);
@@ -154,6 +157,30 @@
     $("msgs-name").focus();
   });
 
+  // ---------- emojis (computers) ----------
+  const emojis = $("msgs-emojis"), emojiBtn = $("msgs-emoji");
+  function showEmojis(on) {
+    emojis.hidden = !on;
+    emojiBtn.setAttribute("aria-expanded", String(on));
+  }
+  emojis.append(...["🚴", "🚵", "⛰️", "🏕️", "🌧️", "☀️", "💨", "🔥", "💪", "👏", "👍", "🎉", "❤️", "😂", "🤩", "😮", "🍕", "☕"].map((x) => {
+    const b = el("button", "", x);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const t = $("msgs-text"), from = t.selectionStart, to = t.selectionEnd;
+      if (t.value.length - (to - from) + x.length <= t.maxLength) t.setRangeText(x, from, to, "end");
+      t.focus();
+    });
+    return b;
+  }));
+  emojiBtn.addEventListener("click", () => showEmojis(emojis.hidden));
+  form.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || emojis.hidden) return;
+    e.stopPropagation();
+    showEmojis(false);
+    $("msgs-text").focus();
+  });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = $("msgs-text"), nameBox = $("msgs-name"), says = $("msgs-says"), send = $("msgs-send");
@@ -168,6 +195,7 @@
     try {
       await RideSocial.sendMessage(text.value, form.elements.website.value);
       text.value = "";
+      showEmojis(false);
       renaming = false;
       list.scrollTop = 0;
       render();
@@ -196,6 +224,14 @@
   }
   $("msgs-bar").addEventListener("click", () => fold(true));
   $("msgs-close").addEventListener("click", () => { fold(false); $("msgs-bar").focus(); });
+  // From the "New" strip, or a link to #messages: unfolded, ready to write.
+  function openUp() {
+    if (box.hidden) return;
+    if (wide.matches) fold(true);
+    else box.scrollIntoView({ behavior: "smooth", block: "start" });
+    ($("msgs-name").hidden ? $("msgs-text") : $("msgs-name")).focus({ preventScroll: true });
+  }
+  document.addEventListener("messages:open", openUp);
   wide.addEventListener("change", place);
   document.addEventListener("DOMContentLoaded", () => {
     // Once weather.js has opened or closed its card.

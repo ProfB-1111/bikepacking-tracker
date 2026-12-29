@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Photo album · Ride Tracker</title>
 <link rel="stylesheet" href="css/album.css?v=202612302300" />
-<link rel="stylesheet" href="css/social.css?v=202612302300" />
+<link rel="stylesheet" href="css/social.css?v=202612310000" />
 <link rel="manifest" href="map.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/map-apple-180.png" />
@@ -20,6 +20,9 @@
     <h1 id="ride-name"></h1>
     <select id="day-select" aria-label="Day"></select>
   </header>
+
+  <!-- "New" strip for followers (news.js), gone after data-until -->
+  <div id="news" class="news" data-until="2027-01-02T12:00:00Z" hidden></div>
 
   <!-- "Favorites" in the Day menu: every photo with a vote -->
   <section id="favs" class="favs" aria-label="Favorites" hidden>
@@ -60,8 +63,9 @@
   <script src="js/progress.js?v=202612291400"></script>
   <script src="js/photos.js?v=202612302300"></script>
   <script src="js/ride-list.js?v=202612302300"></script>
-  <script src="js/social.js?v=202612302300"></script>
-  <script src="js/album-page.js?v=202612302300"></script>
+  <script src="js/social.js?v=202612310000"></script>
+  <script src="js/news.js?v=202612310000"></script>
+  <script src="js/album-page.js?v=202612310000"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initAlbumMap&loading=async"
     async defer>

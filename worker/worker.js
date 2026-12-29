@@ -71,7 +71,7 @@
  *   POST   /admin/rides/<id>/messages         the rider's own message {text}
  *   PUT    /admin/rides/<id>/thoughts         the rider's thoughts on a day {day, text}; no text removes them
  *   DELETE /admin/rides/<id>/messages/<mid>   take any message away
- *   PUT    /admin/rides/<id> also takes hidden (not in Rides), highlight (photo id | null) and
+ *   PUT    /admin/rides/<id> also takes hidden (not in Rides), highlight ([up to 3 photo ids, first one largest] | null) and
  *                                             card (what the Rides page draws)
  */
 
@@ -434,7 +434,10 @@ function applyRideFields(ride, body) {
   }
   // The Rides page: left out of it, the photo chosen for its card, and what the card draws.
   if ("hidden" in body) ride.hidden = body.hidden === true;
-  if ("highlight" in body) ride.highlight = /^[A-Za-z0-9_-]{4,100}$/.test(body.highlight || "") ? body.highlight : null;
+  if ("highlight" in body) {
+    const picks = (Array.isArray(body.highlight) ? body.highlight : []).filter((id, i, all) => typeof id === "string" && /^[A-Za-z0-9_-]{4,100}$/.test(id) && all.indexOf(id) === i).slice(0, 3);
+    ride.highlight = picks.length ? picks : null;
+  }
   if ("card" in body) ride.card = cleanCard(body.card);
 }
 
@@ -845,7 +848,11 @@ async function socialPost(request, env, ride, what) {
   return json({ ok: true });
 }
 
-const oneLine = (v) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/gu, (c) => (/\u200d/.test(c) ? c : " ")).replace(/ {2,}/g, " ").trim() : "");
+// U+200D stays: it holds emojis such as a cyclist or a family together. Nothing visible counts as empty.
+const oneLine = (v) => {
+  const s = typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}\u200b\u200c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/ {2,}/g, " ").trim() : "";
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(s) ? s : "";
+};
 
 async function postMessage(env, ride, body, who) {
   const name = oneLine(body.name), text = oneLine(body.text);
@@ -854,7 +861,7 @@ async function postMessage(env, ride, body, who) {
   if ([...name].length > NAME_MAX) throw httpError(400, `Keep the name under ${NAME_MAX} letters`);
   if ([...text].length > MESSAGE_MAX) throw httpError(400, `Keep it under ${MESSAGE_MAX} letters`);
   if (LINK.test(name) || LINK.test(text)) throw httpError(400, "Web links can't be posted here");
-  if (name.toLowerCase() === RIDER_NAME.toLowerCase()) throw httpError(400, `${RIDER_NAME} is the rider. Add a last initial?`);
+  if (name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") === RIDER_NAME.toLowerCase()) throw httpError(400, `${RIDER_NAME} is the rider. Add a last initial?`);
   const id = newId(), t = Date.now();
   const meta = { n: name, x: text, t, h: who };
   if (new TextEncoder().encode(JSON.stringify(meta)).length > 1000) throw httpError(400, "That message is a bit too long");
@@ -872,7 +879,7 @@ async function postMessage(env, ride, body, who) {
 
 // ---------- the rider's side ----------
 
-const manyLines = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, max) : "");
+const manyLines = (v, max) => (typeof v === "string" ? [...v.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()].slice(0, max).join("") : ""); // whole emojis
 
 async function savePosts(env, ride, all) {
   await env.RIDES.put(`posts:${ride.id}`, JSON.stringify(all));

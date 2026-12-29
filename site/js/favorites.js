@@ -1,7 +1,8 @@
 /**
  * favorites.js — "Crowd favorites" on the live map: a row of the photos with
  * the most hearts, or the newest ones to vote on. On a finished ride the
- * "Photo of the trip" takes its place: the rider's pick, else the most votes.
+ * "Photos of the trip" take its place: the rider's picks, else the three with the
+ * most votes.
  */
 (function () {
   const ROW_MAX = 12, ROW_MIN = 3; // topped up with new photos to vote on
@@ -68,17 +69,30 @@
     return out;
   }
 
-  function trip(p, picked) {
-    const says = document.createElement("span");
+  // The first one large; the second and third beside it.
+  function trip({ list, picked }) {
+    const says = document.createElement("span"), n = list.length;
     says.className = "sc-soft";
-    says.textContent = picked ? `${RideSocial.data().rider || "The rider"}'s pick` : `${RideSocial.plural(RideSocial.votesFor(p))}, in the lead`;
-    const big = link("", albumHref({ photo: p.id }));
-    big.className = `trip-photo${p.video ? " video" : ""}`;
-    big.append(picture(p, 1000));
+    says.textContent = picked ? `${RideSocial.data().rider || "The rider"}'s pick${n > 1 ? "s" : ""}` : n > 1 ? "Most votes so far" : `${RideSocial.plural(RideSocial.votesFor(list[0]))}, in the lead`;
+    const pics = document.createElement("div");
+    pics.className = `trio n${n}`;
+    pics.append(...list.map((p, i) => {
+      const a = link("", albumHref({ photo: p.id }));
+      a.className = p.video ? "video" : "";
+      a.setAttribute("aria-label", `${["First", "Second", "Third"][i]} photo${picked ? "" : `, ${RideSocial.plural(RideSocial.votesFor(p))}`}: see it large`);
+      a.append(picture(p, i ? 500 : 1000));
+      if (!picked && n > 1) {
+        const c = document.createElement("span");
+        c.innerHTML = RideSocial.HEART;
+        c.append(RideSocial.votesFor(p).toLocaleString("en-US"));
+        a.append(c);
+      }
+      return a;
+    }));
     const vote = link("", albumHref({ show: "favorites" }));
     vote.className = "sc-go";
     vote.innerHTML = `${RideSocial.HEART}<span>Vote for your favorites</span>`;
-    return [head("Photo of the trip", says), big, vote];
+    return [head(`Photo${n > 1 ? "s" : ""} of the trip`, says), pics, vote];
   }
 
   function render(tap) {
@@ -86,14 +100,14 @@
     box.hidden = !(RideSocial.on && ride && photos?.length);
     if (box.hidden) { sig = ""; return; }
     const best = RideSocial.ranked(photos);
-    const pick = ride.status === "archived" && (photos.find((p) => p.id === ride.highlight) || best[0]);
+    const top = ride.status === "archived" ? RideSocial.winners(photos, ride.highlight) : null, pick = top?.list.length ? top : null;
     // The same photos in the same order: only the hearts change. Nor does the
     // row move under a finger: a tap's new order comes with the next news.
-    const now = JSON.stringify([ride.id, ride.status, ride.highlight, pick && [pick.id, RideSocial.votesFor(pick)], best.map((p) => p.id), photos.length, photos.reduce((t, p) => Math.max(t, p.utcMs), 0)]);
+    const now = JSON.stringify([ride.id, ride.status, ride.highlight, pick && pick.list.map((p) => [p.id, RideSocial.votesFor(p)]), best.map((p) => p.id), photos.length, photos.reduce((t, p) => Math.max(t, p.utcMs), 0)]);
     if (now === sig || (tap && sig && !pick)) return;
     sig = now;
     const at = box.querySelector(".fav-row")?.scrollLeft || 0;
-    box.replaceChildren(...(pick ? trip(pick, pick.id === ride.highlight) : row(photos, best)));
+    box.replaceChildren(...(pick ? trip(pick) : row(photos, best)));
     const line = box.querySelector(".fav-row");
     if (line) line.scrollLeft = at;
   }

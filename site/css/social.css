@@ -28,9 +28,15 @@
 .fav img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fav .heart { position: absolute; right: 5px; bottom: 5px; }
 .fav .heart::before { content: ""; position: absolute; inset: -8px -5px -5px -8px; } /* a bigger target for a finger */
-.fav.video::after, .trip-photo.video::after { content: "▶"; position: absolute; left: 7px; top: 7px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 22px; text-align: center; pointer-events: none; }
-.trip-photo { position: relative; display: block; margin: 10px 0; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #1b2b25; }
-.trip-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fav.video::after, .trio .video::after { content: "▶"; position: absolute; left: 7px; top: 7px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 22px; text-align: center; pointer-events: none; }
+/* The highlight photos: one alone, or the first large with the others beside it */
+.trio { display: grid; gap: 5px; margin: 10px 0; aspect-ratio: 16 / 9; }
+.trio.n2, .trio.n3 { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1.9fr) minmax(0, 1fr); aspect-ratio: 16 / 10; }
+.trio.n2 > *, .trio > :first-child { grid-row: 1 / -1; }
+.trio > * { position: relative; display: block; min-height: 0; border-radius: 8px; overflow: hidden; background: #1b2b25; }
+.trio img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.trio span { position: absolute; right: 5px; bottom: 5px; display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: rgb(12 22 18 / 0.82); color: #fff; font: 700 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.trio span svg { width: 14px; height: 14px; fill: #ff6a2b; }
 .sc a.sc-go { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 10px; background: var(--sc-orange); color: #1a0f08; font-weight: 700; text-decoration: none; }
 .sc-go svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linejoin: round; }
 
@@ -48,6 +54,18 @@
 .msgs input::placeholder { color: #8b9b94; }
 .msgs input:focus-visible { outline: 2px solid var(--sc-amber); outline-offset: 1px; }
 #msgs-name { grid-column: 1 / -1; }
+/* Emojis: computers only, phones have them on the keyboard */
+.msgs-emoji, .msgs-emojis { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .msgs form { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .msgs-emoji { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #33463e; border-radius: 10px; background: #0c1512; color: var(--sc-soft); cursor: pointer; }
+  .msgs-emoji:hover, .msgs-emoji[aria-expanded="true"] { color: var(--sc-amber); }
+  .msgs-emoji svg { width: 24px; height: 24px; }
+  .msgs-emojis:not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .msgs-emojis button { height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; font: 21px/1 system-ui, -apple-system, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; }
+  .msgs-emojis button:hover { background: #26392f; }
+  :is(.msgs-emoji, .msgs-emojis button):focus-visible { outline: 2px solid var(--sc-amber); outline-offset: -1px; }
+}
 .msgs-send { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--sc-orange); color: #1a0f08; font: 700 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
 .msgs-send:disabled { opacity: 0.55; }
 .msgs-as, .msgs-says { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--sc-soft); }
@@ -97,3 +115,13 @@
 
 #rs-say { position: fixed; left: 50%; bottom: calc(var(--rs-tabs-h, 0px) + 20px); z-index: 2147483001; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: #2c3438; color: #eef0ea; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 4px 16px rgb(0 0 0 / 0.45); }
 #rs-say[hidden] { display: none; }
+
+/* "New" strip (news.js): a line of its own under the links, for a few days */
+.news { flex: none; display: flex; align-items: center; gap: 8px 10px; padding: 7px max(6px, env(safe-area-inset-right, 0px)) 7px max(12px, env(safe-area-inset-left, 0px)); background: #2c2417; border-bottom: 1px solid #6b4a1e; color: #eef0ea; font: 14.5px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.news[hidden] { display: none; }
+.news p { margin: 0; }
+.news p b { color: #ffb347; }
+.news p :is(a, button) { display: inline; padding: 6px 0; border: 0; background: none; color: #ffb347; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.news-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -4px 0 -4px auto; border: 0; background: none; color: #eef0ea; cursor: pointer; }
+.news-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.news :is(a, button):focus-visible { outline: 2px solid #ffb347; outline-offset: 1px; }
