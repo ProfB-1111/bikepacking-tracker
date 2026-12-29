@@ -202,7 +202,7 @@
     if (!framed && (standalone || ss.get("rs.tabs") === "1") && kind === "rider") tabBar(TABS, "Ride Studio");
     if (standalone && kind === "map") {
       tabBar(FOLLOW_TABS, "RideTracker");
-      document.querySelectorAll(".rides-link").forEach((a) => (a.hidden = true)); // it has a tab
+      document.querySelectorAll(".rides-link").forEach((a) => a.removeAttribute("href")); // Rides has a tab: only the name
     }
     // The planner's own app has no tabs: a link across to Ride Studio instead.
     if (standalone && kind === "plan") document.querySelectorAll("[data-plan-app-only]").forEach((el) => (el.hidden = false));
