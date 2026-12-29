@@ -5,12 +5,14 @@
 export const state = {
   pings: [], // MapShare / SPOT positions: {t: ISO, lon, lat, ele?, event?, velocity?}
   calls: [], // every outside call the Worker made: {method, url}
+  runs: [], // the "Update Worker" workflow: {id, status, conclusion, ...}, newest first
   mapshareStatus: 200, // e.g. 401 to act like a MapShare with a password
 };
 
 export function resetUpstreams() {
   state.pings = [];
   state.calls = [];
+  state.runs = [];
   state.mapshareStatus = 200;
 }
 
@@ -73,6 +75,21 @@ export async function fakeFetch(input, init) {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer /, "");
     if (token === "expired") return json({ message: "Bad credentials" }, 401);
     if (token === "other-repo") return json({ message: "Not Found" }, 404);
+    // "Update Worker": a run moves on a step each time it's asked about; token "fails" → red.
+    if (url.pathname.includes("/update-worker.yml/")) {
+      if (req.method === "POST") {
+        const { ref, inputs } = await req.json();
+        if (ref !== "main") return json({ message: "No ref" }, 422);
+        const id = 100 + state.runs.length;
+        state.runs.unshift({ id, status: "queued", conclusion: null, created_at: new Date().toISOString(), html_url: `https://github.com/t/t/actions/runs/${id}`, display_title: inputs.what });
+        return new Response(null, { status: 204 });
+      }
+      const run = state.runs[0];
+      const answer = json({ workflow_runs: run ? [{ ...run }] : [] });
+      if (run?.status === "in_progress") Object.assign(run, { status: "completed", conclusion: token === "fails" ? "failure" : "success" });
+      else if (run?.status === "queued") run.status = "in_progress";
+      return answer;
+    }
     if (/\/runs/.test(url.pathname)) return new Response(JSON.stringify({ total_count: 0, workflow_runs: [] }), { headers: { "Content-Type": "application/json", "github-authentication-token-expiration": "2027-12-15 09:00:00 +0900" } });
     if (req.method === "POST") return new Response(null, { status: 204 });
     return json({});

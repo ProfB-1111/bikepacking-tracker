@@ -1,4 +1,5 @@
 # Puts worker/worker.js into the live Cloudflare Worker, from a phone:
+# Base Camp → Tools and settings → Update Worker, or here on GitHub:
 # Actions → Update Worker → Run workflow.
 #
 # Only the code is replaced. Storage, secrets, variables and schedule stay as
@@ -9,6 +10,7 @@
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (an Account API token,
 # scope "Specified Workers" → this Worker, "Editor") and CLOUDFLARE_ACCOUNT_ID.
 name: Update Worker
+run-name: ${{ inputs.what }} # Base Camp reads it back
 
 on:
   workflow_dispatch:

@@ -30,7 +30,7 @@
     });
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
-    if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+    if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status });
     return data;
   }
 
@@ -187,10 +187,72 @@
     el.hidden = false;
   }
 
+  // ---------- Update Worker (Tools and settings) ----------
+  // Starts the "Update Worker" GitHub workflow through the Worker and shows how
+  // it went. The buttons only show if this Worker can do that (it has the
+  // feature and a working GITHUB_TOKEN); the GitHub link is always there.
+  let wuTimer = null, wuWait = null; // wuWait: {after, since} a run we asked for
+  const wuUndo = (run) => /^undo/i.test(run?.title || "");
+
+  function wuShow(html, buttons) {
+    $("wu-msg").innerHTML = html;
+    $("wu-msg").hidden = !html;
+    $("wu-go").parentElement.hidden = buttons === "none";
+    $("wu-go").disabled = $("wu-undo").disabled = buttons === "busy";
+  }
+  function wuLater() { clearTimeout(wuTimer); wuTimer = setTimeout(checkWorkerRun, 5000); }
+
+  async function checkWorkerRun() {
+    clearTimeout(wuTimer);
+    if (!state.pw) return;
+    let run;
+    try { run = await api("GET", "/admin/update-worker"); } catch (e) {
+      // No signal, or Cloudflare is just switching to the new code: ask again.
+      if (wuWait && e.status !== 404 && Date.now() - wuWait.since < 15 * 60000) return wuLater();
+      const undone = wuWait && e.status === 404;
+      const waited = !!wuWait;
+      wuWait = null;
+      return wuShow(undone ? "The older Worker is back. It can't show results here, so check on GitHub that it finished." : waited ? "Couldn't see how it went. Check on GitHub." : "To start it: open it on GitHub, then tap <b>Run workflow</b>.", "none");
+    }
+    if (run.status === "off" || run.tokenProblem) {
+      wuWait = null;
+      return wuShow(run.tokenProblem ? "The GitHub token has stopped working, so start it on GitHub: tap <b>Run workflow</b>." : "To start it: open it on GitHub, then tap <b>Run workflow</b>.", "none");
+    }
+    $("wu-undo").hidden = run.status === "none";
+    const starting = wuWait && (run.id || 0) === wuWait.after;
+    if (starting || !["none", "completed"].includes(run.status)) {
+      const since = wuWait ? wuWait.since : Date.parse(run.created);
+      if (Date.now() - since > 15 * 60000) { wuWait = null; return wuShow("Not finished after 15 minutes. Check on GitHub."); }
+      const undo = wuWait ? wuWait.undo : wuUndo(run);
+      wuShow(`⏳ ${undo ? "Putting the old code back" : "Updating the Worker"}… This takes about a minute, and you can leave this page.`, "busy");
+      return wuLater();
+    }
+    wuWait = null;
+    if (run.status === "none") return wuShow("");
+    const when = new Date(run.created).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const link = /^https:\/\/github\.com\//.test(run.url || "") ? `<a href="${run.url.replace(/"/g, "")}" target="_blank" rel="noopener">See why on GitHub</a>` : "See why on GitHub";
+    if (run.conclusion !== "success") return wuShow(`❌ The last ${wuUndo(run) ? "undo" : "update"} didn't work (${when}). ${link}.`);
+    wuShow(/^only check/i.test(run.title || "") ? `✅ Checked, nothing changed (${when}).` : wuUndo(run) ? `✅ Undone: the old code is back (${when}).` : `✅ Worker updated (${when}).`);
+  }
+
+  async function startWorkerRun(what) {
+    wuShow("Starting…", "busy");
+    try {
+      const { after } = await api("POST", "/admin/update-worker", { what });
+      wuWait = { after, since: Date.now(), undo: what === "undo" };
+    } catch (e) {
+      if (e.status !== 409) return wuShow(`❌ It didn't start: ${e.message.replace(/[<>&]/g, "").replace(/\.$/, "")}. You can start it on GitHub instead.`);
+    }
+    checkWorkerRun();
+  }
+  $("wu-go").addEventListener("click", () => startWorkerRun("update"));
+  $("wu-undo").addEventListener("click", () => armThen($("wu-undo"), "Tap again to undo", () => startWorkerRun("undo")));
+
   // ---------- ride list ----------
   async function openList() {
     show("list");
     checkMapToken();
+    checkWorkerRun();
     location.hash = "";
     const cards = $("ride-cards");
     cards.textContent = "Loading…";

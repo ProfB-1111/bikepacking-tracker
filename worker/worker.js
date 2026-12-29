@@ -47,6 +47,10 @@
  *   GET/PUT /admin/rides/:id/notes            private notes for the planner {notes, sources, clear?}
  *   GET    /admin/build-maps                  latest run of that workflow {status, conclusion, created, url,
  *                                             tokenExpires (ISO or null), tokenProblem?}
+ *   POST   /admin/update-worker {what: "update"|"undo"}   start the "Update Worker" GitHub workflow, which
+ *                                             puts this repo's worker.js into Cloudflare (same GITHUB_TOKEN)
+ *   GET    /admin/update-worker               its latest run, as for build-maps, plus {id, title};
+ *                                             status "off": no GITHUB_TOKEN
  *   POST   /admin/rides                       create  {name, startDate, startUtc, intervalMin, photosFolderId, note}
  *   GET    /mapshare-check                    does Garmin answer? (tests MAPSHARE_PASSWORD, an optional secret
  *                                             for a password-protected MapShare)
@@ -184,6 +188,7 @@ async function handleAdmin(request, env, url, p) {
 
   if (p[0] === "check" && m === "GET") return json({ ok: true });
   if (p[0] === "build-maps" && p.length === 1) return json(await buildMaps(request, env, url, m), 200, { "Cache-Control": "no-store" });
+  if (p[0] === "update-worker" && p.length === 1) return json(await updateWorker(request, env, m), 200, { "Cache-Control": "no-store" });
   // Recorded tracks by themselves: Garmin Connect / Ride with GPS.
   if (p[0] === "autotrack") return await atAdmin(request, env, url, p, m);
   if (p[0] === "rwgps" && p.length === 2 && m === "POST") {
@@ -1982,20 +1987,45 @@ async function buildMaps(request, env, url, method) {
   const repo = String(env.GITHUB_REPO || DEFAULT_GITHUB_REPO || asked || "");
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw httpError(400, "Unknown GitHub repository");
   if (!env.GITHUB_TOKEN) { const e = httpError(501, "One-tap map builds aren't set up (no GITHUB_TOKEN secret on the Worker)"); throw e; }
-  const gh = (path, init = {}) => fetch(`https://api.github.com/repos/${repo}/actions/workflows/offline-map.yml${path}`, {
+  if (method === "POST") return startWorkflow(env, repo, "offline-map.yml");
+  if (method !== "GET") throw httpError(405, "GET or POST");
+  return latestRun(env, repo, "offline-map.yml");
+}
+
+// Starts (POST) or reports on (GET) the "Update Worker" workflow. Only its two
+// everyday choices; the GitHub token is the one for the offline maps.
+const UPDATE_WORKER = { update: "Update the Worker", undo: "Undo the last update" };
+async function updateWorker(request, env, method) {
+  const repo = String(env.GITHUB_REPO || DEFAULT_GITHUB_REPO);
+  if (method === "GET") return env.GITHUB_TOKEN ? latestRun(env, repo, "update-worker.yml") : { status: "off" };
+  if (method !== "POST") throw httpError(405, "GET or POST");
+  if (!env.GITHUB_TOKEN) throw httpError(501, "This needs the GITHUB_TOKEN secret on the Worker");
+  const { what } = await readJson(request);
+  if (!Object.hasOwn(UPDATE_WORKER, what)) throw httpError(400, "Unknown choice");
+  const last = await latestRun(env, repo, "update-worker.yml");
+  if (last.tokenProblem) throw httpError(502, last.tokenProblem);
+  if (last.status !== "none" && last.status !== "completed") throw httpError(409, "An update is already running");
+  return { ...(await startWorkflow(env, repo, "update-worker.yml", { what: UPDATE_WORKER[what] })), after: last.id || 0 };
+}
+
+function github(env, repo, workflow, path, init = {}) {
+  return fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ride-tracker-worker", ...(init.body ? { "Content-Type": "application/json" } : {}) },
   });
-  if (method === "POST") {
-    const res = await gh("/dispatches", { method: "POST", body: JSON.stringify({ ref: String(env.GITHUB_BRANCH || "main") }) });
-    if (res.status !== 204) {
-      const why = res.status === 401 ? "GitHub didn't accept the token (expired or mistyped?)" : res.status === 403 || res.status === 404 ? "the token can't run this repo's workflows (it needs Actions: read and write on this repo)" : `GitHub answered ${res.status}`;
-      throw httpError(502, why);
-    }
-    return { ok: true, started: new Date().toISOString() };
+}
+
+async function startWorkflow(env, repo, workflow, inputs) {
+  const res = await github(env, repo, workflow, "/dispatches", { method: "POST", body: JSON.stringify({ ref: String(env.GITHUB_BRANCH || "main"), ...(inputs ? { inputs } : {}) }) });
+  if (res.status !== 204) {
+    const why = res.status === 401 ? "GitHub didn't accept the token (expired or mistyped?)" : res.status === 403 || res.status === 404 ? "the token can't run this repo's workflows (it needs Actions: read and write on this repo)" : `GitHub answered ${res.status}`;
+    throw httpError(502, why);
   }
-  if (method !== "GET") throw httpError(405, "GET or POST");
-  const res = await gh("/runs?per_page=1");
+  return { ok: true, started: new Date().toISOString() };
+}
+
+async function latestRun(env, repo, workflow) {
+  const res = await github(env, repo, workflow, "/runs?per_page=1");
   if (res.status === 401) return { status: "token", tokenProblem: "GitHub didn't accept the token (expired or revoked?)" };
   if (!res.ok) throw httpError(502, `GitHub answered ${res.status}`);
   // GitHub says when a fine-grained token expires, e.g. "2027-12-15 09:00:00 +0900" (absent: never).
@@ -2003,7 +2033,7 @@ async function buildMaps(request, env, url, method) {
     .replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) ?(?:UTC|([+-]\d\d)(\d\d))$/, (_, d, t, h, m) => `${d}T${t}${h ? `${h}:${m}` : "Z"}`);
   const tokenExpires = exp && !Number.isNaN(Date.parse(exp)) ? new Date(exp).toISOString() : null;
   const run = ((await res.json()).workflow_runs || [])[0];
-  return { tokenExpires, ...(run ? { status: run.status, conclusion: run.conclusion, created: run.created_at, url: run.html_url } : { status: "none" }) };
+  return { tokenExpires, ...(run ? { status: run.status, conclusion: run.conclusion, created: run.created_at, url: run.html_url, id: run.id, title: run.display_title } : { status: "none" }) };
 }
 
 function cleanNotes(list) {
