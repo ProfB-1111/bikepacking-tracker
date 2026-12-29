@@ -35,6 +35,8 @@ test("list keeps its place: show/hide a file, open a POI card", async ({ page },
   await f6.locator('input[type="checkbox"]').click();
   await page.waitForTimeout(100);
   expect(Math.abs((await yOf(f6)) - y0)).toBeLessThan(3);
+  // keepPlace settles for 600 ms and would undo the scripted scroll below (a finger's scroll is left alone).
+  await page.waitForTimeout(800);
   // A POI card further down: open it, change its type; it stays put.
   await page.locator(".fnotes summary").first().click();
   const s4 = page.locator(".poi", { hasText: "Stop 4" });
