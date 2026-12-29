@@ -227,4 +227,38 @@ test.describe("Feedback on the live map", () => {
     const src = await page.locator("dialog.rs-fb .preview img").getAttribute("src");
     if (process.env.SHOT_OUT) (await import("node:fs")).writeFileSync(process.env.SHOT_OUT, Buffer.from(await page.evaluate(async (u) => { const b = new Uint8Array(await (await fetch(u)).arrayBuffer()); let s = ""; b.forEach((x) => (s += String.fromCharCode(x))); return btoa(s); }, src), "base64"));
   });
+
+  // It used to download every photo in the list again, which took most of the time.
+  test("Screenshot this page leaves out photos that are off the screen", async ({ page, context }) => {
+    const ride = await seedRide();
+    await mock.admin("PUT", `/admin/rides/${ride.id}`, { photosFolderId: "folder123456789012345" });
+    const files = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, name: `PXL_${iso(Date.now() - (i + 1) * 300e3).replace(/[-:Z]/g, "").replace("T", "_")}123.jpg`, mimeType: "image/jpeg", modifiedTime: iso(Date.now()), thumbnailLink: `https://maps.gstatic.com/x${i}=s220` }));
+    await context.route("https://www.googleapis.com/drive/v3/files?**", (r) => r.fulfill({ json: { files }, headers: { "Access-Control-Allow-Origin": "*" } }));
+    let asked = new Set();
+    await context.route("https://maps.gstatic.com/x*", (r) => { asked.add(r.request().url()); return r.fulfill({ body: PNG, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } }); });
+    await page.addInitScript(() => sessionStorage.setItem("rs.app", "rider"));
+    await page.goto(SITE);
+    await expect(page.locator(".photo-item")).toHaveCount(30);
+    const last = page.locator(".photo-item").last();
+    const shotOf = async () => {
+      asked = new Set();
+      await page.evaluate(() => document.querySelector(".rs-fb-btn").click());
+      await page.getByRole("button", { name: "Screenshot this page" }).click();
+      await expect(page.locator("dialog.rs-fb .msg")).toContainText("Maps can come out blank", { timeout: 20000 });
+      await page.locator("dialog.rs-fb [data-cancel]").click();
+      return asked.size;
+    };
+    await page.evaluate(() => scrollTo(0, 0));
+    await settle(page);
+    const showing = () => page.evaluate(() => [...document.querySelectorAll(".photo-item img")].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > -60 && r.top < innerHeight + 60 && r.right > -60 && r.left < innerWidth + 60; }).length);
+    expect(await shotOf()).toBeLessThanOrEqual(await showing());
+    // One that does show is in the picture, and the page itself is as it was.
+    await last.scrollIntoViewIfNeeded();
+    await settle(page);
+    const n = await shotOf();
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThanOrEqual(await showing());
+    expect(await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => Object.hasOwn(e, "cloneNode")).length)).toBe(0);
+    expect(await page.locator(".photo-item img[src]").count()).toBe(30);
+  });
 });
