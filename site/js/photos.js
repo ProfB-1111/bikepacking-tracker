@@ -551,21 +551,24 @@ function clearPhotoMarkers() {
   window.tracker.photoMarkers = [];
 }
 
-// "Hide photos" on the live map: takes the pins off so the route shows, until
+// "Hide photos" on the live map: takes the pins and the camp tents off so the route shows, until
 // it's tapped again, a photo is opened, or the page is opened anew.
 let photosHidden = false;
 function hidePhotos(hide) {
-  photosHidden = hide;
+  photosHidden = window.tracker.campsHidden = hide;
   if (hide) {
     showPhoto.token = (showPhoto.token || 0) + 1; // one still loading stays closed
     photoInfoWindow?.close();
+    window.tracker.closeCamp?.();
   }
+  (window.tracker.campObjs || []).forEach((o) => o.marker.setMap(hide ? null : window.tracker.map));
   (window.tracker.photoMarkers || []).forEach((m) => m.setMap(hide ? null : window.tracker.map));
   photosButton();
 }
 function photosButton() {
   const b = document.getElementById("btn-photos");
   if (!b) return;
+  if (photosHidden && !window.tracker.photos?.length) return hidePhotos(false); // no button left to bring the tents back
   b.hidden = !window.tracker.photos?.length;
   b.textContent = photosHidden ? "Show photos" : "Hide photos";
 }
