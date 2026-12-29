@@ -132,6 +132,7 @@ test("long press on a POI: Edit (full screen: name and file panel)", async ({ pa
   test.skip(info.project.name !== "phone", "phone only");
   await open(page);
   await page.locator("#btn-full").click();
+  await page.waitForTimeout(500); // the map recentres after going full screen: measure the pin after
   const pin = page.locator('#map .leaflet-marker-icon[title="Water stop"]');
   const b = await pin.boundingBox();
   await hold(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
