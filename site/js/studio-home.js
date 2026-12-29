@@ -454,8 +454,46 @@
   const miniBox = (svg, spec) => `<div class="minimap${spec.tall ? " tall" : ""}" data-minimap='${esc(JSON.stringify(spec))}'>${svg}</div>`;
 
   function ring(pct) {
-    const r = 30, c = 2 * Math.PI * r, on = Math.max(0, Math.min(1, pct)) * c;
-    return `<svg viewBox="0 0 76 76" role="img" aria-label="${Math.round(pct * 100)} percent of the ride's distance done"><circle cx="38" cy="38" r="${r}" fill="none" stroke="#26352f" stroke-width="8"/>${on > 0.5 ? `<circle cx="38" cy="38" r="${r}" fill="none" stroke="#ff6a2b" stroke-width="8" stroke-linecap="${pct >= 0.02 ? "round" : "butt"}" stroke-dasharray="${on.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/>` : ""}<text x="38" y="44" text-anchor="middle" fill="#eef0ea" font-size="17" font-weight="700" font-family="system-ui,sans-serif">${Math.round(pct * 100)}%</text></svg>`;
+    const r = 40, c = 2 * Math.PI * r, on = Math.max(0, Math.min(1, pct)) * c;
+    return `<svg viewBox="0 0 96 96" role="img" aria-label="${Math.round(pct * 100)} percent of the ride's distance done"><defs><linearGradient id="ring-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a2b"/><stop offset="1" stop-color="#ffb347"/></linearGradient></defs><circle cx="48" cy="48" r="${r}" fill="none" stroke="#26352f" stroke-width="10"/>${on > 0.5 ? `<circle cx="48" cy="48" r="${r}" fill="none" stroke="url(#ring-g)" stroke-width="10" stroke-linecap="${pct >= 0.02 ? "round" : "butt"}" stroke-dasharray="${on.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 48 48)"/>` : ""}<text x="48" y="56" text-anchor="middle" fill="#eef0ea" font-size="24" font-weight="700" font-family="Barlow Condensed,Arial Narrow,sans-serif">${Math.round(pct * 100)}%</text></svg>`;
+  }
+
+  // ---------- the ride's records and averages ----------
+  const ICON = {
+    peak: '<path d="M2.5 19.5 9.5 6l4 7.5 2-3.5 6 9.5z"/><path d="M7.4 10l2.1 1.8L11.7 10"/>',
+    far: '<circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="6" r="2.5"/><path d="M8 18h7a3.5 3.5 0 0 0 0-7H9a3 3 0 0 1 0-5h7"/>',
+    climb: '<path d="M3 19 9.5 12.5l3.5 3.5L21 8"/><path d="M15 7.5h6v6"/>',
+  };
+  const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+  const tile = (k, label, value, sub) => `<div class="rec ${k}">${icon(k)}<div class="k">${label}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
+
+  // Highest point ridden so far: {e, key}, or null without elevations.
+  // Smoothed like the profiles, so one bad GPS height doesn't win.
+  function highest() {
+    const pts = S.days.ridden, es = Geo.smoothElevations(pts.map((p) => ({ d: p.m, e: p.e })));
+    let best = null;
+    es.forEach((e, i) => { if (e != null && (!best || e > best.e)) best = { e, key: pts[i].key }; });
+    return best;
+  }
+
+  // days: [{key, meters, up}], the riding days so far. The records count all of
+  // them; the averages leave out openKey, a day that is still being ridden.
+  // name(key): what to call a day.
+  function recordsHtml(days, name, openKey) {
+    if (!days.length) return "";
+    const most = (f) => days.reduce((a, d) => (f(d) > f(a) ? d : a));
+    const high = highest(), far = most((d) => d.meters), climb = most((d) => d.up);
+    const tiles = [
+      high ? tile("peak", "Highest point", fmtE(high.e), name(high.key)) : "",
+      tile("far", "Longest day", fmtD(far.meters, true), name(far.key)),
+      high ? tile("climb", "Most climbing", fmtE(climb.up), name(climb.key)) : "",
+    ].filter(Boolean);
+    let h = `<div class="recs" data-n="${tiles.length}">${tiles.join("")}</div>`;
+    const full = days.filter((d) => d.key !== openKey), n = full.length;
+    const avg = (f) => full.reduce((x, d) => x + f(d), 0) / n;
+    h += `<div class="avg"><div class="avg-h"><b>Average day</b><span>${n ? `${n} riding day${n === 1 ? "" : "s"}${n < days.length ? ", not counting today yet" : ""}` : "Fills in when today's riding is done"}</span></div>`;
+    if (n) h += `<div class="avg-v"><div>${icon("far")}<div><b>${fmtD(avg((d) => d.meters), true)}</b><small>distance</small></div></div>${high ? `<div>${icon("climb")}<div><b>${fmtE(avg((d) => d.up))}</b><small>climbing</small></div></div>` : ""}</div>`;
+    return h + "</div>";
   }
 
   // Days as a calendar: a week per row, starting on the week start chosen in
@@ -776,11 +814,20 @@
     const cl = Geo.climbStats(S.days.ridden.map((p) => ({ d: p.m, e: p.e })));
     let c = `<a class="card ride" href="${mapLink()}"><div class="pic">${miniBox(ridePicture(R, live ? now : null), { fit: [0, R.totalM], parts: live && now > 0 ? [[0, now, "ridden"]] : [], dots: live ? [[0, "start"], [R.totalM, "end"], [now, "now"]] : [[0, "start"], [R.totalM, "end"]], tall: true })}</div><div class="body">`;
     c += `<div class="card-h"><h2>Ride at a glance</h2><span class="when"></span></div>`;
-    if (live) c += `<div class="tally"><b>${U.dist(ridden).toFixed(1)}</b><span> of ${fmtD(R.totalM)} ridden</span></div><div class="pair"><div><div class="k">Climbed</div><div class="v">↑ ${fmtE(cl.up)}</div></div><div><div class="k">Descended</div><div class="v">↓ ${fmtE(cl.down)}</div></div></div>`;
+    if (live) c += `<div class="hero">${ring(pct)}<div class="tally"><b>${U.dist(ridden).toFixed(1)}</b><span> of ${fmtD(R.totalM)} ridden</span><div class="ud"><span class="up">↑ ${fmtE(cl.up)}<small>climbed</small></span><span class="dn">↓ ${fmtE(cl.down)}<small>descended</small></span></div></div></div>`;
     else {
       const tot = { up: R.totUp, down: R.totDown };
       c += `<div class="tally"><b>${numD(R.totalM)}</b><span> ${U.distUnit()} planned${ride.startDate ? ` · ${keyLabel(ride.startDate)}` : ""}</span></div><div class="pair"><div><div class="k">Climb</div><div class="v">↑ ${fmtE(tot.up)}</div></div><div><div class="k">Descent</div><div class="v">↓ ${fmtE(tot.down)}</div></div></div>`;
       if (hasPlan(plan)) c += `<div class="note">${planText(plan)}</div>`;
+    }
+    if (live) {
+      const open = dayOver() ? null : todayKey;
+      const rode = S.days.filter((d) => d.meters > 2000).map((d) => ({ key: d.key, meters: d.meters, up: dayStats(d.key).up }));
+      const name = (k) => (k === todayKey ? "Today" : k >= startKey ? `Day ${keyDiff(k, startKey) + 1}` : keyLabel(k));
+      c += recordsHtml(rode, name, open);
+    } else if (R.hasEle) {
+      const top = R.pts.reduce((a, p) => (p.es != null && (!a || p.es > a.es) ? p : a), null);
+      if (top) c += `<div class="recs" data-n="1">${tile("peak", "Highest point", fmtE(top.es), `${U.distUnit() === "mi" ? "Mile" : "Km"} ${numD(top.m)}`)}</div>`;
     }
     // Days: done, rest days taken, today, and what's left by the plan.
     let whenTxt = "";
@@ -800,7 +847,7 @@
       const sub = live
         ? [`${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go`, leftAfterToday ? `About ${leftAfterToday} more riding day${leftAfterToday === 1 ? "" : "s"} after today${restLeft ? `, plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}` : restLeft ? `Plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : "Today is the last day!", `Finish around ${keyLabel(finishKey)}`]
         : [`${ridingTotal} riding day${ridingTotal === 1 ? "" : "s"}${restLeft ? ` + ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}`, ride.startDate ? `Finish around ${keyLabel(finishKey)}` : ""];
-      c += `<div class="ringrow">${ring(pct)}<div><b>${head}</b>${sub.filter(Boolean).map((x) => `<small>${x}</small>`).join("")}</div></div>`;
+      c += `<div class="daycount"><div><b>${head}</b>${sub.filter(Boolean).map((x) => `<small>${x}</small>`).join("")}</div></div>`;
       const tiles = [];
       done.forEach((x, i) => tiles.push(x === "ride" ? { cls: "done", label: i + 1, title: `Day ${i + 1}: ridden` } : { cls: "rest past", label: "R", sub: "rest", title: `Day ${i + 1}: rest day` }));
       if (live) tiles.push({ cls: "today", label: dayNum, sub: "today", title: `Day ${dayNum}: today` });
@@ -814,7 +861,7 @@
         if (dOnly && cOnly) c += `<div class="note">${dOnly >= cOnly ? "Distance" : "Climbing"} sets the pace on this route: ${fmtD(R.totalM)} at up to ${fmtD(plan.dist[1])} a day takes ${dOnly} day${dOnly === 1 ? "" : "s"}, while ${fmtE(R.totUp)} at up to ${fmtE10(plan.climb[1])} a day would take ${cOnly}.</div>`;
       }
     } else {
-      c += `<div class="ringrow">${ring(pct)}<div><b>${live ? `Day ${dayNum}` : "Not started"}</b><small>${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go</small><small>Set a daily plan in Base Camp for a finish date</small></div></div>`;
+      c += `<div class="daycount"><div><b>${live ? `Day ${dayNum}` : "Not started"}</b><small>${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go</small><small>Set a daily plan in Base Camp for a finish date</small></div></div>`;
     }
     if (live) {
       const lp = S.last ? Date.parse(S.last.properties.timestamp) : null;
@@ -857,8 +904,6 @@
     list += "</section>";
     const ridden = stats.reduce((x, s) => x + s.meters, 0);
     const cl = Geo.climbStats(S.days.ridden.map((p) => ({ d: p.m, e: p.e })));
-    const longest = stats.reduce((a, s) => (s.meters > (a?.meters || 0) ? s : a), null);
-    const climby = stats.reduce((a, s) => (s.up > (a?.up || 0) ? s : a), null);
     const first = stats[0]?.d.key, last = stats[stats.length - 1]?.d.key;
     const dayCols = S.days.filter((d) => d.ranges?.length).map((d) => d.color);
     const dayParts = [];
@@ -867,7 +912,7 @@
     c += `<div class="card-h"><h2>The whole ride</h2><span class="when">${first ? `${keyLabel(first).replace(/^\w+, /, "")}–${keyLabel(last).replace(/^\w+, /, "")}` : ""}</span></div>`;
     c += `<div class="tally"><b>${numD(ridden)}</b><span> ${U.distUnit()} in ${stats.length} riding day${stats.length === 1 ? "" : "s"}${span > stats.length ? ` (${span - stats.length} rest)` : ""}</span></div>`;
     c += `<div class="pair"><div><div class="k">Climbed</div><div class="v">↑ ${fmtE(cl.up)}</div></div><div><div class="k">Descended</div><div class="v">↓ ${fmtE(cl.down)}</div></div></div>`;
-    if (longest) c += `<div class="note">Longest day ${fmtD(longest.meters, true)} (Day ${longest.n})${climby ? ` · biggest climb ${fmtE(climby.up)} (Day ${climby.n})` : ""}</div>`;
+c += recordsHtml(stats.map((x) => ({ key: x.d.key, meters: x.meters, up: x.up })), (k) => `Day ${keyDiff(k, k0) + 1}`, null);
     c += "</div></a>";
     $("cards").innerHTML = list + c + `<div id="needs"></div>`;
   }

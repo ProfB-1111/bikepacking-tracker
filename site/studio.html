@@ -73,10 +73,39 @@
   .pair > div { padding: 10px 12px; border-radius: 10px; background: #172822; }
   .pair .k { font-size: 12px; color: var(--muted); }
   .pair .v { font-size: 19px; font-weight: 700; white-space: nowrap; }
-  .ringrow { display: flex; align-items: center; gap: 14px; }
-  .ringrow svg { width: 76px; flex: 0 0 76px; }
-  .ringrow b { display: block; font: 700 26px/1.05 var(--cond); }
-  .ringrow small { display: block; font-size: 13px; color: var(--soft); }
+  .hero { display: flex; align-items: center; gap: 16px; }
+  .hero > svg { width: 96px; flex: 0 0 96px; }
+  .hero .tally { flex: 1; }
+  .hero .tally > b { font-size: 46px; line-height: 0.95; }
+  .ud { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 16px; font-weight: 700; }
+  .ud span { color: var(--text); white-space: nowrap; }
+  .ud small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .recs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .rec { --c: var(--orange); padding: 10px 6px 9px; border-radius: 12px; text-align: center; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 20%, #14221d), #14221d 75%); border: 1px solid color-mix(in srgb, var(--c) 38%, #14221d); }
+  .rec.peak { --c: #7cc7ff; }
+  .rec.climb { --c: var(--amber); }
+  .ic { width: 24px; height: 24px; fill: none; stroke: var(--c, var(--soft)); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .rec .ic { margin: 0 auto 4px; }
+  .rec .k { font-size: 12px; line-height: 1.25; color: var(--soft); }
+  .rec .v { font: 700 25px/1.15 var(--cond); white-space: nowrap; }
+  .rec .s { font-size: 12px; line-height: 1.25; color: var(--muted); }
+  .recs[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+  .recs[data-n="1"] .rec { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .recs[data-n="1"] .ic { margin: 0; flex: 0 0 24px; }
+  .recs[data-n="1"] .k { font-size: 14px; }
+  .recs[data-n="1"] .s { margin-left: auto; }
+  .avg { padding: 10px 12px; border-radius: 12px; background: #172822; display: flex; flex-direction: column; gap: 6px; }
+  .avg-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }
+  .avg-h span { font-size: 12px; color: var(--muted); }
+  .avg-v { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .avg-v > div { display: flex; align-items: center; gap: 8px; }
+  .avg-v .ic { --c: var(--orange); flex: 0 0 24px; }
+  .avg-v > div + div .ic { --c: var(--amber); }
+  .avg-v b { display: block; font: 700 25px/1.15 var(--cond); white-space: nowrap; }
+  .avg-v small { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
+  .daycount { padding-top: 12px; border-top: 1px solid #22332c; }
+  .daycount b { display: block; font: 700 26px/1.05 var(--cond); }
+  .daycount small { display: block; font-size: 13px; color: var(--soft); }
   .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
   .strip div { height: 40px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 1px solid #36454c; color: var(--soft); }
   .strip .done { background: var(--orange); border-color: var(--orange); color: #1a0f08; }
@@ -146,9 +175,9 @@
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612160407"></script>
-<script src="js/studio-home.js?v=202612290630"></script>
+<script src="js/studio-home.js?v=202612290830"></script>
 <script src="js/app.js?v=202612290630"></script>
-<script src="js/qtip.js?v=202612221737"></script>
+<script src="js/qtip.js?v=202612290830"></script>
 <script src="js/feedback-button.js?v=202612261745"></script>
 </body>
 </html>
