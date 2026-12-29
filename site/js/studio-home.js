@@ -522,7 +522,7 @@
     const head = `<div class="strip-head" aria-hidden="true">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div>`;
     const row = cells.slice(first * 7, (last + 1) * 7);
     while (row.length % 7) row.push(null);
-    const face = (t) => (t.rode ? `<i>${t.rode.n}</i><b>${t.rode.d}</b>${t.rode.up != null ? `<em>↑${t.rode.up}</em>` : ""}` : `<span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}`);
+    const face = (t) => (t.rode ? `<i>${t.rode.n}</i><b>${t.rode.d} ${U.distUnit()}</b>${t.rode.up != null ? `<em>↑${t.rode.up}</em>` : ""}` : `<span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}`);
     const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}">${face(t)}</button>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}>${face(t)}</div>` : `<div class="blank"></div>`)).join("");
     return `${head}<div class="strip" role="${tiles.some((t) => t.tap) ? "group" : "img"}" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
   }
