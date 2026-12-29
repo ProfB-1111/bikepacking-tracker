@@ -1,7 +1,7 @@
 // The service workers: Studio home and the planner keep working with no signal;
 // other pages fall back to offline.html.
-import { test, expect, expectClean, SITE, KIT } from "../lib/site.mjs";
-import { seedRide } from "../lib/seed.mjs";
+import { test, expect, expectClean, SITE, KIT, mock } from "../lib/site.mjs";
+import { seedRide, geo } from "../lib/seed.mjs";
 import { NORMAL_FAILS as BASE_FAILS, TRACKER_KNOWN } from "../lib/expected.mjs";
 const NORMAL_FAILS = KIT ? BASE_FAILS : [...BASE_FAILS, ...TRACKER_KNOWN];
 import fs from "node:fs";
@@ -54,6 +54,25 @@ test.describe("rider", () => {
     await expect(page.locator("#net")).toContainText(/offline|saved|no signal/i);
     await network(true);
   });
+
+  // The phone is where a loop starts and ends; the ride so far says which it is.
+  for (const [name, share, pct] of [["just setting off", 0, "0%"], ["riding the last of it", 0.8, "100%"]])
+    test(`Studio home: no signal at a loop's start and finish, ${name}`, async ({ page, network, context }) => {
+      const loop = Array.from({ length: 121 }, (_, i) => { const a = (i / 120) * 2 * Math.PI; return [+(-72.7 + 0.12 * Math.sin(a)).toFixed(5), +(44.2 + 0.086 * (1 - Math.cos(a))).toFixed(5), 400]; });
+      const ride = await seedRide({ kind: "live", pings: false });
+      await mock.admin("PUT", `/admin/rides/${ride.id}/routes/main?name=Main%20route&role=main&file=main.gpx`, geo(loop));
+      const n = Math.round(120 * share) + 1;
+      await mock.pings(loop.slice(0, n).map((c, i) => ({ t: new Date(Date.now() - (n - i) * 60e3).toISOString(), lon: c[0], lat: c[1] })));
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation({ longitude: loop[0][0], latitude: loop[0][1] });
+      await page.goto(SITE + "studio.html");
+      await expect(page.locator("#cards")).toContainText("Ride at a glance");
+      await swReady(page);
+      await network(false);
+      await page.reload();
+      await expect(page.locator(".hero svg text").first()).toHaveText(pct);
+      await network(true);
+    });
 
   test("Studio home: reloads by itself when the signal comes back", async ({ page, network }) => {
     test.setTimeout(60_000);
