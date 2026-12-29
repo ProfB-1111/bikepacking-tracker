@@ -11,6 +11,9 @@ test("live ride: status, track and route drawn, elevation profile", async ({ pag
   await expect(page.locator("#ride-select")).toContainText(`${ride.name} (live)`);
   // Route and pings drawn on the map (free maps: Leaflet SVG lines in their own panes).
   await expect.poll(() => page.locator("#map svg path").count()).toBeGreaterThan(2);
+  // The map opens on the rider, showing more or less with the time of day: ask for it all.
+  await page.waitForTimeout(700);
+  await page.locator("#btn-fit-route").click();
   await expect(page.locator("#profile-stats")).toContainText(/22 mi/);
   await expect(page.locator("#weather-pill")).toContainText("°");
   expectClean(log, { allowFailed: NORMAL_FAILS });

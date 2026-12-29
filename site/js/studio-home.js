@@ -958,9 +958,11 @@
     const [at, maps] = await Promise.all([get(`${API}/admin/autotrack`, auth), get(`${API}/admin/build-maps?repo=${encodeURIComponent(repo)}`, auth)]);
     const mine = null, latest = null;
     const items = [];
+    // Straight to the ride's "Days and recorded tracks" in Base Camp, which adds them.
+    const addTo = (list) => { const id = list.find((x) => x.ride)?.ride || S.ride?.id; return id ? `admin.html?to=tracks#ride=${encodeURIComponent(id)}` : "admin.html"; };
     if (at) Object.values(at).forEach((s) => {
       const n = (s.pending || []).length;
-      if (n) items.push([`${n} recorded ${n === 1 ? "ride" : "rides"} from ${s.label} waiting to be added`, "Open Base Camp ›", "admin.html"]);
+      if (n) items.push([`${n} recorded ${n === 1 ? "ride" : "rides"} from ${s.label} waiting to be added`, n === 1 ? "Add it ›" : "Add them ›", addTo(s.pending)]);
       if (s.error && s.connected !== false) items.push([`${s.label}: ${s.error}`, "How to fix ›", "guide/recorded-tracks.html"]);
     });
     const newer = (x, y) => { const a = String(x).split(".").map(Number), b = String(y).split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };

@@ -119,11 +119,19 @@
         // From the Workshop: straight to the ride editor (or a blank one).
         const want = /^#ride=([a-z0-9-]+)$/.exec(location.hash);
         if (fromWorkshop && want) return openRide(want[1]);
+        if (toTracks && want) return openTracks(want[1]);
         if (fromWorkshop && location.hash === "#new") return openNewRide();
         return openList();
       } catch (e) { $("login-msg").textContent = e.message; }
     }
     show("login");
+  }
+
+  // From Studio's "Needs you": the ride's recorded tracks, where waiting rides are added.
+  const toTracks = new URLSearchParams(location.search).get("to") === "tracks";
+  async function openTracks(id) {
+    await openRide(id);
+    $("tracks").scrollIntoView({ block: "start" });
   }
 
   $("login-form").addEventListener("submit", async (e) => {
@@ -138,7 +146,8 @@
       store.set("admin.api", state.api);
       store.set("admin.pw", state.pw);
       msg.textContent = "";
-      openList();
+      const want = toTracks && /^#ride=([a-z0-9-]+)$/.exec(location.hash);
+      if (want) await openTracks(want[1]); else openList();
       atOnOpen();
     } catch (err) {
       msg.className = "hint bad";

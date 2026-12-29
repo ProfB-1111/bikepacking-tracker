@@ -542,8 +542,7 @@ function clearPhotoMarkers() {
 
 function showPhoto(photo) {
   if (!photoInfoWindow) {
-    const w = Math.min(420, Math.round(window.innerWidth * 0.86));
-    photoInfoWindow = new google.maps.InfoWindow({ maxWidth: w });
+    photoInfoWindow = new google.maps.InfoWindow({ maxWidth: 420 });
   }
   const content = buildInfoWindowContent(photo);
   // Fit the photo inside the map so the pop-up never needs a scroll bar.
@@ -565,13 +564,17 @@ function showPhoto(photo) {
 
 function openPhotoWindow(photo, content) {
   // Shrink the pop-up to the photo's width, so a tall photo isn't framed by
-  // white space (the ‹ › buttons and gaps take 68 px; text needs 240 px).
+  // white space (the ‹ › buttons and gaps take 68 px beside it; text needs 240 px).
   const im = content.querySelector(".photo-stage img");
   if (im && im.naturalWidth && im.naturalHeight) {
-    const maxW = Math.min(400, window.innerWidth * 0.8);
+    // Google keeps a pop-up's content 138 px narrower than the map; anything
+    // wider is cut off (the › button was). On a phone the ‹ › sit on the photo.
+    const maxW = Math.min(400, (document.getElementById("map")?.clientWidth || window.innerWidth) - 140);
+    const sides = maxW < 340 ? 0 : 68;
+    content.classList.toggle("tight", !sides);
     const ph = parseFloat(content.style.getPropertyValue("--ph")) || 500;
-    const shown = im.naturalWidth * Math.min(1, ph / im.naturalHeight, (maxW - 68) / im.naturalWidth);
-    content.style.width = `${Math.round(Math.max(240, shown + 68))}px`;
+    const shown = im.naturalWidth * Math.min(1, ph / im.naturalHeight, (maxW - sides) / im.naturalWidth);
+    content.style.width = `${Math.round(Math.min(maxW, Math.max(240, shown + sides)))}px`;
   }
   photoInfoWindow.setContent(content);
   photoInfoWindow.open({ map: window.tracker.map, anchor: photo._marker });
