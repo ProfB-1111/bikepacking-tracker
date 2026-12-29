@@ -551,7 +551,27 @@ function clearPhotoMarkers() {
   window.tracker.photoMarkers = [];
 }
 
+// "Hide photos" on the live map: takes the pins off so the route shows, until
+// it's tapped again, a photo is opened, or the page is opened anew.
+let photosHidden = false;
+function hidePhotos(hide) {
+  photosHidden = hide;
+  if (hide) {
+    showPhoto.token = (showPhoto.token || 0) + 1; // one still loading stays closed
+    photoInfoWindow?.close();
+  }
+  (window.tracker.photoMarkers || []).forEach((m) => m.setMap(hide ? null : window.tracker.map));
+  photosButton();
+}
+function photosButton() {
+  const b = document.getElementById("btn-photos");
+  if (!b) return;
+  b.hidden = !window.tracker.photos?.length;
+  b.textContent = photosHidden ? "Show photos" : "Hide photos";
+}
+
 function showPhoto(photo) {
+  if (photosHidden) hidePhotos(false); // the pop-up hangs on the photo's pin
   if (!photoInfoWindow) {
     photoInfoWindow = new google.maps.InfoWindow({ maxWidth: 420 });
   }
@@ -606,7 +626,7 @@ function renderPhotoMarkers() {
   window.tracker.photoMarkers = (window.tracker.photos || []).map((photo) => {
     const marker = new google.maps.Marker({
       position: { lat: photo.lat, lng: photo.lng },
-      map: window.tracker.map,
+      map: photosHidden ? null : window.tracker.map,
       title: `${dayLabel(photo.dayKey)} ${photoTimeLabel(photo)}`,
       zIndex: 20,
       opacity: !focus || photo.dayKey === focus ? 1 : 0.45,
@@ -674,6 +694,7 @@ function renderPhotoList(photos) {
 function renderPhotos() {
   if (!window.tracker.photos) return;
   renderPhotoMarkers();
+  photosButton();
   const focus = window.tracker.currentDayKey, seq = photoSequence(), n = seq.length, all = window.tracker.photos.length;
   renderPhotoList(focus ? seq : []);
   if (!all) return photoNote(window.tracker.photoError || (ridePhotoFolderId() ? "No photos yet." : ""));
@@ -734,3 +755,13 @@ async function initPhotos() {
 document.addEventListener("tracker:data-loaded", initPhotos);
 document.addEventListener("tracker:track-updated", initPhotos); // new pings may place new photos
 document.addEventListener("tracker:day-selected", renderPhotos);
+document.getElementById("btn-photos")?.addEventListener("click", () => hidePhotos(!photosHidden));
+{
+  // The installed app comes back as it was left: after half an hour that
+  // counts as opening the map again.
+  let left = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) left = Date.now();
+    else if (photosHidden && left && Date.now() - left > 30 * 60 * 1000) hidePhotos(false);
+  });
+}
