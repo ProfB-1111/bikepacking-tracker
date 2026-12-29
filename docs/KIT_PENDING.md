@@ -11,6 +11,6 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 - Bottom tabs light up as soon as they're tapped, before the page loads (ride-studio issue 39). Files: `site/js/app.js`, its `?v=` tag on every page, `site/sw-app.js` cache name.
 - Photo album opens on the newest photo (all days; one picked day still opens at its start) (issue 35). Files: `site/js/album-page.js`, `?v=` tag.
-- Photo pop-up on phones: never wider than Google allows, so both arrows show; they sit on the photo's edges there (issue 38). Files: `site/js/photos.js`, `site/css/style.css`, `?v=` tags. Check the kit's free map pop-up too.
+- Photo pop-up on the live map: sized from the map on the screen so Google never cuts it off; two named buttons under the photo, "Backward in time" and "Forward in time"; when it was taken sits in the pop-up's top row (issues 38 and 43). Files: `site/js/photos.js`, `site/css/style.css`, `?v=` tags. Check the kit's free map pop-up too.
 - "Needs you": a waiting ride links to its "Days and recorded tracks" in Base Camp, as "Add it" (issue 36). Files: `site/js/studio-home.js`, `site/js/admin.js`, `site/admin.html`, `?v=` tags.
 - Planner: the bar between map and profile leaves both as they are, zoomed or moved; only straight after Fit A–B is A–B kept framed. Full screen and turning the phone keep the profile's zoom too. Files: `site/plan/plan.js`, `site/plan/sw.js`, `?v=` tag.
