@@ -330,9 +330,120 @@ window.tracker = { ride: null, trail: [], trackData: null };
     $("pf-stats").textContent = `here: ${Units.fmtDist(near.m - m0)} into the day · ${Units.fmtElev(near.e)}`;
   }
 
+  // ---------- the bar between the photo and the map + profile ----------
+  // Phone: up and down; the map gives up its room first, then the profile, down
+  // to nothing but the photo. Computer: left and right. Each keeps its own size
+  // on this device; double-tap goes back to the page's own.
+  function initSplit() {
+    const bar = $("asplit"), lay = document.querySelector(".alayout"), stage = $("stage");
+    const body = $("wbody"), where = document.querySelector(".where"), viewer = document.querySelector(".viewer"), prof = document.querySelector(".profile");
+    const MIN_PHOTO = 120, MIN_MAP = 60, MIN_SIDE = 260;
+    const wideQ = matchMedia("(min-width: 900px)");
+    const wide = () => wideQ.matches;
+    const key = () => (wide() ? "album.split.wide" : "album.split");
+    const box = (el) => el.getBoundingClientRect();
+    // The size of map + profile: its width on a computer, its height on a phone.
+    const size = () => (wide() ? box(where).width : box(body).height);
+    const room = () => (wide() ? box(where).width + box(viewer).width : box(body).height + box(stage).height);
+    let share = null; // map + profile's share of the room; null = the page's own sizes
+    const load = () => {
+      share = null;
+      try { const v = parseFloat(localStorage.getItem(key())); if (v >= 0 && v < 1) share = v; } catch (e) { /* fine */ }
+    };
+    const set = (px) => {
+      const t = room();
+      const max = Math.max(0, t - (wide() ? 400 : MIN_PHOTO));
+      px = Math.min(max, Math.max(wide() ? MIN_SIDE : 0, px));
+      lay.style.setProperty("--al-where", `${Math.round(px)}px`);
+      lay.classList.add("sized");
+    };
+    // Phone: never leave half a profile or a sliver of map.
+    const settle = () => {
+      if (wide()) return;
+      const p = box(prof).height, s = size();
+      if (s < p / 2) set(0);
+      else if (s < p + MIN_MAP / 2) set(p);
+      else if (s < p + MIN_MAP) set(p + MIN_MAP);
+    };
+    const apply = () => {
+      lay.classList.remove("sized");
+      lay.style.removeProperty("--al-where");
+      if (share == null) return;
+      set(room() * share);
+      settle();
+    };
+    const save = () => {
+      share = size() / room();
+      try { localStorage.setItem(key(), share.toFixed(3)); } catch (e) { /* fine */ }
+    };
+    // The map keeps its middle; one that was put away comes back on the photo.
+    const mapNow = () => ({ c: A.map?.getCenter?.(), gone: $("map").clientHeight < 1 });
+    const mapAfter = (was) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!A.map || $("map").clientHeight < 1) return;
+      if (was.gone && A.seq[A.i]) followOnMap(A.seq[A.i]);
+      else if (was.c) A.map.setCenter(was.c);
+    }));
+    // The free map (Leaflet) has to be told its new size; Google sees it itself.
+    new ResizeObserver(() => A.map?.l?.invalidateSize?.({ animate: false })).observe($("map"));
+    let drag = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add("drag");
+      drag = { at: wide() ? e.clientX : e.clientY, size: size(), map: mapNow(), moved: false };
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const d = (wide() ? e.clientX : e.clientY) - drag.at;
+      if (!drag.moved && Math.abs(d) < 3) return;
+      drag.moved = true;
+      set(drag.size - d);
+    });
+    const end = () => {
+      if (!drag) return;
+      const was = drag;
+      drag = null;
+      bar.classList.remove("drag");
+      if (!was.moved) return; // only a tap
+      settle();
+      save();
+      mapAfter(was.map);
+    };
+    bar.addEventListener("pointerup", end);
+    bar.addEventListener("pointercancel", end);
+    bar.addEventListener("keydown", (e) => {
+      const d = (wide() ? { ArrowLeft: 24, ArrowRight: -24 } : { ArrowUp: 24, ArrowDown: -24, PageUp: 96, PageDown: -96 })[e.key];
+      if (!d) return;
+      e.preventDefault();
+      e.stopPropagation(); // ← → would step the photos
+      const was = mapNow();
+      set(size() + d);
+      save();
+      mapAfter(was);
+    });
+    bar.addEventListener("dblclick", () => {
+      const was = mapNow();
+      try { localStorage.removeItem(key()); } catch (e) { /* fine */ }
+      share = null;
+      apply();
+      mapAfter(was);
+    });
+    const mode = () => { bar.setAttribute("aria-orientation", wide() ? "vertical" : "horizontal"); load(); apply(); };
+    wideQ.addEventListener("change", mode);
+    // Turning the phone, or the tab bar, Feedback button or captions arriving:
+    // same share again.
+    let rz = 0;
+    const again = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!drag) apply(); }); };
+    const ro = new ResizeObserver(again);
+    [lay, document.querySelector(".nav"), prof].forEach((el) => ro.observe(el));
+    mode();
+  }
+
   // ---------- start ----------
 
   document.addEventListener("DOMContentLoaded", () => {
+    initSplit();
     $("prev").addEventListener("click", () => step(-1));
     $("next").addEventListener("click", () => step(1));
     document.addEventListener("keydown", (e) => {
