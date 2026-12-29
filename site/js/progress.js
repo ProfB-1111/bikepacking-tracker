@@ -190,7 +190,10 @@
       const metres = dist(proj(a.geometry.coordinates), proj(b.geometry.coordinates));
       const fromT = Date.parse(a.properties.timestamp), toT = Date.parse(b.properties.timestamp);
       const hours = Math.max(1e-6, (toT - fromT) / 3.6e6);
-      const off = /turned off/i.test(a.properties.event || "");
+      // Tracking off, going by the last ping before the jump: a recorded track
+      // often runs on a little after it, so a itself can be a recorded point.
+      const lastPing = pings.filter((p) => Date.parse(p.properties.timestamp) <= fromT).pop();
+      const off = /turned off/i.test(lastPing?.properties.event || "");
       if (metres >= TELEPORT_MIN_M && (off || hours > TELEPORT_GAP_H || metres / 1000 / hours > TELEPORT_KMH)) {
         days.teleports.push({
           from: a.geometry.coordinates, to: b.geometry.coordinates, meters: metres, m: rideM.get(b) ?? 0,
