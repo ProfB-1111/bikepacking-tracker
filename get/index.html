@@ -58,7 +58,8 @@ h2 { font-size: clamp(32px, 4.5vw, 44px); margin: 0 0 6px; font-weight: 700; }
 .hero { padding-bottom: clamp(28px, 5vw, 64px); }
 .brand { font: 700 24px/1 "Barlow Condensed", "Arial Narrow", sans-serif; color: var(--route); margin: 0 0 10px; }
 .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
-.say .free { margin: 14px 0 0; }
+.say .free { margin: 8px 0 0; }
+.say .free + .btn { margin-top: 18px; }
 .phone { display: block; height: auto; border-radius: 26px; border: 6px solid #05090a; outline: 1px solid #3d5047; background: #05090a; }
 .stage { position: relative; padding: 0 0 48px 17%; }
 .stage .screen { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #3d5047; }
@@ -145,11 +146,10 @@ dialog.zoom img { width: 100%; height: 100%; object-fit: contain; display: block
       <p class="brand">Ride Studio</p>
       <h1>Bring everyone along for the ride.</h1>
       <p class="lede">Family and friends follow your bikepacking trip on a live map: where you are, how each day went, and your photos where you took them.</p>
-      <div class="ctas">
-        <a class="btn go" href="https://profb-1111.github.io/bikepacking-tracker/site/?ride=pc-to-prineville-jul-2026-167i" target="_blank" rel="noopener">See the map from a finished ride</a>
-        <a class="btn alt" href="../site/guide/">Get your own, free</a>
-      </div>
-      <p class="free">It's one of Evan's own rides. Nothing to install.<br>Ride Studio works with Garmin inReach, or SPOT (beta).</p>
+      <a class="btn go" href="https://profb-1111.github.io/bikepacking-tracker/site/?ride=pc-to-prineville-jul-2026-167i" target="_blank" rel="noopener">See the map from a finished ride</a>
+      <p class="free">One of Evan's own rides. Nothing to install.</p>
+      <a class="btn alt" href="../site/guide/">Get your own, free</a>
+      <p class="free">Works with Garmin inReach, or SPOT (beta).</p>
     </div>
     <div class="stage">
       <img class="screen" src="shots/see-computer.jpg" width="1600" height="1000" alt="The same live map on a computer, with the ride's numbers beside it.">
