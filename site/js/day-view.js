@@ -96,6 +96,7 @@ const CAMP_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"
 const CAMP_URL = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(CAMP_SVG)}`;
 const CAMP_STAY_M = 300; // later pings this close still count as "at camp"
 let campWindow = null;
+window.tracker.closeCamp = () => campWindow?.close();
 
 function campsOf(days) {
   const out = [];
@@ -144,7 +145,7 @@ function drawCamps(map) {
     const [lon, lat] = c.ping.geometry.coordinates;
     const marker = new google.maps.Marker({
       position: { lat, lng: lon },
-      map,
+      map: window.tracker.campsHidden ? null : map, // "Hide photos" (photos.js)
       zIndex: 17,
       title: `Camp, night ${c.night}`,
       icon: { url: CAMP_URL, scaledSize: new google.maps.Size(30, 30), anchor: new google.maps.Point(15, 15) },
