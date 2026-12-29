@@ -522,7 +522,8 @@
     const head = `<div class="strip-head" aria-hidden="true">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div>`;
     const row = cells.slice(first * 7, (last + 1) * 7);
     while (row.length % 7) row.push(null);
-    const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}"><span>${t.label}</span><small>${t.sub}</small></button>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}><span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}</div>` : `<div class="blank"></div>`)).join("");
+    const face = (t) => (t.rode ? `<i>${t.rode.n}</i><b>${t.rode.d}</b>${t.rode.up != null ? `<em>↑${t.rode.up}</em>` : ""}` : `<span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}`);
+    const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}">${face(t)}</button>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}>${face(t)}</div>` : `<div class="blank"></div>`)).join("");
     return `${head}<div class="strip" role="${tiles.some((t) => t.tap) ? "group" : "img"}" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
   }
 
@@ -858,12 +859,19 @@
         : [`${ridingTotal} riding day${ridingTotal === 1 ? "" : "s"}${restLeft ? ` + ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}`, ride.startDate ? `Finish around ${keyLabel(finishKey)}` : ""];
       c += `<div class="daycount"><div><b>${head}</b>${sub.filter(Boolean).map((x) => `<small>${x}</small>`).join("")}</div></div>`;
       const tiles = [];
-      done.forEach((x, i) => tiles.push(x === "ride" ? { cls: "done", label: i + 1, title: `Day ${i + 1}: ridden` } : { cls: "rest past", label: "R", sub: "rest", title: `Day ${i + 1}: rest day` }));
-      if (live) tiles.push({ cls: `today${rest ? " rest" : ""}`, label: rest ? "R" : dayNum, sub: "today", title: `Day ${dayNum}: today${rest ? ", rest day" : ""}`, tap: true });
+      // A ridden day's square: day number, distance, climbing (units in the title and the line below).
+      const ridden = (key, n, word) => {
+        const s = dayStats(key), up = S.days.ridden.some((p) => p.key === key && p.e != null);
+        return { rode: { n, d: numD(s.meters), up: up ? Math.round(U.elev(s.up)).toLocaleString("en-US") : null }, title: `Day ${n}: ${word ? `${word}, ` : ""}${fmtD(s.meters, true)}${up ? `, ${fmtE(s.up)} climbed` : ""}` };
+      };
+      done.forEach((x, i) => tiles.push(x === "ride" ? { cls: "done rode", ...ridden(keyAdd(startKey, i), i + 1) } : { cls: "rest past", label: "R", sub: "rest", title: `Day ${i + 1}: rest day` }));
+      if (live && dayStats(todayKey).meters > window.Progress.RIDING_DAY_M) tiles.push({ cls: "today rode", ...ridden(todayKey, dayNum, "today"), tap: true });
+      else if (live) tiles.push({ cls: `today${rest ? " rest" : ""}`, label: rest ? "R" : dayNum, sub: "today", title: `Day ${dayNum}: today${rest ? ", rest day" : ""}`, tap: true });
       // The calendar grows a day at a time: days so far and today, no future tiles.
       const firstKey = live ? startKey : ride.startDate || null;
       if (firstKey) tiles.forEach((t, i) => (t.title = `${t.title}, ${keyLabel(keyAdd(firstKey, i))}`));
       if (live) c += strip(tiles, done.length, firstKey);
+      if (tiles.some((x) => x.rode)) c += `<div class="strip-key">Each day: ${U.distUnit() === "mi" ? "miles" : "km"} ridden${tiles.some((x) => x.rode?.up != null) ? `, <span>↑ ${U.elevUnit() === "ft" ? "feet" : "metres"} climbed</span>` : ""}</div>`;
       if (live) c += `<div class="note">From your plan and ${restPerWeek} rest day${restPerWeek === 1 ? "" : "s"} a week. Resting today? Tap today's square.</div>`;
       else {
         const dOnly = plan.dist?.[1] ? Math.ceil(R.totalM / plan.dist[1]) : 0, cOnly = plan.climb?.[1] && R.hasEle ? Math.ceil(R.totUp / plan.climb[1]) : 0;
