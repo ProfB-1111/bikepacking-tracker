@@ -2,8 +2,9 @@
 // code changes, and a bad update puts the old version back by itself.
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +70,7 @@ async function pretendCloudflare(faults = {}) {
   s.run = (cmd, file = WORKER, more = {}) => new Promise((done) => execFile(process.execPath, [SCRIPT, cmd, file], {
     env: { PATH: process.env.PATH, CLOUDFLARE_API_BASE: base, WORKER_URL: `${base}/site`, WORKER_NAME: "my-worker", CLOUDFLARE_API_TOKEN: " good-key\n", CLOUDFLARE_ACCOUNT_ID: "acc", UPDATE_WORKER_PAUSE_MS: "5", ...more },
   }, (err, out, errOut) => done({ ok: !err, out: out + errOut })));
+  s.base = base;
   s.close = () => server.close();
   return s;
 }
@@ -130,4 +132,40 @@ test("code Cloudflare refuses, a bad key, no key, half a file: nothing changes",
   r = await cloud.run("put", half);
   expect(r.out).toContain("doesn't look like a whole Worker");
   expect(cloud.live).toBe("v1");
+});
+
+// The kit keeps the workflow's steps in a script, so a Web Update can change them.
+test("kit: update, undo and check, in a copy of the repo", async () => {
+  const KIT_REPO = process.env.RS_REPO;
+  test.skip(!KIT_REPO || !existsSync(join(KIT_REPO, "scripts/update-worker.sh")), "kit only");
+  const cloud = await pretendCloudflare();
+  const dir = await mkdtemp(join(tmpdir(), "kit-copy-"));
+  const git = (...a) => execFileSync("git", ["-C", join(dir, "copy"), ...a], { encoding: "utf8" });
+  execFileSync("git", ["init", "-q", "--bare", join(dir, "origin")]);
+  for (const f of ["scripts", "worker", "site"]) await mkdir(join(dir, "copy", f), { recursive: true });
+  for (const f of ["scripts/update-worker.sh", "scripts/update-worker.mjs", "worker/worker.js"]) await copyFile(join(KIT_REPO, f), join(dir, "copy", f));
+  await writeFile(join(dir, "copy/site/settings.js"), `window.S = {\n  workerUrl: "${cloud.base}/site",\n};\n`);
+  git("init", "-q", "-b", "main"); git("remote", "add", "origin", join(dir, "origin"));
+  const run = (what, more = {}) => new Promise((done) => execFile("bash", ["scripts/update-worker.sh", what], {
+    cwd: join(dir, "copy"),
+    env: { PATH: process.env.PATH, HOME: dir, CLOUDFLARE_API_BASE: cloud.base, WORKER_NAME: "my-worker", CLOUDFLARE_API_TOKEN: "good-key", CLOUDFLARE_ACCOUNT_ID: "acc", UPDATE_WORKER_PAUSE_MS: "5", ...more },
+  }, (err, out, errOut) => done({ ok: !err, out: out + errOut })));
+  const live = () => cloud.versions[cloud.live].code;
+  const fresh = await readFile(join(KIT_REPO, "worker/worker.js"), "utf8");
+  const older = cloud.versions.v1.code = `// an older version\n${fresh}`;
+
+  expect(await run("Undo the last update")).toMatchObject({ ok: false, out: expect.stringContaining("no earlier update") });
+  expect(await run("Only check, change nothing")).toMatchObject({ ok: true });
+  expect(live()).toBe(older);
+  expect(await run("Update the Worker", { CLOUDFLARE_API_TOKEN: "bad" })).toMatchObject({ ok: false });
+  expect(live()).toBe(older);
+  expect(await run("Update the Worker", { WORKER_NAME: "" })).toMatchObject({ ok: false, out: expect.stringContaining("WORKER_NAME") });
+  expect(await run("Update the Worker")).toMatchObject({ ok: true });
+  expect(live()).toBe(fresh);
+  expect(await run("Update the Worker")).toMatchObject({ ok: true }); // again: Undo still has the older code
+  const undo = await run("Undo the last update");
+  expect(undo.out).toContain("✅");
+  expect(live()).toBe(older);
+  cloud.close();
+  await rm(dir, { recursive: true });
 });
