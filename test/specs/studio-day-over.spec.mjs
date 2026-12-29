@@ -17,7 +17,7 @@ async function ride() {
   const ridden = (n, end = 20, event) => r.line.slice(0, n).map((c, i) => ({ t: t(end + (n - 1 - i) * 5), lon: c[0], lat: c[1], ele: c[2], ...(event && i === n - 1 ? { event } : {}) }));
   return { ...r, ridden };
 }
-const card = (page, title) => page.locator("#cards a.card", { has: page.locator("h2", { hasText: title }) });
+const card = (page, title) => page.locator("#cards .card", { has: page.locator("h2", { hasText: title }) });
 // Where a card's stretch starts (a) or ends (b): its planner link, as [lat, lon].
 const spot = async (page, title, which) => new URL(await card(page, title).getAttribute("href"), SITE).searchParams.get(which).split(",").map(Number);
 const near = (got, c) => { expect(Math.abs(got[0] - c[1])).toBeLessThan(0.002); expect(Math.abs(got[1] - c[0])).toBeLessThan(0.002); };

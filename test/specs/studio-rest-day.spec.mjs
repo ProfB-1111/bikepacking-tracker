@@ -3,7 +3,7 @@ import { test, expect, SITE, mock } from "../lib/site.mjs";
 import { seedRide } from "../lib/seed.mjs";
 
 const t = (min) => new Date(Date.now() - min * 60e3).toISOString().replace(/\.\d+Z/, "Z");
-const card = (page, title) => page.locator("#cards a.card", { has: page.locator("h2", { hasText: title }) });
+const card = (page, title) => page.locator("#cards .card", { has: page.locator("h2", { hasText: title }) });
 const square = (page) => page.locator("#btn-today");
 
 // Started two days ago; rode n points of the route yesterday (or today).

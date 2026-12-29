@@ -821,7 +821,7 @@
     // Totals ridden so far.
     const ridden = S.days.reduce((s, d) => s + (d.meters || 0), 0);
     const cl = Geo.climbStats(S.days.ridden.map((p) => ({ d: p.m, e: p.e })));
-    let c = `<a class="card ride" href="${mapLink()}"><div class="pic">${miniBox(ridePicture(R, live ? now : null), { fit: [0, R.totalM], parts: live && now > 0 ? [[0, now, "ridden"]] : [], dots: live ? [[0, "start"], [R.totalM, "end"], [now, "now"]] : [[0, "start"], [R.totalM, "end"]], tall: true })}</div><div class="body">`;
+    let c = `<div class="card ride"><a class="pic" href="${mapLink()}" aria-label="Open the live map">${miniBox(ridePicture(R, live ? now : null), { fit: [0, R.totalM], parts: live && now > 0 ? [[0, now, "ridden"]] : [], dots: live ? [[0, "start"], [R.totalM, "end"], [now, "now"]] : [[0, "start"], [R.totalM, "end"]], tall: true })}</a><div class="body">`;
     c += `<div class="card-h"><h2>Ride at a glance</h2><span class="when"></span></div>`;
     if (live) c += `<div class="hero">${ring(pct)}<div class="tally"><b>${U.dist(ridden).toFixed(1)}</b><span> of ${fmtD(R.totalM)} ridden</span><div class="ud"><span class="up">↑ ${fmtE(cl.up)}<small>climbed</small></span><span class="dn">↓ ${fmtE(cl.down)}<small>descended</small></span></div></div></div>`;
     else {
@@ -890,7 +890,7 @@
       if (S.phone && S.phone.m == null) line += " · your phone is more than 2 km from the route";
       c += `<div class="note">${line}</div>`;
     }
-    c += "</div></a>";
+    c += "</div></div>";
     return c.replace('<span class="when"></span>', `<span class="when">${whenTxt}</span>`);
   }
 
@@ -925,12 +925,12 @@
     const dayCols = S.days.filter((d) => d.ranges?.length).map((d) => d.color);
     const dayParts = [];
     S.days.filter((d) => d.ranges?.length).forEach((d, i) => d.ranges.forEach((r) => dayParts.push([r.from, r.to, `day${i}`])));
-    let c = `<a class="card ride" href="${mapLink()}"><div class="pic">${miniBox(ridePicture(R, null, S.days), { fit: [0, R.totalM], parts: dayParts, days: dayCols, dots: [[0, "start"], [R.totalM, "end"]], tall: true })}</div><div class="body">`;
+    let c = `<div class="card ride"><a class="pic" href="${mapLink()}" aria-label="Open the live map">${miniBox(ridePicture(R, null, S.days), { fit: [0, R.totalM], parts: dayParts, days: dayCols, dots: [[0, "start"], [R.totalM, "end"]], tall: true })}</a><div class="body">`;
     c += `<div class="card-h"><h2>The whole ride</h2><span class="when">${first ? `${keyLabel(first).replace(/^\w+, /, "")}–${keyLabel(last).replace(/^\w+, /, "")}` : ""}</span></div>`;
     c += `<div class="tally"><b>${numD(ridden)}</b><span> ${U.distUnit()} in ${stats.length} riding day${stats.length === 1 ? "" : "s"}${span > stats.length ? ` (${span - stats.length} rest)` : ""}</span></div>`;
     c += `<div class="pair"><div><div class="k">Climbed</div><div class="v">↑ ${fmtE(cl.up)}</div></div><div><div class="k">Descended</div><div class="v">↓ ${fmtE(cl.down)}</div></div></div>`;
 c += recordsHtml(stats.map((x) => ({ key: x.d.key, meters: x.meters, up: x.up })), (k) => `Day ${keyDiff(k, k0) + 1}`, null);
-    c += "</div></a>";
+    c += "</div></div>";
     $("cards").innerHTML = list + c + `<div id="needs"></div>`;
   }
 

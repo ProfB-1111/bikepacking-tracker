@@ -45,7 +45,13 @@
       P.trk.forEach((p) => { const rm = p.f?.properties.routeMeters; if (rm != null && rm > from) from = rm; });
       route.lines.forEach((l) =>
         l.coords.forEach((c, i) => {
-          const rm = l.offset + l.cum[i];
+          const rm = l.offset + l.cum[i], prev = l.offset + l.cum[i - 1];
+          // start right at the rider, not at the route's next point
+          if (i && prev < from && rm > from && Number.isFinite(c[2]) && Number.isFinite(l.coords[i - 1][2])) {
+            const k = (from - prev) / (rm - prev);
+            const here = c.map((v, j) => l.coords[i - 1][j] + (v - l.coords[i - 1][j]) * k);
+            P.future.push({ m: P.rideEnd, e: here[2], c: here });
+          }
           if (rm >= from && Number.isFinite(c[2])) P.future.push({ m: P.rideEnd + (rm - from), e: c[2], c });
         }),
       );
@@ -126,6 +132,22 @@
     return Math.abs(a.m - m) <= Math.abs(b.m - m) ? a : b;
   }
 
+  // The points between two distances, with the line's own height at each end:
+  // zoomed in close, the nearest points can lie outside the stretch shown.
+  function between(pts, x0, x1) {
+    if (pts.length < 2 || pts[pts.length - 1].m < x0 || pts[0].m > x1) return [];
+    const cut = (m) => {
+      const i = Math.max(1, lowerBound(pts, m)), a = pts[i - 1], b = pts[i];
+      const k = b.m > a.m ? (m - a.m) / (b.m - a.m) : 1;
+      const at = (f) => f(a) + (f(b) - f(a)) * k;
+      return { m, e: at((p) => p.e), eRaw: at((p) => p.eRaw ?? p.e) };
+    };
+    const out = pts.filter((p) => p.m >= x0 && p.m <= x1);
+    if (pts[0].m < x0) out.unshift(cut(x0));
+    if (pts[pts.length - 1].m > x1) out.push(cut(x1));
+    return out;
+  }
+
   function eleAt(m) {
     const pts = m > P.rideEnd && P.future.length ? P.future : P.trk.filter((p) => p.e != null);
     return nearestIn(pts, m)?.e ?? null;
@@ -160,8 +182,7 @@
     const focus = window.tracker.currentDayKey;
 
     const ridden = P.trk.filter((p) => p.e != null);
-    const near = (p) => p.m >= x0 - (x1 - x0) * 0.05 && p.m <= x1 + (x1 - x0) * 0.05;
-    let visible = ridden.concat(P.future).filter((p) => p.m >= x0 && p.m <= x1);
+    let visible = [...P.runs.map((r) => r.pts), P.future].flatMap((pts) => between(pts, x0, x1));
     if (visible.length < 2) visible = ridden.concat(P.future);
     const es = visible.map((p) => p.e);
     let e0 = Math.min(...es), e1 = Math.max(...es);
@@ -192,7 +213,9 @@
     const dStep = niceStep(d1 - d0, Math.max(3, Math.floor(W / 110)));
     for (let v = Math.ceil(d0 / dStep) * dStep; v <= d1; v += dStep) {
       const m = Units.metric ? v * 1000 : v * 1609.344;
-      out += `<text x="${X(m)}" y="${H - 6}" text-anchor="middle" class="pf-axis">${fmt(v)}</text>`;
+      const label = dStep < 1 ? v.toFixed(dStep < 0.1 ? 2 : 1) : fmt(v);
+      if (X(m) + label.length * 3.5 > W - M.r - 16) continue; // room for "mi"
+      out += `<text x="${X(m)}" y="${H - 6}" text-anchor="middle" class="pf-axis">${label}</text>`;
     }
     out += `<text x="${W - M.r}" y="${H - 6}" text-anchor="end" class="pf-axis">${Units.distUnit()}</text>`;
 
@@ -201,10 +224,10 @@
 
     // shaded ground under what was ridden, then the planned route ahead in blue
     P.runs.forEach((r) => {
-      const pts = r.pts.filter(near);
+      const pts = between(r.pts, x0, x1);
       if (pts.length > 1) out += areaOf(pts, "#9aa4a8");
     });
-    const ahead = P.future.filter(near);
+    const ahead = between(P.future, x0, x1);
     if (ahead.length > 1) {
       out += areaOf(ahead, Geo.ROUTE_COLORS.main);
       out += `<path d="${pathOf(ahead)}" fill="none" stroke="${Geo.ROUTE_COLORS.main}" stroke-width="1.5" stroke-opacity="0.9"/>`;
@@ -215,7 +238,7 @@
 
     // ridden days
     P.runs.forEach((r) => {
-      const pts = r.pts.filter(near);
+      const pts = between(r.pts, x0, x1);
       if (pts.length < 2) return;
       const faded = focus && r.key !== focus;
       out += `<path d="${pathOf(pts)}" fill="none" stroke="${P.colors.get(r.key) || "#888"}" stroke-width="${r.key === focus ? 4 : 3}" stroke-linejoin="round" stroke-opacity="${faded ? 0.3 : 1}"/>`;
@@ -469,6 +492,15 @@
     P.range = [Math.max(f0, lo), Math.min(f1, hi)];
     draw();
   }
+
+  // "Latest position" (zoom-controls.js) picks the stretch; the map's own move
+  // that follows leaves it alone.
+  window.tracker.showOnProfile = (lo, hi) => {
+    if (!P.mode) return;
+    P.popupHold = null;
+    setRange(lo, hi);
+    P.hold = Date.now();
+  };
 
   // Fit the map to the stretch the profile shows.
   function syncMap() {

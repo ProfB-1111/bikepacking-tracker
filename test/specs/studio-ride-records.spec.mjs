@@ -13,7 +13,7 @@ const OFF = "Tracking turned off from device.";
 const line = Array.from({ length: 121 }, (_, i) => [+(-72.7 + 0.01 * i).toFixed(5), 44.2, 300]);
 // Points a to b of the line, a height each, 10 min apart from `t0`.
 const day = (t0, a, b, ele, end) => line.slice(a, b + 1).map((c, i) => ({ t: iso(t0 + i * 10 * 60e3), lon: c[0], lat: c[1], ele: ele(i), ...(end && i === b - a ? { event: OFF } : {}) }));
-const rideCard = (page) => page.locator("#cards a.card.ride");
+const rideCard = (page) => page.locator("#cards .card.ride");
 const rec = (page, k) => rideCard(page).locator(`.rec.${k}`);
 const num = async (loc) => parseFloat((await loc.innerText()).replace(/[^\d.]/g, ""));
 
