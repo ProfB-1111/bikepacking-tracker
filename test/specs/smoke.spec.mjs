@@ -9,6 +9,7 @@ const PAGES = [
   ["studio.html", "#cards"],
   ["index.html", "#map"],
   ["album.html", "#map"],
+  ["rides.html", "#sum"],
   ["plan/index.html", "#map"],
   ["routes.html", "#map"],
   ["admin.html", "body"],

@@ -9,4 +9,7 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 ## Waiting to go to the kit
 
-Nothing yet.
+1. **Messages, kudos, photo votes, thoughts on the day, Rides page** (ride-studio issues 33, 40, 41). NOT on Evan's tracker's main yet, and needs a **Worker Update** as well as a Web Update. Works with an older Worker: the new parts stay hidden.
+   - Worker: the block "Messages, kudos and photo votes" plus its routes, `hidden`/`highlight`/`card` in `applyRideFields` and `saveRide`'s summary. Kit differences to settle: the public reads and posts must sit behind the viewer password on a private tracker; `RIDER_NAME` ("Evan") must be the rider's own name; iCloud photo ids as vote keys (last 12 letters and digits).
+   - New files: `rides.html`, `css/rides.css`, `css/social.css`, `js/ride-list.js`, `js/social.js`, `js/messages.js`, `js/favorites.js`, `js/rides-page.js`, `js/admin-social.js`.
+   - Changed: `index.html`, `album.html`, `admin.html`, `css/style.css`, `css/album.css`, `js/map-init.js`, `js/photos.js`, `js/album-page.js`, `js/admin.js`, `js/app.js` (Rides tab for followers), `js/feedback-button.js`, `sw-app.js`. In the kit, `rides.html` also needs settings.js, the private-map gate and iCloud pictures.

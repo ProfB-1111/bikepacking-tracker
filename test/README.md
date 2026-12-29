@@ -24,7 +24,8 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
   an in-memory `caches.default`, and fake outside services (`mock/upstreams.mjs`):
   a MapShare KML feed and SPOT feed built from test positions; Garmin Connect,
   Ride with GPS, GitHub and iCloud answer "nothing here". Any other outside
-  call is refused and listed at `GET /__mock/calls`.
+  call is refused and listed at `GET /__mock/calls`. `POST /__mock/later {seconds}`
+  puts the Worker's clock forward.
   Its admin password is `test-admin-pw` (fake, only for the mock).
   Run it alone with `npm run mock` and point a browser's `settings.js` at it
   to click around.
@@ -60,6 +61,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/studio-day-over.spec.mjs` | Studio home once the day's riding is over (tracking off, or the recorded ride arrived): Today ends and Tomorrow starts where the rider stopped; riding on goes back to the plan |
 | `specs/studio-rest-day.spec.mjs` | Today's square in Studio marks today as a rest day and undoes it (Tomorrow and the finish date follow); the live map says so to followers; riding over 2 km makes it a riding day again; Base Camp doesn't list it as a removed day |
 | `specs/studio-ride-records.spec.mjs` | Ride at a glance: highest point, longest day, most climbing, average day (without a day still being ridden); live, upcoming, finished, and no elevations |
+| `specs/social.spec.mjs` | Messages, kudos, photo votes, thoughts on the day, crowd favorites, the Rides page, "Show in Rides" and the highlight photo: the Worker's counting (30 people at once), limits and refusals; the live map, album, Rides and Base Camp; everything again with the Worker from before |
 | `specs/help-icons.spec.mjs` | "?" help icons on Studio, Base Camp, Workshop, Planner, live map and Go: each shows, opens on hover (computer) or tap (phone), stays on screen, and tapping one doesn't open the card or button it sits on |
 | `specs/workshop-poi-move.spec.mjs` | Workshop POI pins: on a phone a brushed pin stays put, press and hold asks "Move?", Move it then drag moves it (with Undo), a hold on the map still adds a POI; on a computer pins drag straight away |
 | `specs/feedback-contact.spec.mjs` | Feedback form's contact box against the real `feedback-worker/feedback.js`: kept privately, never in the issue or readable from the Worker; still sends with an older Worker |

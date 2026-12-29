@@ -35,7 +35,8 @@ the 1.1.2 update card in her Base Camp).
 |---|---|---|---|
 | Studio home | `studio.html` | `js/studio-home.js` | Today / Tomorrow / Day 1 / Ride at a glance cards, mini maps (MapLibre + the route's `.pmtiles`), calendar, Needs you, version footer. Gear → Base Camp. Online first, offline cache `studio-data-v1`. |
 | Live map | `index.html` | `map-init.js`, `progress.js`, `photos.js`, `profile.js`, `day-view.js`, `weather.js`, `friends-map.js` | Public page for followers. Rider sees **Friends' rides**. |
-| Photo album | `album.html` | `album-page.js`, `friends-map.js` | Public. Rider sees Friends' rides. |
+| Photo album | `album.html` | `album-page.js`, `friends-map.js` | Public. Rider sees Friends' rides. "Favorites" in the day menu: photos by votes. |
+| Rides | `rides.html` | `rides-page.js`, `ride-list.js` | Public. Live, coming up and finished rides as cards; replaced the ride drop-downs on the map and album. |
 | Offline planner | `plan/index.html` | `plan/plan.js`, `plan/sw.js` | Also installable as its own app ("Ride planner"); optional Google map via Map Tiles API online. |
 | Workshop | `routes.html` | `routes-page.js`, `css/routes.css` | Ride section (picker, + New ride, Edit this ride), files per ride (IndexedDB `route-workshop`), POIs, downloads, **Send to Public Map**, **Export / Import** between devices. |
 | Ride editor / Base Camp | `admin.html` | `admin.js` | Base Camp = settings only (daily plan, privacy, follow QR, tools, updates in the kit). Ride editor opens from the Workshop: `admin.html?from=workshop#ride=<id>` or `#new` (blank, made on Save). |
@@ -44,7 +45,7 @@ the 1.1.2 update card in her Base Camp).
 | Share page | `get/index.html` (repo root) | inline | "What it can do" with the screenshot tour. Screenshots in `get/shots/`. |
 
 Shared scripts: `js/app.js` (installed-app tabs: Studio, Map, Album, Plan,
-Workshop, Go; follower app RideTracker: Map, Photo album; planner app: no tabs;
+Workshop, Go; follower app RideTracker: Map, Photo album, Rides; planner app: no tabs;
 **no tabs when framed**), `js/feedback-button.js` (Feedback button on every
 page), `js/units.js`, `js/geo.js`.
 

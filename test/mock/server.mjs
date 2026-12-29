@@ -23,7 +23,13 @@ globalThis.fetch = fakeFetch;
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 const repo = process.env.RS_REPO ? path.resolve(process.env.RS_REPO) : new URL("../..", import.meta.url).pathname;
-const { default: worker } = await import(pathToFileURL(path.join(repo, "worker/worker.js")).href);
+const fresh = async () => (await import(`${pathToFileURL(path.join(repo, "worker/worker.js")).href}?${++starts}`)).default;
+let starts = 0;
+let worker = await fresh();
+// The Worker's clock can be put forward (POST /__mock/later {seconds}).
+let ahead = 0;
+const realNow = Date.now;
+Date.now = () => realNow() + ahead;
 
 const baseEnv = () => ({ RIDES: kv, ADMIN_PASSWORD, MAPSHARE_ID: "testrider", GOOGLE_MAPS_KEY: "", GOOGLE_DRIVE_KEY: "" });
 let env = baseEnv();
@@ -48,11 +54,14 @@ async function control(req, res, path, body) {
   if (path === "/__mock/reset" && req.method === "POST") {
     const extra = body.length ? JSON.parse(body) : {};
     kv.clear(); cache.clear(); resetUpstreams();
+    ahead = 0;
+    worker = await fresh(); // like a restart: nothing left in its memory
     env = { ...baseEnv(), ...(extra.env || {}) };
     for (const k of Object.keys(env)) if (env[k] === null) delete env[k];
     return send(res, 200, { ok: true });
   }
   if (path === "/__mock/pings" && req.method === "PUT") { state.pings = JSON.parse(body); cache.clear(); return send(res, 200, { ok: true, count: state.pings.length }); }
+  if (path === "/__mock/later" && req.method === "POST") { ahead += JSON.parse(body).seconds * 1000; return send(res, 200, { ok: true }); }
   if (path === "/__mock/kv") return send(res, 200, kv.dump());
   if (path === "/__mock/calls") return send(res, 200, state.calls);
   if (path === "/__mock/cron" && req.method === "POST") {

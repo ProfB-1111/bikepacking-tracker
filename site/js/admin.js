@@ -224,7 +224,10 @@
     });
     renderImport();
     renderNextRide();
+    AdminSocial.home(social, state.rides);
   }
+  // What admin-social.js (messages, thoughts, Rides, highlight photo) uses from here.
+  const social = { api, toast, busy, armThen, saved: (ride) => (state.ride = ride) };
 
   // ---------- upcoming ride: the daily plan for the Studio home ----------
   // Distance and climbing per day (ranges; the top numbers set the day's end,
@@ -410,6 +413,7 @@
     try { await resyncStart(); } catch (e) { /* not critical */ }
     fillForm();
     if (!$("preview-wrap").hidden) closePreview();
+    AdminSocial.editor(social, state.ride, true); // fresh messages each time it's opened
     renderRide();
     checkPhotos();
   }
@@ -440,6 +444,7 @@
     renderStatusActions();
     renderTrailDays();
     renderAutotrack();
+    AdminSocial.editor(social, r);
   }
 
   async function renderBanner() {
