@@ -162,3 +162,29 @@ test("Hide photos takes the pins off the map until a photo is opened", async ({ 
   const [w, right] = await page.evaluate(() => [document.querySelector(".map-wrap").getBoundingClientRect().right, Math.max(...[...document.querySelectorAll(".map-buttons .btn")].map((x) => x.getBoundingClientRect().right))]);
   expect(right).toBeLessThan(w - 55);
 });
+
+test("Hide photos takes the camp tents off too", async ({ page, context }) => {
+  const ride = await seedRide({ pings: false });
+  const now = Date.now();
+  await mock.pings([0, 1, 2, 3].map((i) => ({ t: iso(now - (4 - i) * 600e3), lon: -72.7 + i * 0.02, lat: 44.2, ele: 200, ...(i === 3 ? { event: "Tracking turned off from device." } : {}) })));
+  await photos(context, ride);
+  await page.goto(SITE);
+  const b = page.locator("#btn-photos");
+  await expect(b).toBeVisible();
+  const tents = () => page.evaluate(() => window.tracker.campObjs.map((o) => !!o.marker.map));
+  const tap = () => b.evaluate((el) => el.click());
+  expect(await tents()).toEqual([true]);
+  await tap();
+  expect(await tents()).toEqual([false]);
+  // A redraw (new position, recorded track) keeps them off.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("tracker:track-updated")));
+  await page.waitForTimeout(500);
+  expect(await tents()).toEqual([false]);
+  await tap();
+  expect(await tents()).toEqual([true]);
+  // The photos go away while hidden: the tents come back with the button gone.
+  await tap();
+  await page.evaluate(() => { window.tracker.photos = []; renderPhotos(); });
+  await expect(b).toBeHidden();
+  expect(await tents()).toEqual([true]);
+});
