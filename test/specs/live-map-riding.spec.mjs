@@ -104,14 +104,14 @@ test("a new day just started: the day before stays in view", async ({ page }) =>
 });
 
 for (const kind of ["archived", "planned"]) {
-  test(`${kind} ride picked from the list: the full map, also after 30 minutes away`, async ({ page }) => {
+  test(`${kind} ride opened from the Rides page: the full map, also after 30 minutes away`, async ({ page }) => {
     const other = await seedRide({ kind, name: "Other ride" });
     const { now } = await longRide({ days: 1 });
     await mock.pings(legs(now, [[14, 120, 150, true]]));
     await page.goto(SITE);
     await expect(page.locator("#status-line")).toContainText(/Done riding|Not riding/); // the map is ready
     await expectAround(page, [120, 160], [40, 250]); // the active ride: zoomed in
-    await page.locator("#ride-select").selectOption(other.id);
+    await page.goto(`${SITE}?ride=${other.id}`); // what a card on the Rides page opens
     await expect(page.locator("#status-line")).toContainText(kind === "archived" ? "Ride finished" : "Starts");
     // Both ends of the route on the map; then hidden for 40 minutes and back.
     const ends = [other.line[0], other.line[other.line.length - 1]];
@@ -260,7 +260,7 @@ test.describe("Feedback on the live map", () => {
     };
     await page.evaluate(() => scrollTo(0, 0));
     await settle(page);
-    const showing = () => page.evaluate(() => [...document.querySelectorAll(".photo-item img")].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > -60 && r.top < innerHeight + 60 && r.right > -60 && r.left < innerWidth + 60; }).length);
+    const showing = () => page.evaluate(() => [...document.querySelectorAll(".photo-item img, .fav img")].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > -60 && r.top < innerHeight + 60 && r.right > -60 && r.left < innerWidth + 60; }).length);
     expect(await shotOf()).toBeLessThanOrEqual(await showing());
     // One that does show is in the picture, and the page itself is as it was.
     await last.scrollIntoViewIfNeeded();

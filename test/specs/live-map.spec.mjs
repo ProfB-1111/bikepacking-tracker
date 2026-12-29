@@ -8,7 +8,7 @@ test("live ride: status, track and route drawn, elevation profile", async ({ pag
   const ride = await seedRide({ kind: "live" });
   await page.goto(SITE);
   await expect(page.locator("#status-line")).toContainText(/Riding · last update \d+ min ago/);
-  await expect(page.locator("#ride-select")).toContainText(`${ride.name} (live)`);
+  await expect(page.locator("#ride-name")).toHaveText(ride.name);
   // Route and pings drawn on the map (free maps: Leaflet SVG lines in their own panes).
   await expect.poll(() => page.locator("#map svg path").count()).toBeGreaterThan(2);
   // The map opens on the rider, showing more or less with the time of day: ask for it all.
@@ -129,11 +129,12 @@ test("phone: scrolling the page past the profile leaves the map's zoom alone", a
 
 test.describe("installed follower app (RideTracker)", () => {
   test.use({ standalone: true });
-  test("Map and Photo album tabs only", async ({ page }) => {
+  test("Map, Photo album and Rides tabs only", async ({ page }) => {
     await seedRide();
     await page.goto(SITE + "?app=map");
     const tabs = page.locator("nav, .rs-tabs").filter({ hasText: "Map" }).last();
     await expect(tabs).toContainText("Photo album");
+    await expect(tabs).toContainText("Rides");
     await expect(tabs).not.toContainText("Workshop");
   });
 });

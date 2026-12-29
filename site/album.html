@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Photo album · Ride Tracker</title>
-<link rel="stylesheet" href="css/album.css?v=202612292000" />
+<link rel="stylesheet" href="css/album.css?v=202612302300" />
+<link rel="stylesheet" href="css/social.css?v=202612310000" />
 <link rel="manifest" href="map.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/map-apple-180.png" />
@@ -15,9 +16,20 @@
 <body>
   <header class="abar">
     <a class="back" href="./" id="back-link">‹ Map</a>
-    <select id="ride-select" aria-label="Ride"></select>
+    <a class="rides-link" href="rides.html">Rides</a>
+    <h1 id="ride-name"></h1>
     <select id="day-select" aria-label="Day"></select>
   </header>
+
+  <!-- "New" strip for followers (news.js), gone after data-until -->
+  <div id="news" class="news" data-until="2027-01-02T00:00:00Z" hidden></div>
+
+  <!-- "Favorites" in the Day menu: every photo with a vote -->
+  <section id="favs" class="favs" aria-label="Favorites" hidden>
+    <p id="favs-reel"></p>
+    <p id="favs-note"></p>
+    <div id="favs-grid" class="favs-grid"></div>
+  </section>
 
   <main class="alayout">
     <section class="viewer" aria-label="Photo">
@@ -28,6 +40,7 @@
           <div id="when"></div>
           <div id="count" class="count"></div>
         </div>
+        <div id="vote" class="vote"></div>
         <button id="next" type="button" disabled><span>Forward in time</span><i aria-hidden="true">›</i></button>
       </div>
     </section>
@@ -49,14 +62,17 @@
   <script src="js/units.js?v=202612191340"></script>
   <script src="js/geo.js?v=202612142344"></script>
   <script src="js/progress.js?v=202612291400"></script>
-  <script src="js/photos.js?v=202612302100"></script>
-  <script src="js/album-page.js?v=202612302000"></script>
+  <script src="js/photos.js?v=202612302300"></script>
+  <script src="js/ride-list.js?v=202612302300"></script>
+  <script src="js/social.js?v=202612310000"></script>
+  <script src="js/news.js?v=202612310000"></script>
+  <script src="js/album-page.js?v=202612310000"></script>
   <script
     src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDQ0Ae6MiQwVOULQRF6wE0_NwL392jUsAg&callback=initAlbumMap&loading=async"
     async defer>
   </script>
-<script src="js/app.js?v=202612290630"></script>
-<script src="js/friends-map.js?v=202612291130"></script>
-<script src="js/feedback-button.js?v=202612290805"></script>
+<script src="js/app.js?v=202612302300"></script>
+<script src="js/friends-map.js?v=202612302330"></script>
+<script src="js/feedback-button.js?v=202612302300"></script>
 </body>
 </html>

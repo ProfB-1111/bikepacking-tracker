@@ -24,6 +24,7 @@ export class MemoryKV {
     if (typeof value !== "string") value = value instanceof ArrayBuffer || ArrayBuffer.isView(value) ? new TextDecoder().decode(value) : String(value);
     // Real KV refuses values over 25 MiB.
     if (value.length > 25 * 1024 * 1024) throw new Error("KV value too large");
+    if (opt.metadata && new TextEncoder().encode(JSON.stringify(opt.metadata)).length > 1024) throw new Error("KV metadata too large");
     const expires = opt.expirationTtl ? Date.now() + opt.expirationTtl * 1000 : opt.expiration ? opt.expiration * 1000 : 0;
     this.map.set(key, { value, expires, metadata: opt.metadata ?? null });
   }

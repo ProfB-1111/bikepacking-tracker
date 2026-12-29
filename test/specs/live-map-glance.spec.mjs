@@ -311,7 +311,7 @@ test("map: stepping past a picked day's last photo picks the next day, also afte
   await expect(page.locator(".photo-infowindow")).toHaveCount(1);
   await expect(step(page, "Forward")).toBeDisabled();
   // The map went there, and the pop-up is on it.
-  expect(await page.evaluate((k) => { const t = window.tracker, b = t.map.getBounds(); return t.days.find((d) => d.key === k).pings.every((f) => b.contains({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })); }, key(2))).toBe(true);
+  await expect.poll(() => page.evaluate((k) => { const t = window.tracker, b = t.map.getBounds(); return t.days.find((d) => d.key === k).pings.every((f) => b.contains({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })); }, key(2))).toBe(true);
   await step(page, "Backward").click();
   await expect(pressed(page)).toHaveAttribute("data-day-key", key(4));
   await expect(popup(page)).toContainText("4 / 4");

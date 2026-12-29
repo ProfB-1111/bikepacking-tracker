@@ -24,7 +24,8 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
   an in-memory `caches.default`, and fake outside services (`mock/upstreams.mjs`):
   a MapShare KML feed and SPOT feed built from test positions; Garmin Connect,
   Ride with GPS, GitHub and iCloud answer "nothing here". Any other outside
-  call is refused and listed at `GET /__mock/calls`.
+  call is refused and listed at `GET /__mock/calls`. `POST /__mock/later {seconds}`
+  puts the Worker's clock forward.
   Its admin password is `test-admin-pw` (fake, only for the mock).
   Run it alone with `npm run mock` and point a browser's `settings.js` at it
   to click around.
@@ -60,6 +61,8 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/studio-day-over.spec.mjs` | Studio home once the day's riding is over (tracking off, or the recorded ride arrived): Today ends and Tomorrow starts where the rider stopped; riding on goes back to the plan |
 | `specs/studio-rest-day.spec.mjs` | Today's square in Studio marks today as a rest day and undoes it (Tomorrow and the finish date follow); the live map says so to followers; riding over 2 km makes it a riding day again; Base Camp doesn't list it as a removed day |
 | `specs/studio-ride-records.spec.mjs` | Ride at a glance: highest point, longest day, most climbing, average day (without a day still being ridden); live, upcoming, finished, and no elevations |
+| `specs/social.spec.mjs` | Messages, kudos, photo votes, thoughts on the day, crowd favorites, the Rides page, "Show in Rides", the three highlight photos, emojis and the "New" strip: the Worker's counting (30 people at once), limits and refusals; the live map, album, Rides and Base Camp; everything again with the Worker from before |
+| `specs/friends-social.spec.mjs` | Friends' rides with a second site and Worker: messages, kudos and votes on a friend's page inside Studio go to the friend and are remembered; also with nothing stored. `FRIEND_REPO=<checkout>` gives the friend another copy, e.g. one without messages |
 | `specs/help-icons.spec.mjs` | "?" help icons on Studio, Base Camp, Workshop, Planner, live map and Go: each shows, opens on hover (computer) or tap (phone), stays on screen, and tapping one doesn't open the card or button it sits on |
 | `specs/workshop-poi-move.spec.mjs` | Workshop POI pins: on a phone a brushed pin stays put, press and hold asks "Move?", Move it then drag moves it (with Undo), a hold on the map still adds a POI; on a computer pins drag straight away |
 | `specs/feedback-contact.spec.mjs` | Feedback form's contact box against the real `feedback-worker/feedback.js`: kept privately, never in the issue or readable from the Worker; still sends with an older Worker |
@@ -68,6 +71,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/planner-saved-first.spec.mjs` | Planner opens from its saved copy (ride, routes, map) at once on a weak signal; newer rides, routes and planner versions arrive behind it |
 | `specs/planner-worker-settings.spec.mjs` | Kit only: a private tracker's password and a new Google key are asked for behind the planner's saved copy; nothing is fetched before the password |
 | `specs/update-worker.spec.mjs` | The Update Worker button's script (`scripts/update-worker.mjs`) against a pretend Cloudflare: only the code changes; a lost setting or schedule, or code that crashes, puts the old version back; a refused key or code changes nothing |
+| `specs/base-camp-worker-update.spec.mjs` | Base Camp's Update Worker: starts, shows running / worked / didn't, Undo (two taps), no second run at once, and only the GitHub link with no token, a dead one or an older Worker |
 | `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
 
 Known issues the tests found are listed in `lib/expected.mjs` (allowed so the

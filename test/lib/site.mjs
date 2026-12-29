@@ -112,6 +112,8 @@ export async function installRoutes(context, log) {
 export const mock = {
   async reset(env) { await call("POST", "/__mock/reset", { env }); },
   async pings(list) { await call("PUT", "/__mock/pings", list); },
+  // The Worker's clock forward, e.g. to when it counts votes again.
+  async later(seconds) { await call("POST", "/__mock/later", { seconds }); },
   async kv() { return call("GET", "/__mock/kv"); },
   async calls() { return call("GET", "/__mock/calls"); },
   admin: (method, p, body) => call(method, p, body, { Authorization: `Bearer ${ADMIN_PASSWORD}` }),
