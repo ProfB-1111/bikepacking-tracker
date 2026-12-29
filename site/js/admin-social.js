@@ -58,6 +58,7 @@ window.AdminSocial = (function () {
     pick.setAttribute("aria-label", "Day");
     text.setAttribute("aria-label", "Your thoughts on the day");
     text.maxLength = 1000;
+    RideSocial.growing(text);
     text.rows = 3;
     text.placeholder = "How was the day?";
     const options = () => {
@@ -73,6 +74,7 @@ window.AdminSocial = (function () {
     function fill() {
       text.value = draft.get(draftKey()) ?? written().get(pick.value) ?? "";
       label();
+      requestAnimationFrame(() => RideSocial.fit(text));
     }
     async function save(b) {
       const day = pick.value, words = text.value.trim(), had = written().has(day);
@@ -101,12 +103,12 @@ window.AdminSocial = (function () {
   function feed(ctx, ride, data) {
     const card = el("section", "so-card"), head = el("div", "so-head"), count = el("span", "so-soft"), list = el("div", "so-list");
     head.append(el("h3", "", "Messages"), count);
-    const form = el("form", "so-reply"), input = el("input"), send = el("button", "small", "Send");
-    input.type = "text";
+    const form = el("form", "so-reply"), input = el("textarea"), send = el("button", "small", "Send");
     input.maxLength = 1000;
     input.placeholder = "Write to everyone";
     input.setAttribute("aria-label", "Your message");
     form.append(input, send);
+    RideSocial.growing(input, true);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const text = input.value.trim();
@@ -115,6 +117,7 @@ window.AdminSocial = (function () {
         const out = await ctx.api("POST", `${path(ride)}/messages`, { text });
         data.messages.unshift(out.message);
         input.value = "";
+        RideSocial.fit(input);
         draw();
       });
     });

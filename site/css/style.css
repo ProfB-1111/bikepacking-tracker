@@ -35,7 +35,10 @@ html, body {
 }
 
 .ride-name { flex: 0 1 auto; margin: 0; font: 700 19px/1.25 var(--font-body); overflow-wrap: anywhere; }
-@media (max-width: 899px) { .ride-name { flex: 1 0 100%; } }
+@media (max-width: 899px) {
+  .ride-name { flex: 1 0 100%; }
+  .ride-name .rides-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; } /* beside the name, no line of its own */
+}
 
 .status-line {
   font-family: var(--font-mono);

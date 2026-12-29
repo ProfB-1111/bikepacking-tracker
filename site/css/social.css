@@ -50,9 +50,16 @@
 .msgs-kudos[aria-pressed="true"] { background: var(--sc-amber); color: #1a0f08; cursor: default; }
 .msgs-close { display: none; }
 .msgs form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--sc-line); }
-.msgs input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #33463e; border-radius: 10px; background: #0c1512; color: var(--sc-text); font: 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.msgs input::placeholder { color: #8b9b94; }
-.msgs input:focus-visible { outline: 2px solid var(--sc-amber); outline-offset: 1px; }
+.msgs :is(input, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #33463e; border-radius: 10px; background: #0c1512; color: var(--sc-text); font: 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.msgs :is(input, textarea)::placeholder { color: #8b9b94; }
+.msgs :is(input, textarea):focus-visible { outline: 2px solid var(--sc-amber); outline-offset: 1px; }
+textarea.growing { display: block; min-height: 44px; max-height: min(210px, 35vh); overflow-y: auto; resize: none; line-height: 22px; }
+.msgs textarea { padding: 10px 12px; line-height: 22px; }
+.msgs form { align-items: end; }
+/* More than one line: the whole width, the buttons under it */
+.msgs form.long textarea { grid-column: 1 / -1; }
+.msgs form.long .msgs-emoji { grid-column: -3; }
+.msgs-send { grid-column: -2; }
 #msgs-name { grid-column: 1 / -1; }
 /* Emojis: computers only, phones have them on the keyboard */
 .msgs-emoji, .msgs-emojis { display: none; }
@@ -115,6 +122,14 @@
 
 #rs-say { position: fixed; left: 50%; bottom: calc(var(--rs-tabs-h, 0px) + 20px); z-index: 2147483001; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: #2c3438; color: #eef0ea; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 4px 16px rgb(0 0 0 / 0.45); }
 #rs-say[hidden] { display: none; }
+
+/* The ride's name, the way to the other rides */
+.rides-link { color: inherit; text-decoration: none; }
+.past-rides { flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; padding: 5px 8px 5px 11px; border: 1px solid #ffb347; border-radius: 999px; color: #ffb347; font: 600 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; vertical-align: 2px; }
+.past-rides svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rides-link:hover .past-rides { background: #2c2417; }
+.rides-link:not([href]) .past-rides { display: none; }
+.rides-link:focus-visible { outline: 2px solid #ffb347; outline-offset: 3px; border-radius: 6px; }
 
 /* "New" strip (news.js): a line of its own under the links, for a few days */
 .news { flex: none; display: flex; align-items: center; gap: 8px 10px; padding: 7px max(6px, env(safe-area-inset-right, 0px)) 7px max(12px, env(safe-area-inset-left, 0px)); background: #2c2417; border-bottom: 1px solid #6b4a1e; color: #eef0ea; font: 14.5px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }

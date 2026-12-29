@@ -14,7 +14,6 @@ body { background: var(--bg); color: var(--text); font: 15px/1.4 var(--font); di
 .abar { display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
 .abar .back { color: var(--text); text-decoration: none; font-weight: 600; white-space: nowrap; padding: 8px 4px; }
 .abar h1 { flex: 1; margin: 0 6px; font: 700 17px/1.25 var(--font); overflow-wrap: anywhere; }
-.abar .rides-link { color: var(--text); font-size: 14px; text-underline-offset: 2px; padding: 8px 4px; }
 .abar select { flex: 0 1 260px; font: 600 14px var(--font); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 40px; }
 
 .alayout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -81,11 +80,9 @@ body { background: var(--bg); color: var(--text); font: 15px/1.4 var(--font); di
 /* Phone: the name and the menu on lines of their own; the heart beside the
    photo's time, and the two buttons under them. */
 @media (max-width: 899px) {
-  .abar { flex-wrap: wrap; gap: 0 8px; }
-  .abar .rides-link { order: 1; margin-left: auto; }
+  .abar { position: relative; flex-wrap: wrap; gap: 0 8px; }
+  .abar .past-rides { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 4px); left: calc(max(10px, env(safe-area-inset-left)) + 72px); margin: 0; } /* in the top row: the photo keeps its room */
   .abar .fm-open { order: 1; }
-  .abar .rides-link ~ .fm-open { margin-left: 8px; }
-  .abar .rides-link[hidden] ~ .fm-open { margin-left: auto; }
   .abar h1 { order: 2; flex: 1 0 100%; margin: 0 4px 6px; }
   .abar select { order: 3; flex: 1 0 100%; }
 }

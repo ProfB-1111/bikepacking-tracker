@@ -336,6 +336,54 @@ test("emojis: typed, picked on a computer, saved whole, in names and the rider's
   expect(log.errors).toEqual([]);
 });
 
+for (const who of ["browser", "studio", "ridetracker"]) test(`${who}: past rides from the map and the album`, async ({ page, context }) => {
+  await withPhotos(context);
+  await page.addInitScript((w) => {
+    if (w === "studio") { sessionStorage.setItem("rs.app", "rider"); sessionStorage.setItem("rs.tabs", "1"); }
+    if (w === "ridetracker") { sessionStorage.setItem("rs.app", "map"); Object.defineProperty(navigator, "standalone", { value: true }); }
+  }, who);
+  for (const p of ["", "album.html"]) {
+    await page.goto(SITE + p);
+    const past = page.locator(".past-rides");
+    if (who === "ridetracker") { // it has a Rides tab
+      await expect(page.locator(".rs-tabs")).toContainText("Rides");
+      await expect(past).toBeHidden();
+      continue;
+    }
+    await expect(past).toBeInViewport();
+    await noSideways(page);
+    await past.click();
+    await expect(page).toHaveURL(/rides\.html$/);
+    await expect(page.locator("h1")).toHaveText("Rides");
+  }
+});
+
+test("the message box grows with the text, says what's left, and Enter posts", async ({ page, context, isMobile }) => {
+  const ride = await withPhotos(context);
+  await page.goto(SITE);
+  if (!isMobile) await page.locator("#msgs-bar").click();
+  const text = page.locator("#msgs-text"), tall = () => text.evaluate((t) => [t.offsetHeight, t.scrollHeight - t.clientHeight]);
+  await page.locator("#msgs-name").fill("Jo");
+  expect((await tall())[0]).toBe(44);
+  const words = "A longer message, to see every word of it while writing. ".repeat(2).trim();
+  await text.pressSequentially(words);
+  const [h, hidden] = await tall();
+  expect(h).toBeGreaterThan(80);
+  expect(hidden).toBeLessThanOrEqual(1); // all of it in view
+  await expect(page.locator("#msgs-left")).toBeHidden();
+  await text.fill("x".repeat(280));
+  await expect(page.locator("#msgs-left")).toHaveText("20 characters left");
+  expect((await tall())[0]).toBeLessThanOrEqual(210);
+  await expect(page.locator("#msgs-send")).toBeInViewport();
+  await noSideways(page);
+  await text.fill(words);
+  await text.press("Enter");
+  await expect(page.locator(".msg p")).toHaveText(words);
+  await expect(text).toHaveValue("");
+  expect((await tall())[0]).toBe(44);
+  expect((await social(ride)).messages).toHaveLength(1);
+});
+
 test("what the votes are for: before and after the first one, not once the rider has picked", async ({ page, context }) => {
   const ride = await withPhotos(context), words = "The top three become this ride's highlight reel.";
   for (const step of ["none", "voted", "picked"]) {
@@ -418,16 +466,20 @@ test.describe("Base Camp", () => {
     await page.goto(`${SITE}admin.html`);
     const home = page.locator("#social-home");
     await expect(home).toContainText("Dave");
-    await home.locator("textarea").fill("Super rainy, but the miles went by quickly.");
+    await home.getByLabel("Your thoughts on the day").fill("Super rainy, but the miles went by quickly.");
     await page.reload(); // what was typed is still there
-    await expect(home.locator("textarea")).toHaveValue(/Super rainy/);
+    await expect(home.getByLabel("Your thoughts on the day")).toHaveValue(/Super rainy/);
     await home.getByRole("button", { name: "Post", exact: true }).click();
     await expect(home.locator(".so-msg.rider")).toContainText("Super rainy");
     expect((await social(ride)).messages.filter((m) => m.day)).toHaveLength(1);
-    await home.locator("textarea").fill("Rainy.");
+    await home.getByLabel("Your thoughts on the day").fill("Rainy.");
     await home.getByRole("button", { name: "Save the change" }).click();
     await expect.poll(async () => (await social(ride)).messages.find((m) => m.day)?.text).toBe("Rainy.");
-    await home.locator(".so-reply input").fill("Thanks Dave!");
+    const reply = home.locator(".so-reply textarea"), low = (await reply.boundingBox()).height;
+    await reply.fill("Thanks Dave! ".repeat(20));
+    expect((await reply.boundingBox()).height).toBeGreaterThan(low + 40);
+    await reply.fill("Thanks Dave!");
+    expect((await reply.boundingBox()).height).toBe(low);
     await home.getByRole("button", { name: "Send" }).click();
     await expect(home.locator(".so-msg")).toHaveCount(3);
     const dave = home.locator(".so-msg").filter({ hasText: "40 miles" });
