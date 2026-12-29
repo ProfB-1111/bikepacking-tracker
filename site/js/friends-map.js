@@ -112,7 +112,7 @@
       view.innerHTML = `<div class="fm-bar"><div class="who"><span class="tag">Friend's ride</span><b></b></div><div class="fm-seg" role="group" aria-label="Show"><button type="button" data-k="map">Map</button><button type="button" data-k="album">Album</button></div><button type="button" class="pick">Friends</button><a class="ext" target="_blank" rel="noopener">Open ↗</a><button type="button" class="mine"></button></div><iframe title="Friend's ride" allow="geolocation; fullscreen"></iframe>`;
       view.querySelector(".pick").addEventListener("click", openSheet);
       view.querySelector(".mine").addEventListener("click", mine);
-      view.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { const st = state(); const j = friends.findIndex((x) => x.url === st?.url); if (j >= 0) show(j, b.dataset.k); }));
+      view.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { const st = state(); const j = friends.findIndex((x) => x.url === st?.url); if (j >= 0) { view.querySelector("iframe").dataset.src = ""; show(j, b.dataset.k); } })); // also back from another page of theirs
       document.body.appendChild(view);
     }
     const url = kind === "album" ? albumOf(f.url) : f.url;
