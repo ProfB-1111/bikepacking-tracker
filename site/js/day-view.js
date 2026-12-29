@@ -353,6 +353,13 @@ function selectDay(key, fit) {
   document.dispatchEvent(new CustomEvent("tracker:day-selected", { detail: { dayKey: key, fit } }));
 }
 
+// ?day=YYYY-MM-DD: open the map on that whole day. False when the ride has no such day.
+function openDay(key) {
+  if (!key || !window.tracker.days.some((d) => d.key === key && (d.pings.length || d.paths.length))) return false;
+  selectDay(key, true);
+  return true;
+}
+
 function rebuildDays() {
   buildDays();
   if (window.tracker.currentDayKey && !window.tracker.days.some((d) => d.key === window.tracker.currentDayKey)) {

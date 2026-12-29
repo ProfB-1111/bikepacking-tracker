@@ -523,8 +523,8 @@
     const row = cells.slice(first * 7, (last + 1) * 7);
     while (row.length % 7) row.push(null);
     const face = (t) => (t.rode ? `<i>${t.rode.n}</i><b>${t.rode.d} ${U.distUnit()}</b>${t.rode.up != null ? `<em>↑${t.rode.up}</em>` : ""}` : `<span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}`);
-    const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}">${face(t)}</button>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}>${face(t)}</div>` : `<div class="blank"></div>`)).join("");
-    return `${head}<div class="strip" role="${tiles.some((t) => t.tap) ? "group" : "img"}" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
+    const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}">${face(t)}</button>` : t?.href ? `<a class="${t.cls}" href="${esc(t.href)}" aria-label="${esc(t.title)}. See it on the map" title="${esc(t.title)}">${face(t)}</a>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}>${face(t)}</div>` : `<div class="blank"></div>`)).join("");
+    return `${head}<div class="strip" role="${tiles.some((t) => t.tap || t.href) ? "group" : "img"}" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
   }
 
   // ---------- load ----------
@@ -724,6 +724,11 @@
   };
   const mapLink = () => `./?ride=${encodeURIComponent(S.ride.id)}`;
 
+  // The live map opened on one whole day (see openDay in day-view.js).
+  const dayLink = (key) => `${mapLink()}&day=${key}`;
+  // Any tracking data that day: a ping or a recorded track.
+  const tracked = (key) => S.days.some((d) => d.key === key && (d.pings.length > 0 || d.trailPoints > 0));
+
   function pill(text, cls) {
     const p = $("ride-pill");
     p.textContent = text;
@@ -865,14 +870,21 @@
         return { rode: { n, d: numD(s.meters), up: up ? Math.round(U.elev(s.up)).toLocaleString("en-US") : null }, title: `Day ${n}: ${word ? `${word}, ` : ""}${fmtD(s.meters, true)}${up ? `, ${fmtE(s.up)} climbed` : ""}` };
       };
       done.forEach((x, i) => tiles.push(x === "ride" ? { cls: "done rode", ...ridden(keyAdd(startKey, i), i + 1) } : { cls: "rest past", label: "R", sub: "rest", title: `Day ${i + 1}: rest day` }));
-      if (live && dayStats(todayKey).meters > window.Progress.RIDING_DAY_M) tiles.push({ cls: "today rode", ...ridden(todayKey, dayNum, "today"), tap: true });
-      else if (live) tiles.push({ cls: `today${rest ? " rest" : ""}`, label: rest ? "R" : dayNum, sub: "today", title: `Day ${dayNum}: today${rest ? ", rest day" : ""}`, tap: true });
+      if (live && dayStats(todayKey).meters > window.Progress.RIDING_DAY_M) tiles.push({ cls: "today rode", ...ridden(todayKey, dayNum, "today") });
+      else if (live) tiles.push({ cls: `today${rest ? " rest" : ""}`, label: rest ? "R" : dayNum, sub: "today", title: `Day ${dayNum}: today${rest ? ", rest day" : ""}` });
+      // A day with tracking data opens on the map; today only once it's a
+      // riding day (RIDING_DAY_M): until then its square asks "rest day?".
+      if (live) tiles.forEach((x, i) => {
+        const key = keyAdd(startKey, i);
+        if (key === todayKey && !x.rode) x.tap = true;
+        else if (tracked(key)) x.href = dayLink(key);
+      });
       // The calendar grows a day at a time: days so far and today, no future tiles.
       const firstKey = live ? startKey : ride.startDate || null;
       if (firstKey) tiles.forEach((t, i) => (t.title = `${t.title}, ${keyLabel(keyAdd(firstKey, i))}`));
       if (live) c += strip(tiles, done.length, firstKey);
       if (tiles.some((x) => x.rode)) c += `<div class="strip-key">Each day: ${U.distUnit() === "mi" ? "miles" : "km"} ridden${tiles.some((x) => x.rode?.up != null) ? `, <span>↑ ${U.elevUnit() === "ft" ? "feet" : "metres"} climbed</span>` : ""}</div>`;
-      if (live) c += `<div class="note">From your plan and ${restPerWeek} rest day${restPerWeek === 1 ? "" : "s"} a week. Resting today? Tap today's square.</div>`;
+      if (live) c += `<div class="note">From your plan and ${restPerWeek} rest day${restPerWeek === 1 ? "" : "s"} a week.${tiles.some((x) => x.href) ? " Tap a day to see it on the map." : ""}${tiles.some((x) => x.tap) && !rest ? " Resting today? Tap today's square." : ""}</div>`;
       else {
         const dOnly = plan.dist?.[1] ? Math.ceil(R.totalM / plan.dist[1]) : 0, cOnly = plan.climb?.[1] && R.hasEle ? Math.ceil(R.totUp / plan.climb[1]) : 0;
         if (dOnly && cOnly) c += `<div class="note">${dOnly >= cOnly ? "Distance" : "Climbing"} sets the pace on this route: ${fmtD(R.totalM)} at up to ${fmtD(plan.dist[1])} a day takes ${dOnly} day${dOnly === 1 ? "" : "s"}, while ${fmtE(R.totUp)} at up to ${fmtE10(plan.climb[1])} a day would take ${cOnly}.</div>`;
@@ -1100,14 +1112,11 @@ c += recordsHtml(stats.map((x) => ({ key: x.d.key, meters: x.meters, up: x.up })
       document.body.appendChild(restDlg);
     }
     const key = S.todayKey, rest = restToday();
-    const rode = S.days.find((d) => d.key === key)?.meters || 0;
-    const marked = window.Progress.restKeys(S.ride).includes(key);
     let text, act = "";
-    if (rode > window.Progress.RIDING_DAY_M) text = `You've ridden ${fmtD(rode, true)} today, so it counts as a riding day${marked ? ", even though you marked it as a rest day" : ""}.`;
-    else if (!ls.get("admin.pw")) text = 'To mark rest days, sign in on <a href="admin.html">Base Camp</a> on this device first.';
+    if (!ls.get("admin.pw")) text = 'To mark rest days, sign in on <a href="admin.html">Base Camp</a> on this device first.';
     else if (rest) { text = "Today is marked as a rest day, here and on your map."; act = "Riding today after all"; }
     else { text = "Take today off? Everyone who opens your map will see it's a rest day, and tomorrow's plan starts from where you are."; act = "Make today a rest day"; }
-    restDlg.innerHTML = `<h2 id="rest-h">Today, ${keyLabel(key)}</h2><p>${text}</p><p class="err" role="alert" hidden></p><div class="btns">${act ? `<button type="button" class="go">${act}</button>` : ""}<button type="button" data-close>${act ? "Cancel" : "Close"}</button></div>`;
+    restDlg.innerHTML = `<h2 id="rest-h">Today, ${keyLabel(key)}</h2><p>${text}</p>${tracked(key) ? `<p><a href="${esc(dayLink(key))}">See today on the map</a></p>` : ""}<p class="err" role="alert" hidden></p><div class="btns">${act ? `<button type="button" class="go">${act}</button>` : ""}<button type="button" data-close>${act ? "Cancel" : "Close"}</button></div>`;
     const go = restDlg.querySelector(".go");
     if (go) go.addEventListener("click", async () => {
       go.disabled = true;
@@ -1139,7 +1148,6 @@ c += recordsHtml(stats.map((x) => ({ key: x.d.key, meters: x.meters, up: x.up })
     try { (await caches.open(DATA)).put(`${API}/rides/${id}`, new Response(JSON.stringify(ride), { headers: { "Content-Type": "application/json", "x-saved-at": String(Date.now()) } })); } catch (e) { /* no Cache Storage */ }
     render(); loadWeather(); needsYou();
   }
-  // Capture phase: the calendar sits inside a card that's a link.
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-today")) { e.preventDefault(); e.stopPropagation(); askRest(); } }, true);
 
   // ---------- go ----------
