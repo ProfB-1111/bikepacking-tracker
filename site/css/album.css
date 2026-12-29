@@ -100,6 +100,8 @@ body { background: var(--bg); color: var(--text); font: 15px/1.4 var(--font); di
 .show-favs .alayout { display: none; }
 .favs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px max(12px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .favs p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+#favs-reel { margin-bottom: 2px; color: var(--text, #eef0ea); }
+#favs-reel:empty { display: none; }
 .favs p button { padding: 6px 0; border: 0; background: none; color: #ffb347; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .favs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(155px, 21vw)), 1fr)); gap: 10px; }
 .favs-grid .fav { height: auto; aspect-ratio: 1; }

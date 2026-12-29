@@ -159,6 +159,9 @@ window.RideSocial = (function () {
     return own.length ? { list: own, picked: true } : { list: ranked(photos, votes).slice(0, TOP), picked: false };
   }
 
+  // What the votes are for; nothing when the rider has picked the photos.
+  const reel = (ride) => (ride.highlight?.length ? "" : "Vote for your favorites! The top three become this ride's highlight reel.");
+
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3C5.4 15.7 2.8 12.3 2.8 8.7a4.9 4.9 0 0 1 9.2-2.3 4.9 4.9 0 0 1 9.2 2.3c0 3.6-2.6 7-9.2 11.6z"/></svg>';
   const plural = (n) => `${n.toLocaleString("en-US")} vote${n === 1 ? "" : "s"}`;
   function paint(b) {
@@ -234,5 +237,5 @@ window.RideSocial = (function () {
   document.addEventListener("visibilitychange", () => { if (document.hidden) sendVotes(true); else load(); });
   window.addEventListener("pagehide", () => sendVotes(true));
 
-  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, winners, TOP, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
+  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, winners, reel, TOP, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
 })();

@@ -336,6 +336,20 @@ test("emojis: typed, picked on a computer, saved whole, in names and the rider's
   expect(log.errors).toEqual([]);
 });
 
+test("what the votes are for: before and after the first one, not once the rider has picked", async ({ page, context }) => {
+  const ride = await withPhotos(context), words = "The top three become this ride's highlight reel.";
+  for (const step of ["none", "voted", "picked"]) {
+    if (step === "voted") await vote(ride, { [PHOTOS[0]]: 1 });
+    if (step === "picked") await mock.admin("PUT", `/admin/rides/${ride.id}`, { highlight: [PHOTOS[1]] });
+    for (const [url, sel] of [[SITE, "#favorites"], [`${SITE}album.html?show=favorites`, "#favs"]]) {
+      await page.goto(url);
+      await expect(page.locator(sel)).toContainText(step === "none" ? "No votes yet" : /See all/);
+      await expect(page.locator(sel).getByText(words)).toHaveCount(step === "picked" ? 0 : 1);
+    }
+  }
+  await noSideways(page);
+});
+
 test("three highlight photos: on the postcard and the finished ride, by votes", async ({ page, context, log }) => {
   const ride = await withPhotos(context, "archived");
   const shown = (sel) => page.locator(sel).evaluateAll((l) => l.map((i) => /x(\d)/.exec(i.src)?.[1]));

@@ -41,12 +41,12 @@
     const fresh = photos.slice().sort((a, b) => b.utcMs - a.utcMs).filter((p) => !best.includes(p));
     const list = best.length ? best.slice(0, ROW_MAX).concat(fresh.slice(0, Math.max(0, ROW_MIN - best.length))) : fresh.slice(0, ROW_MAX);
     const out = [head("Crowd favorites", best.length ? link(`See all ${best.length}`, albumHref({ show: "favorites" })) : link("Photo album", albumHref({})))];
-    if (!best.length) {
+    [RideSocial.reel(window.tracker.ride), best.length ? "" : "No votes yet. Tap a heart on any photo you like."].filter(Boolean).forEach((words) => {
       const p = document.createElement("p");
       p.className = "sc-note";
-      p.textContent = "No votes yet. Here are the newest photos: tap a heart on any you like.";
+      p.textContent = words;
       out.push(p);
-    }
+    });
     const line = document.createElement("div");
     line.className = "fav-row";
     list.forEach((p) => {

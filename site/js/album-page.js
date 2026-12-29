@@ -130,6 +130,7 @@ window.tracker = { ride: null, trail: [], trackData: null };
     $("favs").hidden = false;
     if (!quiet) history.replaceState(null, "", `?${new URLSearchParams({ ride: window.tracker.ride.id, show: FAVORITES })}`);
     const best = RideSocial.ranked(A.photos), sig = best.map((p) => p.id).join(" ");
+    $("favs-reel").textContent = RideSocial.reel(window.tracker.ride);
     $("favs-note").textContent = best.length ? "Most votes first. Tap a photo to see it large. " : "No votes yet. Tap the heart under any photo you like. ";
     const all = document.createElement("button");
     all.type = "button";
