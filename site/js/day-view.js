@@ -327,8 +327,7 @@ document.getElementById("glance").addEventListener("click", (e) => {
   const key = square.dataset.dayKey;
   if (key === window.tracker.currentDayKey) selectDay(null, true);
   // A rest day: its photos, and the spot where the riding before it stopped.
-  else if ("rest" in square.dataset && Progress.restSpot(window.tracker.days, key)) { selectDay(key, false); openRestDay(key); }
-  else selectDay(key, true);
+  else if (!("rest" in square.dataset) || !openRestDay(key)) selectDay(key, true);
   // On a phone the calendar sits below the map: bring the map back.
   const map = document.querySelector(".map-wrap"), r = map.getBoundingClientRect();
   if (Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0) < r.height * 0.6) map.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -366,6 +365,7 @@ let restWindow = null;
 function openRestDay(key) {
   const spot = key && Progress.restSpot(window.tracker.days, key);
   if (!spot) return false;
+  selectDay(key, false); // its square, and any photos taken that day
   const map = window.tracker.map, at = { lat: spot.c[1], lng: spot.c[0] };
   const near = new google.maps.LatLngBounds(), up = 0.01, side = up / Math.cos((at.lat * Math.PI) / 180); // about 1 km each way
   near.extend({ lat: at.lat - up, lng: at.lng - side });
