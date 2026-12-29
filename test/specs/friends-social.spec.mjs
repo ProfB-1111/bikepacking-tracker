@@ -43,7 +43,7 @@ test.beforeEach(async ({ context }) => {
     if (p === "data/trips.json") return r.fulfill({ json: { feedProxy: WORKER, trips: [] } });
     return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || "application/octet-stream" });
   });
-  await context.route(`${WORKER}/**`, async (r) => { const u = new URL(r.request().url()); const res = await r.fetch({ url: THEIRS + u.pathname + u.search }); return r.fulfill({ response: res }); });
+  await context.route(`${WORKER}/**`, async (r) => { const u = new URL(r.request().url()); try { await r.fulfill({ response: await r.fetch({ url: THEIRS + u.pathname + u.search }) }); } catch (e) { /* the page has gone on */ } });
   await mock.admin("PUT", "/admin/friends", [{ name: "Sam", url: `${HOME}/ride-studio/site/` }]);
 });
 

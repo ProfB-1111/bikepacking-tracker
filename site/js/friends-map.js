@@ -101,7 +101,7 @@
   const meta = document.querySelector('meta[name="theme-color"]');
   const own = meta?.content;
   const tint = (c) => { if (meta) meta.content = c || own; };
-  let view = null;
+  let view = null, closing = 0;
   function show(i, kind) {
     const f = friends[i];
     if (!f) return mine();
@@ -120,6 +120,7 @@
     view.querySelector(".mine").textContent = PAGE === "album" ? "My album" : "My map";
     view.querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === kind)));
     view.querySelector(".ext").href = url;
+    clearTimeout(closing);
     const frame = view.querySelector("iframe");
     frame.title = `${f.name}'s ${kind === "album" ? "photo album" : "map"}`;
     if (frame.dataset.src !== url) { frame.src = url; frame.dataset.src = url; }
@@ -130,7 +131,14 @@
     ss.set(KEY, JSON.stringify({ url: f.url, kind }));
   }
   function mine() {
-    if (view) { view.hidden = true; const fr = view.querySelector("iframe"); fr.src = "about:blank"; fr.dataset.src = ""; }
+    if (view) {
+      view.hidden = true;
+      // Closed a moment later, so a vote just given there still gets sent.
+      const fr = view.querySelector("iframe");
+      fr.dataset.src = "";
+      clearTimeout(closing);
+      closing = setTimeout(() => (fr.src = "about:blank"), 4000);
+    }
     document.documentElement.classList.remove("fm-friend");
     tint(null);
     document.documentElement.style.overflow = "";
