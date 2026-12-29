@@ -67,10 +67,13 @@ window.RideGlance = function (S, opts = {}) {
     return pts.length > 1 ? Geo.climbStats(pts) : { up: Math.max(0, upAt(R, m1) - upAt(R, m0)), down: Math.max(0, downAt(R, m1) - downAt(R, m0)) };
   }
 
-  // Nearest point on the route to (lon, lat): {m, d (metres away)}.
-  function snap(R, lon, lat) {
+  // Nearest point on the route to (lon, lat): {m, d (metres away)}. Where the
+  // route passes there more than once (a loop's start and finish), the pass
+  // closest to `expect` metres along it (Progress.placeFinder).
+  function snap(R, lon, lat, expect, within) {
     const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540;
-    let best = null;
+    const find = window.Progress.placeFinder(expect, within);
+    let reach = Infinity;
     for (let i = 0; i < R.pts.length - 1; i++) {
       const a = R.pts[i], b = R.pts[i + 1];
       if (b.m === a.m) continue;
@@ -78,9 +81,11 @@ window.RideGlance = function (S, opts = {}) {
       const len2 = dx * dx + dy * dy;
       let t = len2 ? -(ax * dx + ay * dy) / len2 : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const ex = ax + t * dx, ey = ay + t * dy, d2 = ex * ex + ey * ey;
-      if (!best || d2 < best.d2) best = { d2, m: a.m + t * (b.m - a.m) };
+      const ex = ax + t * dx, ey = ay + t * dy;
+      const d2 = ex * ex + ey * ey;
+      if (d2 <= reach) reach = find.add(i, d2, a.m + t * (b.m - a.m), ax * ax + ay * ay);
     }
+    const best = find.place();
     return best && { m: best.m, d: Math.sqrt(best.d2) };
   }
 
@@ -231,14 +236,17 @@ window.RideGlance = function (S, opts = {}) {
       if (!p.f) rec = rec || p;
       else if (p.f.properties.routeMeters != null) ping = p;
     }
-    if (rec && (!ping || rec.t > ping.t)) { const sn = snap(R, rec.c[0], rec.c[1]); if (sn && sn.d <= 500) return sn.m; }
+    if (rec && (!ping || rec.t > ping.t)) {
+      const sn = snap(R, rec.c[0], rec.c[1], ping ? ping.f.properties.routeMeters + rec.m - ping.m : rec.m);
+      if (sn && sn.d <= 500) return sn.m;
+    }
     return ping ? ping.f.properties.routeMeters : null;
   }
 
   // The rider's place along the route: the latest ping or recorded point on it.
   function position(R, days, last) {
     let pos = placeOn(R, days.ridden);
-    if (pos == null && last) { const sn = snap(R, ...last.geometry.coordinates.slice(0, 2)); if (sn && sn.d < 3000) pos = sn.m; }
+    if (pos == null && last) { const sn = snap(R, ...last.geometry.coordinates.slice(0, 2), days.ridden.at(-1)?.m ?? 0, 3000); if (sn && sn.d < 3000) pos = sn.m; }
     return pos;
   }
 

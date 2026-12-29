@@ -177,6 +177,76 @@ test("a loop: a picked day's profile is that day only, though the ride's other e
   await expect.poll(() => inViewMi(page)).toBeGreaterThan(35);
 });
 
+// ---------- a route that ends where it starts ----------
+const ringPct = async (page) => parseInt(await card(page).locator(".hero svg text").textContent(), 10);
+const aheadMi = (page) => page.evaluate(() => { const t = window.tracker, on = t.trackData.features.map((f) => f.properties.routeMeters).filter((m) => m != null); return { here: on.at(-1) / 1609.344, all: t.days.route.totalM / 1609.344 }; });
+// Pings along any line, 6 min apart, the last one tracking off.
+const along = (d, pts, off = true) => pts.map((c, i) => ({ t: iso(noon(d) + i * 6 * 60e3), lon: c[0], lat: c[1], ele: c[2], ...(off && i === pts.length - 1 ? { event: OFF } : {}) }));
+async function onRoute(route, pings) {
+  const r = await ride();
+  await mock.admin("PUT", `/admin/rides/${r.id}/routes/main?name=Main%20route&role=main&file=main.gpx`, geo(route));
+  await mock.pings(pings);
+  return r;
+}
+
+test("a loop ridden to its start again is 100%, on the map and in Studio", async ({ page }, info) => {
+  const r = await loopRide();
+  await page.goto(SITE);
+  await expect(card(page)).toContainText("ridden");
+  expect(await ringPct(page)).toBe(100);
+  await shot(page, info, "5-loop-done");
+  // The last stretch counts as ridden along the route too.
+  const last = await page.evaluate(() => { const d = window.tracker.days; return Math.max(...d.at(-1).ranges.map((x) => Math.max(x.from, x.to))) / d.route.totalM; });
+  expect(last).toBeGreaterThan(0.999);
+  await page.goto(SITE + "studio.html");
+  await expect(page.locator(".hero svg text").first()).toHaveText("100%");
+  // Once it's a finished ride: every mile, no ring, nothing left ahead.
+  await mock.admin("POST", `/admin/rides/${r.id}/archive`, { endUtc: iso(Date.now()) });
+  await page.goto(`${SITE}?ride=${r.id}`);
+  await expect(page.locator("#glance .strip .rode")).toHaveCount(3);
+  await expect(card(page).locator(".hero svg[role=img]")).toHaveCount(0);
+  await expect(card(page)).toContainText(/37(\.\d)? mi/);
+});
+
+for (const [name, n] of [["the first ping", 1], ["a mile in", 4]])
+  test(`a loop just begun is near 0%, with the whole way ahead: ${name}`, async ({ page }) => {
+    // Set off a few yards before the start: nearer the road the loop comes back on.
+    const back = [LOOP[0][0] - 0.0006, LOOP[0][1], 400];
+    await onRoute(LOOP, along(0, [back, ...LOOP.slice(1, n)], false).map((p, i) => ({ ...p, t: iso(Date.now() - (n - i) * 6 * 60e3) })));
+    await page.goto(SITE);
+    await expect(card(page)).toContainText("ridden");
+    expect(await ringPct(page)).toBeLessThan(5);
+    const { here, all } = await aheadMi(page);
+    expect(here).toBeLessThan(2);
+    expect(await page.evaluate(() => window.tracker.days.route.totalM)).toBeGreaterThan(55000);
+    expect(all - here).toBeGreaterThan(35);
+  });
+
+test("out and back on one road: the way back counts on from the turn", async ({ page }) => {
+  const out = line.slice(0, 41), route = [...out, ...out.slice(0, -1).reverse()];
+  await onRoute(route, [...along(3, route.slice(0, 41)), ...along(1, route.slice(40, 61))]);
+  await page.goto(SITE);
+  await expect(card(page)).toContainText("ridden");
+  expect(Math.abs((await ringPct(page)) - 75)).toBeLessThan(3);
+  // Every ping, on a finely drawn road too (a point every 90 m, pings every 180 m past the turn).
+  const worst = await page.evaluate(() => {
+    const at = (m) => [-72.7 + m / 80000, 44.2 + 0.002 * Math.sin(m / 900)], turn = 9000;
+    const road = []; for (let m = 0; m <= 2 * turn; m += 90) road.push(at(m > turn ? 2 * turn - m : m));
+    const pings = []; for (let m = 0; m <= 2 * turn; m += 180) pings.push({ geometry: { type: "Point", coordinates: at(m > turn ? 2 * turn - m : m) }, properties: { timestamp: new Date(1.76e12 + m * 240).toISOString(), tz: "UTC" }, m });
+    const days = window.Progress.build(pings, [{ geometry: { type: "LineString", coordinates: road } }], (p) => [p], []);
+    return Math.max(...pings.map((p) => Math.abs(p.properties.routeMeters / days.route.totalM - p.m / (2 * turn))));
+  });
+  expect(worst).toBeLessThan(0.02);
+});
+
+test("a loop ridden the other way round goes down from the finish, as before", async ({ page }) => {
+  await onRoute(LOOP, along(1, LOOP.slice(60).reverse()));
+  await page.goto(SITE);
+  await expect(card(page)).toContainText("ridden");
+  const { here, all } = await aheadMi(page);
+  expect(Math.abs(here / all - 0.5)).toBeLessThan(0.03);
+});
+
 for (const tracked of [false, true])
   test(`photos taken on a rest day show when it's picked, ${tracked ? "with" : "without"} tracking that day`, async ({ page, context }) => {
     const camp = LOOP[80], extra = tracked ? [0, 60].map((min) => ({ t: iso(noon(3) + min * 60e3), lon: camp[0] + 0.001, lat: camp[1] })) : [];

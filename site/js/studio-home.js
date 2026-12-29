@@ -723,7 +723,11 @@
       try { const p = await navigator.permissions?.query({ name: "geolocation" }); if (!p || p.state !== "granted") return; } catch (e) { return; }
     }
     navigator.geolocation.getCurrentPosition((p) => {
-      const lon = p.coords.longitude, lat = p.coords.latitude, sn = snap(S.R, lon, lat);
+      const lon = p.coords.longitude, lat = p.coords.latitude;
+      // On from the last place known, for a route that passes here twice.
+      const c = S.last?.geometry.coordinates;
+      const on = S.pos != null && c ? S.pos + Math.hypot((lon - c[0]) * 111320 * Math.cos((lat * Math.PI) / 180), (lat - c[1]) * 110540) : S.pos;
+      const sn = snap(S.R, lon, lat, on, 2000);
       S.phone = { lon, lat, m: sn && sn.d <= 2000 ? sn.m : null };
       render(); loadWeather(); needsYou();
     }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
