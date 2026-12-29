@@ -205,6 +205,8 @@
   const start = () => {
     addButton();
     // Back on this tab after another one: the friend's ride that was showing.
+    // Not when Studio asked for a day of your own ride.
+    if (new URLSearchParams(location.search).has("day") && PAGE === "map") ss.set(KEY, null);
     const st = state();
     const i = friends.findIndex((f) => f.url === st?.url);
     if (i >= 0) show(i, st.kind);

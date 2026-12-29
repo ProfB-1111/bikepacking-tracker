@@ -452,6 +452,7 @@ function renderRidePicker(rides, current) {
   select.onchange = () => {
     const params = new URLSearchParams(location.search);
     params.delete("trip");
+    params.delete("day");
     params.set("ride", select.value);
     location.search = params.toString();
   };
@@ -501,7 +502,10 @@ async function initMap() {
 
     document.dispatchEvent(new CustomEvent("tracker:data-loaded"));
     updateStatus(); // a rest day depends on what was ridden
-    fitToRider(); // needs the days drawn by the event above
+    // Opened on one day (a square in Studio's calendar), else on the rider;
+    // both need the days drawn by the event above.
+    if (openDay(new URLSearchParams(location.search).get("day"))) followRider = false;
+    else fitToRider();
     if (ride.status === "live") startLiveUpdates();
   } catch (err) {
     console.error(err);

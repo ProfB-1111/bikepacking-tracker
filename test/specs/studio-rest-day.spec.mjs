@@ -4,7 +4,8 @@ import { seedRide } from "../lib/seed.mjs";
 
 const t = (min) => new Date(Date.now() - min * 60e3).toISOString().replace(/\.\d+Z/, "Z");
 const card = (page, title) => page.locator("#cards .card", { has: page.locator("h2", { hasText: title }) });
-const square = (page) => page.locator("#btn-today");
+const square = (page) => page.locator("#btn-today"); // asks "rest day?"
+const todayLink = (page) => page.locator(".strip a.today"); // opens the map
 
 // Started two days ago; rode n points of the route yesterday (or today).
 async function ride(n = 0, day = 1) {
@@ -63,12 +64,49 @@ test.describe("rider", () => {
     await mark(page);
     await mock.pings([...r.sent, ...r.line.slice(8, 13).map((c, i) => ({ t: t(5 - i), lon: c[0], lat: c[1] }))]);
     await page.reload();
-    await expect(square(page)).toBeVisible();
-    await expect(square(page)).not.toHaveClass(/rest/);
-    await square(page).click();
-    await expect(page.locator(".rest-dlg")).toContainText("counts as a riding day");
-    await page.goto(SITE);
+    await expect(todayLink(page)).toBeVisible();
+    await expect(todayLink(page)).not.toHaveClass(/rest/);
+    await todayLink(page).click();
+    await expect(page).toHaveURL(/day=/);
     await expect(page.locator("#status-line")).toContainText("Riding");
+  });
+
+  test("a day's square opens the map on that whole day", async ({ page }) => {
+    const r = await ride(8);
+    await mock.pings([...r.sent, ...r.line.slice(8, 13).map((c, i) => ({ t: t(5 - i), lon: c[0], lat: c[1] }))]);
+    await page.goto(SITE + "studio.html");
+    for (const sel of [".strip a.done", ".strip a.today"]) {
+      await page.goto(SITE + "studio.html");
+      const key = new URL(await page.locator(sel).getAttribute("href"), SITE).searchParams.get("day");
+      await page.locator(sel).click();
+      await expect(page.locator(".day-item.active")).toHaveAttribute("data-day-key", key);
+      // The whole day is on the screen, and stays the view.
+      await page.waitForTimeout(700);
+      const inView = await page.evaluate((k) => {
+        const b = window.tracker.map.getBounds(), d = window.tracker.days.find((x) => x.key === k);
+        return d.pings.every((p) => b.contains({ lat: p.geometry.coordinates[1], lng: p.geometry.coordinates[0] }));
+      }, key);
+      expect(inView).toBe(true);
+    }
+  });
+
+  test("a day the ride doesn't have: the map opens as usual", async ({ page }) => {
+    await ride(8);
+    await page.goto(SITE + "?day=2020-01-01");
+    await expect(page.locator(".day-item").first()).toBeVisible();
+    await expect(page.locator(".day-item.active")).toHaveCount(0);
+  });
+
+  test("tracking from camp doesn't take the rest day choice away", async ({ page }) => {
+    const r = await ride(8);
+    const c = r.line[7], dot = { t: t(3), lon: c[0], lat: c[1] };
+    await mock.pings([...r.sent, dot]);
+    await page.goto(SITE + "studio.html");
+    await mark(page);
+    await square(page).click();
+    await expect(page.locator(".rest-dlg a")).toHaveAttribute("href", /day=/); // the map is still one tap away
+    await page.getByRole("button", { name: "Riding today after all" }).click();
+    await expect(square(page)).not.toHaveClass(/rest/);
   });
 
   test("calendar squares show each day's distance and climbing, in squares of one size", async ({ page }) => {
@@ -79,7 +117,7 @@ test.describe("rider", () => {
     await expect(done).toHaveCount(1);
     await expect(done.locator("b")).toHaveText(/^[34] mi$/); // about 6 km, in miles
     await expect(done.locator("em")).toHaveText(/^↑3\d\d$/); // 7 × 15 m, in feet
-    await expect(square(page).locator("b")).toHaveText(/^[23] mi$/);
+    await expect(todayLink(page).locator("b")).toHaveText(/^[23] mi$/);
     await expect(page.locator(".strip-key")).toHaveText("Each day: miles ridden, ↑ feet climbed");
     // Set to km: kilometres and metres, in the squares and the line below.
     await page.evaluate(() => window.Units.set(true));
