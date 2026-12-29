@@ -1,0 +1,97 @@
+# Puts worker/worker.js into the live Cloudflare Worker, from a phone:
+# Actions → Update Worker → Run workflow.
+#
+# Only the code is replaced. Storage, secrets, variables and schedule stay as
+# they are in Cloudflare, and the old version goes back by itself if anything
+# looks wrong afterwards (scripts/update-worker.mjs). The code that was live
+# is kept on the branch "worker-before-update", which is what Undo puts back.
+#
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN (an Account API token,
+# scope "Specified Workers" → this Worker, "Editor") and CLOUDFLARE_ACCOUNT_ID.
+name: Update Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "What to do"
+        type: choice
+        options:
+          - Update the Worker
+          - Undo the last update
+          - Only check, change nothing
+        default: Update the Worker
+
+permissions:
+  contents: write # only for the branch with the previous code
+
+concurrency:
+  group: update-worker
+  cancel-in-progress: false
+
+env:
+  WORKER_NAME: bikepacking-feed
+  WORKER_URL: https://bikepacking-feed.benej435.workers.dev
+  BACKUP: worker-before-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only the code on main ever goes live.
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pick the code
+        env:
+          WHAT: ${{ inputs.what }}
+        run: |
+          new="$RUNNER_TEMP/new.mjs"
+          if [ "$WHAT" = "Undo the last update" ]; then
+            if ! git fetch -q --depth=1 origin "$BACKUP"; then
+              echo "❌ There's no earlier update to undo. Nothing was changed." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+            fi
+            git show FETCH_HEAD:worker.js > "$new"
+          else
+            cp worker/worker.js "$new"
+          fi
+          if ! node --check "$new"; then
+            echo "❌ The code has a mistake in it. Nothing was changed." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1
+          fi
+
+      - name: Only check
+        if: inputs.what == 'Only check, change nothing'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/update-worker.mjs check "$RUNNER_TEMP/new.mjs"
+
+      - name: Read the code that's live now
+        if: inputs.what != 'Only check, change nothing'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/update-worker.mjs save "$RUNNER_TEMP/live.js"
+
+      # Same code again (a test run, or a second tap): keep the older backup.
+      - name: Keep a copy of it
+        if: inputs.what == 'Update the Worker'
+        run: |
+          if cmp -s "$RUNNER_TEMP/live.js" "$RUNNER_TEMP/new.mjs"; then echo "Already the live code; the backup stays as it is."; exit 0; fi
+          blob=$(git hash-object -w "$RUNNER_TEMP/live.js")
+          tree=$(printf '100644 blob %s\tworker.js\n' "$blob" | git mktree)
+          commit=$(git -c user.name="update-worker" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit-tree "$tree" -m "Worker code that was live before the update of $(date -u +%Y-%m-%d)")
+          git push -q --force origin "$commit:refs/heads/$BACKUP"
+
+      - name: Put the code in
+        if: inputs.what != 'Only check, change nothing'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/update-worker.mjs put "$RUNNER_TEMP/new.mjs"

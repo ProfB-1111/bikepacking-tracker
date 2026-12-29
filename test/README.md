@@ -67,6 +67,7 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 | `specs/guide-album-links.spec.mjs` | Base Camp links to the photo album guide from Tools and settings and from the ? on Photo folder |
 | `specs/planner-saved-first.spec.mjs` | Planner opens from its saved copy (ride, routes, map) at once on a weak signal; newer rides, routes and planner versions arrive behind it |
 | `specs/planner-worker-settings.spec.mjs` | Kit only: a private tracker's password and a new Google key are asked for behind the planner's saved copy; nothing is fetched before the password |
+| `specs/update-worker.spec.mjs` | The Update Worker button's script (`scripts/update-worker.mjs`) against a pretend Cloudflare: only the code changes; a lost setting or schedule, or code that crashes, puts the old version back; a refused key or code changes nothing |
 | `specs/offline.spec.mjs` | Planner and Studio home open with no signal; other pages fall back to `offline.html`; all files the service workers keep exist; every script/style a page loads exists |
 
 Known issues the tests found are listed in `lib/expected.mjs` (allowed so the
