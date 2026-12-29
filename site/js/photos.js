@@ -430,10 +430,10 @@ function dayColor(key) {
   return (window.tracker.days || []).find((d) => d.key === key)?.color || "#888888";
 }
 
-// This photo in the album (same ride, same day filter).
+// This photo in the album (same ride; its day there too, when one is picked).
 function albumUrl(photo) {
   const q = new URLSearchParams({ ride: window.tracker.ride?.id || "" });
-  if (window.tracker.currentDayKey) q.set("day", window.tracker.currentDayKey);
+  if (window.tracker.currentDayKey) q.set("day", photo.dayKey);
   q.set("photo", photo.id);
   return `album.html?${q}`;
 }
@@ -492,14 +492,15 @@ function buildInfoWindowContent(photo) {
       stage.classList.add("playing");
     });
   }
-  const seq = photoSequence();
-  const i = seq.indexOf(photo);
+  // The buttons step through the whole ride; the count is of the picked day's.
+  const all = photosInOrder();
+  const seq = window.tracker.currentDayKey ? all.filter((p) => p.dayKey === photo.dayKey) : all;
   const nav = document.createElement("div");
   nav.className = "photo-nav";
-  nav.append(...photoSides(seq, i));
+  nav.append(...photoSides(all, all.indexOf(photo)));
   wrap.appendChild(nav);
   const dur = photo.video && photo.durationMs ? ` · ${fmtDuration(photo.durationMs)}` : "";
-  const count = i >= 0 && seq.length > 1 ? `${i + 1} / ${seq.length} · ` : "";
+  const count = seq.length > 1 ? `${seq.indexOf(photo) + 1} / ${seq.length} · ` : "";
   time.textContent = `${count}${dayLabel(photo.dayKey)} · ${photoTimeLabel(photo)}${dur}`;
   const tip = document.createElement("div");
   tip.className = "photo-tip";
@@ -516,10 +517,13 @@ function buildInfoWindowContent(photo) {
   return wrap;
 }
 
-// The photos the arrows step through: the focused day's, or all, in time order.
+function photosInOrder() {
+  return (window.tracker.photos || []).slice().sort((a, b) => a.utcMs - b.utcMs);
+}
+// The picked day's, or all.
 function photoSequence() {
   const focus = window.tracker.currentDayKey;
-  return (window.tracker.photos || []).filter((p) => !focus || p.dayKey === focus).sort((a, b) => a.utcMs - b.utcMs);
+  return photosInOrder().filter((p) => !focus || p.dayKey === focus);
 }
 
 // Tall ‹ › just outside the photo's left and right edges.
@@ -536,7 +540,7 @@ function photoSides(seq, i) {
       b.append(...(cls === "prev" ? [mark, label] : [label, mark]));
       if (!target) { b.disabled = true; return b; }
       // Keep the click from reaching the map, which would close the pop-up.
-      b.addEventListener("click", (e) => { e.stopPropagation(); showPhoto(target); });
+      b.addEventListener("click", (e) => { e.stopPropagation(); showPhoto(target, true); });
       return b;
     });
 }
@@ -574,7 +578,9 @@ function photosButton() {
   b.textContent = photosHidden ? "Show photos" : "Hide photos";
 }
 
-function showPhoto(photo) {
+// With a day picked, a photo of another day picks that day; `fit` (stepping
+// there) also moves the map to it.
+function showPhoto(photo, fit) {
   if (photosHidden) hidePhotos(false); // the pop-up hangs on the photo's pin
   if (!photoInfoWindow) {
     photoInfoWindow = new google.maps.InfoWindow({ maxWidth: 420 });
@@ -583,15 +589,26 @@ function showPhoto(photo) {
   // Open once the photo has loaded, so the map pans to fit its real size.
   const im = content.querySelector("img");
   const token = (showPhoto.token = (showPhoto.token || 0) + 1);
-  if (im && !im.complete) {
+  const open = () => {
+    const other = window.tracker.currentDayKey && photo.dayKey !== window.tracker.currentDayKey;
+    if (other) selectDay(photo.dayKey, !!fit); // draws the photo's pin anew
+    if (!other || !fit) return openPhotoWindow(photo, content);
+    // Once the map is there, or the pop-up would be fitted to the old view.
+    photoInfoWindow.close();
     let done = false;
     const go = () => { if (!done && token === showPhoto.token) { done = true; openPhotoWindow(photo, content); } };
+    google.maps.event.addListenerOnce(window.tracker.map, "idle", go);
+    setTimeout(go, 800);
+  };
+  if (im && !im.complete) {
+    let done = false;
+    const go = () => { if (!done && token === showPhoto.token) { done = true; open(); } };
     im.addEventListener("load", go, { once: true });
     im.addEventListener("error", go, { once: true });
     setTimeout(go, 1500);
     return;
   }
-  openPhotoWindow(photo, content);
+  open();
 }
 
 // Sizes follow the map on the screen, not the phone's model: the photo keeps

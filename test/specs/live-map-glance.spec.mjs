@@ -264,3 +264,70 @@ for (const tracked of [false, true])
     await expect(page.locator(".photo-item")).toHaveCount(2);
     await expect(pressed(page)).toHaveAttribute("data-day-key", key(3));
   });
+
+// ---------- stepping past a picked day's last photo ----------
+// Photos: four on the day 4 days ago, one 2 days ago (beforeEach).
+const popup = (page) => page.locator(".photo-time").last();
+const step = (page, way) => page.getByRole("button", { name: `${way} in time` });
+
+test("album: a picked day's buttons carry on into the next and previous day", async ({ page }) => {
+  const r = await ride();
+  await page.goto(`${SITE}album.html?ride=${r.id}`);
+  const menu = page.locator("#day-select"), count = page.locator("#count");
+  await expect(count).toHaveText("5 / 5");
+  await menu.selectOption(key(4));
+  await expect(count).toHaveText("1 / 4");
+  await expect(step(page, "Backward")).toBeDisabled(); // the ride's first photo
+  for (let i = 0; i < 3; i++) await step(page, "Forward").click();
+  await expect(count).toHaveText("4 / 4");
+  const before = await page.locator("#pf-title").textContent();
+  await step(page, "Forward").click();
+  await expect(menu).toHaveValue(key(2));
+  await expect(count).toHaveText("1 / 1");
+  await expect(page.locator("#pf-title")).not.toHaveText(before);
+  await expect(page).toHaveURL(new RegExp(`day=${key(2)}&photo=p4`));
+  await expect(step(page, "Forward")).toBeDisabled(); // the last
+  await page.keyboard.press("ArrowLeft");
+  await expect(menu).toHaveValue(key(4));
+  await expect(count).toHaveText("4 / 4");
+  await expect(page.locator("#pf-title")).toHaveText(before);
+  // All days stays all days.
+  await menu.selectOption("");
+  await step(page, "Backward").click();
+  await expect(menu).toHaveValue("");
+  await expect(count).toHaveText("4 / 5");
+});
+
+test("map: stepping past a picked day's last photo picks the next day, also after Hide photos", async ({ page }) => {
+  await ride();
+  await page.goto(SITE);
+  await expect(page.locator("#photo-note")).toContainText("5 photos");
+  await square(page, 4).click();
+  await page.locator(".photo-item").nth(3).click();
+  await expect(popup(page)).toContainText("4 / 4");
+  await step(page, "Forward").click();
+  await expect(pressed(page)).toHaveAttribute("data-day-key", key(2));
+  await expect(page.locator(".photo-item")).toHaveCount(1);
+  await expect(page.locator(".photo-infowindow")).toHaveCount(1);
+  await expect(step(page, "Forward")).toBeDisabled();
+  // The map went there, and the pop-up is on it.
+  expect(await page.evaluate((k) => { const t = window.tracker, b = t.map.getBounds(); return t.days.find((d) => d.key === k).pings.every((f) => b.contains({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })); }, key(2))).toBe(true);
+  await step(page, "Backward").click();
+  await expect(pressed(page)).toHaveAttribute("data-day-key", key(4));
+  await expect(popup(page)).toContainText("4 / 4");
+  // With the icons off: a photo brings them back, and the buttons still cross over.
+  await page.locator("#btn-photos").click();
+  await expect(page.locator(".photo-infowindow")).toHaveCount(0);
+  await page.locator(".photo-item").nth(3).click();
+  await expect(page.locator("#btn-photos")).toHaveText("Hide photos");
+  await step(page, "Forward").click();
+  await expect(pressed(page)).toHaveAttribute("data-day-key", key(2));
+  await expect(page.locator(".photo-infowindow")).toBeVisible();
+  // No day picked: stays that way.
+  await square(page, 2).click();
+  await expect(pressed(page)).toHaveCount(0);
+  await page.evaluate(() => showPhoto(photosInOrder()[4]));
+  await step(page, "Backward").click();
+  await expect(popup(page)).toContainText("4 / 5");
+  await expect(pressed(page)).toHaveCount(0);
+});

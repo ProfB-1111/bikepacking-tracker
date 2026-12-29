@@ -1,8 +1,9 @@
 /**
  * album-page.js — the photo album page (album.html).
  *
- * The ride's photos and videos one at a time, in time order (all days, or
- * one day from the Day menu). Below each: the map centred on where it was
+ * The ride's photos and videos one at a time, in time order. The Day menu
+ * starts at a day's first one; stepping past its edge goes on into the next or
+ * previous day, and the menu follows. Below each: the map centred on where it was
  * taken (ringed), and the elevation profile of that day with the spot marked.
  * ‹ › buttons (or ← → keys) step; the address keeps ?ride=&day=&photo= so a
  * view can be shared or reloaded.
@@ -20,7 +21,7 @@ function dayLabel(key) {
 window.tracker = { ride: null, trail: [], trackData: null };
 
 (function () {
-  const A = { api: "", rides: [], days: [], photos: [], seq: [], i: 0, map: null, ring: null, dots: [], ready: false };
+  const A = { api: "", rides: [], days: [], photos: [], i: 0, map: null, ring: null, dots: [], ready: false };
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
 
@@ -136,28 +137,30 @@ window.tracker = { ride: null, trail: [], trackData: null };
       daySel.appendChild(o);
     });
     daySel.value = counts[params.get("day")] ? params.get("day") : "";
-    daySel.addEventListener("change", () => setSequence(null));
+    daySel.addEventListener("change", () => open(null));
 
     const want = A.photos.find((p) => p.id === params.get("photo"));
-    setSequence(want);
+    open(want);
     A.ready = true;
     drawMapData();
   }
 
-  function setSequence(keep) {
+  // One photo; or else, with all days, the newest (‹ goes back in time), and
+  // with one day, its first.
+  function open(photo) {
     const day = $("day-select").value;
-    A.seq = A.photos.filter((p) => !day || p.dayKey === day);
-    // All days: the newest photo first (‹ goes back in time). One day: from its start.
-    const at = keep ? A.seq.indexOf(keep) : -1;
-    A.i = at >= 0 ? at : day ? 0 : Math.max(0, A.seq.length - 1);
+    A.i = photo ? A.photos.indexOf(photo) : day ? A.photos.findIndex((p) => p.dayKey === day) : A.photos.length - 1;
     show();
   }
 
   // ---------- viewer ----------
 
   function show() {
-    const p = A.seq[A.i];
+    const p = A.photos[A.i];
     if (!p) return;
+    const daySel = $("day-select");
+    if (daySel.value && daySel.value !== p.dayKey) daySel.value = p.dayKey; // stepped into another day
+    const same = daySel.value ? A.photos.filter((q) => q.dayKey === p.dayKey) : A.photos; // what the count is of
     const stage = $("stage");
     stage.innerHTML = "";
     const big = mediaUrl(p, 1600);
@@ -193,14 +196,14 @@ window.tracker = { ride: null, trail: [], trackData: null };
       a.appendChild(img);
       stage.appendChild(a);
     }
-    [A.seq[A.i - 1], A.seq[A.i + 1]].forEach((n) => { if (n && !n.video) new Image().src = mediaUrl(n, 1600); });
+    [A.photos[A.i - 1], A.photos[A.i + 1]].forEach((n) => { if (n && !n.video) new Image().src = mediaUrl(n, 1600); });
 
     const dur = p.video && p.durationMs ? ` · ${fmtDuration(p.durationMs)}` : "";
     $("when").textContent = `${dayLabel(p.dayKey)} · ${photoTimeLabel(p)}${dur}${p.approximate ? " · approximate spot" : ""}`;
-    $("count").textContent = `${A.i + 1} / ${A.seq.length}`;
+    $("count").textContent = `${same.indexOf(p) + 1} / ${same.length}`;
     $("prev").disabled = A.i === 0;
-    $("next").disabled = A.i === A.seq.length - 1;
-    const q = new URLSearchParams({ ride: window.tracker.ride.id, ...($("day-select").value ? { day: $("day-select").value } : {}), photo: p.id });
+    $("next").disabled = A.i === A.photos.length - 1;
+    const q = new URLSearchParams({ ride: window.tracker.ride.id, ...(daySel.value ? { day: daySel.value } : {}), photo: p.id });
     history.replaceState(null, "", `?${q}`);
     followOnMap(p);
     drawProfile(p);
@@ -208,7 +211,7 @@ window.tracker = { ride: null, trail: [], trackData: null };
 
   function step(d) {
     const n = A.i + d;
-    if (n < 0 || n >= A.seq.length) return;
+    if (n < 0 || n >= A.photos.length) return;
     A.i = n;
     show();
   }
@@ -218,7 +221,6 @@ window.tracker = { ride: null, trail: [], trackData: null };
   function routeOnly(text) {
     message(text);
     A.photos = [];
-    A.seq = [];
     A.i = 0;
     A.ready = true;
     drawMapData();
@@ -261,12 +263,9 @@ window.tracker = { ride: null, trail: [], trackData: null };
         position: { lat: p.lat, lng: p.lng }, map: A.map, zIndex: 10, title: `${dayLabel(p.dayKey)} ${photoTimeLabel(p)}`,
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: 5, fillColor: "#ffffff", fillOpacity: 1, strokeColor: A.colorOf.get(p.dayKey) || "#888", strokeWeight: 3 },
       });
-      m.addListener("click", () => {
-        if ($("day-select").value && $("day-select").value !== p.dayKey) $("day-select").value = "";
-        setSequence(p);
-      });
+      m.addListener("click", () => open(p));
     });
-    if (A.seq && A.seq[A.i]) followOnMap(A.seq[A.i]);
+    if (A.photos[A.i]) followOnMap(A.photos[A.i]);
     else fitRide();
   }
 
@@ -380,7 +379,7 @@ window.tracker = { ride: null, trail: [], trackData: null };
     const mapNow = () => ({ c: A.map?.getCenter?.(), gone: $("map").clientHeight < 1 });
     const mapAfter = (was) => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!A.map || $("map").clientHeight < 1) return;
-      if (was.gone && A.seq[A.i]) followOnMap(A.seq[A.i]);
+      if (was.gone && A.photos[A.i]) followOnMap(A.photos[A.i]);
       else if (was.c) A.map.setCenter(was.c);
     }));
     // The free map (Leaflet) has to be told its new size; Google sees it itself.
@@ -451,8 +450,8 @@ window.tracker = { ride: null, trail: [], trackData: null };
       if (e.key === "ArrowLeft") step(-1);
       if (e.key === "ArrowRight") step(1);
     });
-    document.addEventListener("tracker:units-changed", () => A.seq[A.i] && drawProfile(A.seq[A.i]));
-    new ResizeObserver(() => A.seq[A.i] && drawProfile(A.seq[A.i])).observe($("pf"));
+    document.addEventListener("tracker:units-changed", () => A.photos[A.i] && drawProfile(A.photos[A.i]));
+    new ResizeObserver(() => A.photos[A.i] && drawProfile(A.photos[A.i])).observe($("pf"));
     loadAll().catch((err) => { console.error(err); message(err.message); });
   });
 })();
