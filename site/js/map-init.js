@@ -377,7 +377,7 @@ function watchForTouch() {
   const stop = () => { followRider = false; };
   document.querySelectorAll(".map-wrap, #profile").forEach((el) =>
     ["pointerdown", "wheel", "keydown"].forEach((ev) => el.addEventListener(ev, stop, { capture: true, passive: true })));
-  document.querySelectorAll("#day-list, #photo-list").forEach((el) => el.addEventListener("click", stop, true));
+  document.getElementById("glance").addEventListener("click", stop, true);
   // The installed app often comes back as it was left, hours ago.
   let left = 0;
   document.addEventListener("visibilitychange", () => {
@@ -592,7 +592,7 @@ async function refreshLive() {
     if (newPings || newTrail) {
       document.dispatchEvent(new CustomEvent("tracker:track-updated"));
       if (followRider) fitToRider();
-    }
+    } else renderGlance(); // a new day, or a rest day, moves the card on too
   } catch (err) {
     console.error(err);
   }

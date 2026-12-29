@@ -64,59 +64,6 @@
   .fanfare .star { position: absolute; left: 14px; top: 14px; width: 40px; height: 40px; }
   .fanfare b { display: block; font: 700 24px/1.05 var(--cond); }
   .fanfare span { display: block; font-size: 14px; color: #ffd9c7; margin-top: 4px; }
-  .ride { padding: 0; overflow: hidden; background: #12201b; border-color: #22332c; gap: 0; }
-  .ride .pic { display: block; background: #0e1714; color: inherit; text-decoration: none; }
-  .ride .pic:focus-visible { outline: 2px solid var(--orange, #ff6a2b); outline-offset: -2px; }
-  .ride .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
-  .tally b { font: 700 34px/1 var(--cond); }
-  .tally span { color: var(--soft); }
-  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .pair > div { padding: 10px 12px; border-radius: 10px; background: #172822; }
-  .pair .k { font-size: 12px; color: var(--muted); }
-  .pair .v { font-size: 19px; font-weight: 700; white-space: nowrap; }
-  .hero { display: flex; align-items: center; gap: 16px; }
-  .hero > svg { width: 96px; flex: 0 0 96px; }
-  .hero .tally { flex: 1; }
-  .hero .tally > b { font-size: 46px; line-height: 0.95; }
-  .ud { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 16px; font-weight: 700; }
-  .ud span { color: var(--text); white-space: nowrap; }
-  .ud small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
-  .recs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .rec { --c: var(--orange); padding: 10px 6px 9px; border-radius: 12px; text-align: center; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 20%, #14221d), #14221d 75%); border: 1px solid color-mix(in srgb, var(--c) 38%, #14221d); }
-  .rec.peak { --c: #7cc7ff; }
-  .rec.climb { --c: var(--amber); }
-  .ic { width: 24px; height: 24px; fill: none; stroke: var(--c, var(--soft)); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .rec .ic { margin: 0 auto 4px; }
-  .rec .k { font-size: 12px; line-height: 1.25; color: var(--soft); }
-  .rec .v { font: 700 25px/1.15 var(--cond); white-space: nowrap; }
-  .rec .s { font-size: 12px; line-height: 1.25; color: var(--muted); }
-  .recs[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
-  .recs[data-n="1"] .rec { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-  .recs[data-n="1"] .ic { margin: 0; flex: 0 0 24px; }
-  .recs[data-n="1"] .k { font-size: 14px; }
-  .recs[data-n="1"] .s { margin-left: auto; }
-  .avg { padding: 10px 12px; border-radius: 12px; background: #172822; display: flex; flex-direction: column; gap: 6px; }
-  .avg-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }
-  .avg-h span { font-size: 12px; color: var(--muted); }
-  .avg-v { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .avg-v > div { display: flex; align-items: center; gap: 8px; }
-  .avg-v .ic { --c: var(--orange); flex: 0 0 24px; }
-  .avg-v > div + div .ic { --c: var(--amber); }
-  .avg-v b { display: block; font: 700 25px/1.15 var(--cond); white-space: nowrap; }
-  .avg-v small { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
-  .daycount { padding-top: 12px; border-top: 1px solid #22332c; }
-  .daycount b { display: block; font: 700 26px/1.05 var(--cond); }
-  .daycount small { display: block; font-size: 13px; color: var(--soft); }
-  .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
-  .strip div, .strip button, .strip a { height: 40px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; border: 1px solid #36454c; color: var(--soft); }
-  .strip .done { background: var(--orange); border-color: var(--orange); color: #1a0f08; }
-  .strip .today { background: var(--amber); border-color: #ffd28a; color: #1a0f08; box-shadow: 0 0 0 2px #ffb34755; }
-  .strip .rest { background: #16233a; border: 1.5px dashed #5b82c9; color: #9cc1ff; }
-  .strip .rest.past { background: #2a4475; color: #e3ecff; }
-  .strip button { padding: 0; font-family: inherit; cursor: pointer; }
-  .strip a { text-decoration: none; }
-  .strip a:focus-visible, .strip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  .strip .today.rest { background: #2a4475; border: 2px solid var(--amber); color: #e3ecff; }
   .rest-dlg { width: min(400px, calc(100vw - 32px)); padding: 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
   .rest-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
   .rest-dlg h2 { margin: 0; font-size: 18px; }
@@ -126,15 +73,6 @@
   .rest-dlg .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .rest-dlg button { flex: 1 1 auto; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--tile); color: var(--text); font: 600 15px var(--font); cursor: pointer; }
   .rest-dlg .go { background: var(--amber); border-color: var(--amber); color: #1a0f08; }
-  .strip-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: -6px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; }
-  .strip .blank { border: 0; background: none; }
-  .strip i, .strip b, .strip em { font-style: normal; white-space: nowrap; }
-  .strip .rode { position: relative; padding-top: 12px; }
-  .strip i { position: absolute; top: 3px; left: 5px; font-size: 11px; font-weight: 700; line-height: 1; opacity: 0.85; }
-  .strip b, .strip em { font: 700 12px/12px var(--cond); }
-  .strip-key { font-size: 12px; color: var(--muted); text-align: center; margin-top: -4px; }
-  .strip small { font-size: 9px; font-weight: 600; line-height: 1; }
-  .more-weeks { font-size: 12px; color: var(--muted); text-align: center; }
   .needs { border-color: #5a4520; background: #1f1a12; padding: 14px 16px; gap: 0; }
   .needs h2 { margin: 0 0 4px; font-size: 16px; color: #ffcf7a; }
   .needs a { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; color: var(--text); border-top: 1px solid #3a3020; padding: 8px 0 0; }
@@ -168,6 +106,7 @@
   .get-app a { color: #ff8a57; font-weight: 600; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
+<link rel="stylesheet" href="css/ride-glance.css?v=202612291200" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
 <link rel="manifest" href="app.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
@@ -194,7 +133,8 @@
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612291130"></script>
-<script src="js/studio-home.js?v=202612291130"></script>
+<script src="js/ride-glance.js?v=202612291200"></script>
+<script src="js/studio-home.js?v=202612291200"></script>
 <script src="js/app.js?v=202612290630"></script>
 <script src="js/qtip.js?v=202612291000"></script>
 <script src="js/feedback-button.js?v=202612290805"></script>
