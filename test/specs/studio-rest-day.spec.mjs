@@ -71,6 +71,20 @@ test.describe("rider", () => {
     await expect(page.locator("#status-line")).toContainText("Riding");
   });
 
+  test("calendar squares show each day's distance and climbing, in squares of one size", async ({ page }) => {
+    const r = await ride(8);
+    await mock.pings([...r.sent, ...r.line.slice(8, 13).map((c, i) => ({ t: t(5 - i), lon: c[0], lat: c[1], ele: c[2] }))]);
+    await page.goto(SITE + "studio.html");
+    const done = page.locator(".strip .done");
+    await expect(done).toHaveCount(1);
+    await expect(done.locator("b")).toHaveText(/^[34]$/); // about 6 km, in miles
+    await expect(done.locator("em")).toHaveText(/^↑3\d\d$/); // 7 × 15 m, in feet
+    await expect(square(page).locator("b")).toHaveText(/^[23]$/);
+    await expect(page.locator(".strip-key")).toHaveText("Each day: miles ridden, ↑ feet climbed");
+    const sizes = await page.locator(".strip > *").evaluateAll((els) => els.map((e) => e.offsetHeight));
+    expect(new Set(sizes)).toEqual(new Set([40]));
+  });
+
   test("couldn't save: says so, and nothing changes", async ({ page }) => {
     await ride(8);
     await page.goto(SITE + "studio.html");
