@@ -1,0 +1,121 @@
+// Friends' rides: a friend's own pages in a frame inside this rider's Studio,
+// with the friend's own Worker. Messages, kudos and votes there go to the friend.
+// FRIEND_REPO=/path/to/checkout: the friend runs that copy instead (say, one
+// without messages); then only "opens as before" is checked.
+import { test, expect, SITE, KIT, REPO, mock } from "../lib/site.mjs";
+import { drivePhotos, FOLDER } from "../lib/photos.mjs";
+import { routeLine } from "../lib/seed.mjs";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+test.skip(KIT, "not in the kit yet");
+test.use({ who: "rider", standalone: true });
+const COPY = process.env.FRIEND_REPO || REPO;
+const NEW = fs.existsSync(path.join(COPY, "site/js/social.js"));
+const PORT = Number(process.env.MOCK_PORT || 8787) + 50, THEIRS = `http://127.0.0.1:${PORT}`;
+const HOME = "https://sam.github.io", WORKER = "https://ride-studio.sam.workers.dev";
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+let server;
+test.beforeAll(async () => {
+  if (KIT) return;
+  server = spawn("node", [fileURLToPath(new URL("../mock/server.mjs", import.meta.url))], { env: { ...process.env, PORT: String(PORT), RS_REPO: COPY }, stdio: "ignore" });
+  await expect.poll(() => fetch(`${THEIRS}/__mock/kv`).then((r) => r.status).catch(() => 0)).toBe(200);
+});
+test.afterAll(() => server?.kill());
+
+const call = async (method, p, body) => { const r = await fetch(THEIRS + p, { method, headers: { Authorization: "Bearer test-admin-pw" }, body: body && JSON.stringify(body) }); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); };
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z/, "Z");
+let ride;
+test.beforeEach(async ({ context }) => {
+  await call("POST", "/__mock/reset", {});
+  const start = Date.now() - 3 * 3600e3;
+  ride = await call("POST", "/admin/rides", { name: "Sam's Loop", startUtc: iso(start), startDate: iso(start).slice(0, 10), intervalMin: 10, photosFolderId: FOLDER });
+  await call("PUT", "/__mock/pings", routeLine().slice(0, 18).map((c, i) => ({ t: iso(start + i * 600e3), lon: c[0], lat: c[1], ele: c[2] })));
+  await drivePhotos(context, [0, 1, 2].map((i) => ({ id: `sams-photo-${i}00`, t: start + (i + 2) * 1200e3 })));
+  await context.route(`${HOME}/**`, (r) => {
+    let p = new URL(r.request().url()).pathname.replace("/ride-studio/", "");
+    if (p.endsWith("/")) p += "index.html";
+    if (p === "site/settings.js") return r.fulfill({ body: `window.TRACKER_SETTINGS = { workerUrl: "${WORKER}" };`, contentType: "text/javascript" });
+    const file = path.join(COPY, p);
+    if (!fs.existsSync(file)) return r.fulfill({ status: 404 });
+    if (p === "data/trips.json") return r.fulfill({ json: { feedProxy: WORKER, trips: [] } });
+    return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || "application/octet-stream" });
+  });
+  await context.route(`${WORKER}/**`, async (r) => { const u = new URL(r.request().url()); try { await r.fulfill({ response: await r.fetch({ url: THEIRS + u.pathname + u.search }) }); } catch (e) { /* the page has gone on */ } });
+  await mock.admin("PUT", "/admin/friends", [{ name: "Sam", url: `${HOME}/ride-studio/site/` }]);
+});
+
+async function openFriend(page) {
+  await page.goto(SITE);
+  await page.evaluate(() => sessionStorage.setItem("rs.app", "rider"));
+  await page.goto(SITE);
+  await page.getByRole("button", { name: "Friends' rides" }).click();
+  await page.locator(".fm-pick").filter({ hasText: "Sam" }).click();
+  return page.frameLocator(".fm-view iframe");
+}
+const bar = async (f, info) => { if (info.project.name === "desktop") await f.locator("#msgs-bar").click(); };
+
+test("a friend's messages, kudos and votes, from inside Studio", async ({ page, log }, info) => {
+  test.skip(!NEW, "the friend's copy doesn't have them");
+  const f = await openFriend(page);
+  await expect(f.locator("#ride-name")).toHaveText("Sam's Loop");
+  await bar(f, info);
+  await expect(f.locator("#msgs-name")).toBeVisible(); // a visitor there, not the rider
+  await f.locator("#msgs-name").fill("Kim");
+  await f.locator("#msgs-text").fill("Go Sam!");
+  await f.locator("#msgs-send").click();
+  await expect(f.locator(".msg")).toContainText("Go Sam!");
+  await f.locator("#msgs-kudos").click();
+  await expect(f.locator("#msgs-kudos")).toContainText("· 1");
+  await f.locator("#favorites .heart").first().click();
+  await page.locator(".fm-bar .mine").click(); // away at once: the vote still goes
+  await call("POST", "/__mock/later", { seconds: 120 });
+  await expect.poll(async () => { await call("POST", "/__mock/later", { seconds: 120 }); const d = await call("GET", `/rides/${ride.id}/social`); return [d.messages.map((m) => `${m.name}: ${m.text}`), Object.values(d.kudos), Object.values(d.votes)]; }).toEqual([["Kim: Go Sam!"], [1], [1]]);
+  expect(Object.keys(await mock.kv()).filter((k) => /^(s:|social:|posts:)/.test(k))).toEqual([]); // nothing on the rider's own
+
+  // Remembered the next time, on the map, in the album and on their Rides page.
+  const g = await openFriend(page);
+  await bar(g, info);
+  await expect(g.locator("#msgs-as")).toContainText("Posting as Kim");
+  await expect(g.locator("#msgs-kudos")).toHaveAttribute("aria-pressed", "true");
+  await expect(g.locator('#favorites .heart[aria-pressed="true"]')).toHaveCount(1);
+  await page.locator('.fm-bar [data-k="album"]').click();
+  await expect(g.locator("#vote .heart")).toBeVisible();
+  await g.locator("#vote .heart").click();
+  await expect(g.locator("#vote .heart")).toHaveAttribute("aria-pressed", /true|false/);
+  await g.locator(".rides-link").click();
+  await expect(g.locator(".now a")).toContainText("Sam's Loop");
+  await page.locator('.fm-bar [data-k="album"]').click(); // back from there
+  await expect(g.locator("#stage")).toBeVisible();
+  expect(log.errors).toEqual([]);
+});
+
+test("a browser that stores nothing for a page inside another: still works, name kept while it's open", async ({ page, log, context }, info) => {
+  test.skip(!NEW, "the friend's copy doesn't have them");
+  await context.addInitScript(() => { if (location.host === "sam.github.io") for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("denied", "SecurityError"); } }); });
+  const f = await openFriend(page);
+  await bar(f, info);
+  await f.locator("#msgs-name").fill("Kim");
+  await f.locator("#msgs-text").fill("Hello");
+  await f.locator("#msgs-send").click();
+  await expect(f.locator(".msg")).toContainText("Hello");
+  await expect(f.locator("#msgs-as")).toContainText("Posting as Kim");
+  await f.locator("#favorites .heart").first().click();
+  await expect(f.locator("#favorites .heart").first()).toHaveText("1");
+  await expect.poll(async () => Object.values(await call("GET", "/__mock/kv")).length).toBeGreaterThan(0);
+  expect(log.errors).toEqual([]);
+});
+
+test("the friend's map and album open", async ({ page, log }) => {
+  const f = await openFriend(page);
+  await expect(f.locator("body")).toContainText("Sam's Loop");
+  await expect(f.locator("#status-line")).toContainText(/Riding|Done|update/);
+  if (!NEW) await expect(f.locator("#messages")).toHaveCount(0);
+  await page.locator('.fm-bar [data-k="album"]').click();
+  await expect(f.locator("#count")).toHaveText("3 / 3");
+  await page.locator('.fm-bar [data-k="map"]').click();
+  await expect(f.locator("#status-line")).toContainText(/Riding|Done|update/);
+  expect(log.errors).toEqual([]);
+});
