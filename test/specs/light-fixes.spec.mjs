@@ -126,3 +126,39 @@ test("planner: the bar leaves a zoomed and moved map and profile alone", async (
     for (const k of Object.keys(before)) expect(after[k], k).toBeCloseTo(before[k], 4);
   }
 });
+
+test("Hide photos takes the pins off the map until a photo is opened", async ({ page, context }) => {
+  const ride = await seedRide();
+  await page.goto(SITE);
+  await expect(page.locator("#profile-stats")).toContainText("In view");
+  await expect(page.locator("#btn-photos")).toBeHidden(); // no photos, no button
+  await photos(context, ride);
+  await page.reload();
+  const b = page.locator("#btn-photos");
+  await expect(b).toBeVisible();
+  await expect(b).toHaveText("Hide photos");
+  const pins = () => page.evaluate(() => window.tracker.photoMarkers.filter((m) => m.map).length);
+  const tap = () => b.evaluate((el) => el.click()); // the test map's lines can sit over the button
+  expect(await pins()).toBe(3);
+  await page.evaluate(() => showPhoto(window.tracker.photos[1]));
+  await expect(page.locator(".photo-infowindow")).toBeVisible();
+  await tap();
+  await expect(b).toHaveText("Show photos");
+  await expect(page.locator(".photo-infowindow")).toHaveCount(0);
+  expect(await pins()).toBe(0);
+  // Picking a day or a new position keeps them hidden.
+  await page.evaluate(() => { selectDay(window.tracker.photos[0].dayKey, false); document.dispatchEvent(new CustomEvent("tracker:track-updated")); });
+  await expect(page.locator(".photo-item").first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await pins()).toBe(0);
+  await tap();
+  expect(await pins()).toBe(3);
+  await tap();
+  await page.locator(".photo-item").first().click();
+  await expect(page.locator(".photo-infowindow")).toBeVisible();
+  await expect(b).toHaveText("Hide photos");
+  expect(await pins()).toBe(3);
+  // Clear of Google's button on the right, and inside the map.
+  const [w, right] = await page.evaluate(() => [document.querySelector(".map-wrap").getBoundingClientRect().right, Math.max(...[...document.querySelectorAll(".map-buttons .btn")].map((x) => x.getBoundingClientRect().right))]);
+  expect(right).toBeLessThan(w - 55);
+});

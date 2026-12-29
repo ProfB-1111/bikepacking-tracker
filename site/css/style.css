@@ -122,8 +122,11 @@ html, body {
   left: 10px;
   bottom: 22px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: calc(100% - 62px); /* clear of Google's own button on the right */
 }
+.map-buttons .btn[hidden] { display: none; }
 
 .btn {
   background: var(--panel);
@@ -138,6 +141,7 @@ html, body {
 }
 
 .btn:hover { border-color: var(--accent); }
+@media (max-width: 480px) { .map-buttons { gap: 6px; } .map-buttons .btn { padding: 10px 7px; } } /* three in a row */
 
 .sidebar {
   padding: 14px max(12px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
