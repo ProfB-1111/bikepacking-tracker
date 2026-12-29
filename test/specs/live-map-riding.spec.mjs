@@ -62,9 +62,14 @@ test("riding: the map moves along with new positions until it's touched", async 
 });
 
 // Positions on given days: [[hours ago of the last one, first km, last km, tracking off?], …], 3 km / 10 min apart.
+// A stretch that would cross midnight where the rider is moves back to before
+// it: the map goes by calendar day, so the time of the test run would matter.
+const localDay = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const legs = (now, list) => list.flatMap(([ago, a, b, off]) => {
-  const n = (b - a) / 3 + 1;
-  return Array.from({ length: n }, (_, i) => ({ t: iso(now - ago * 3600e3 - (n - 1 - i) * 10 * 60e3), lon: -72.7, lat: LONG[a + i * 3][1], ele: 200, ...(off && i === n - 1 ? { event: "Tracking turned off from device." } : {}) }));
+  const n = (b - a) / 3 + 1, long = (n - 1) * 10 * 60e3;
+  let end = now - ago * 3600e3;
+  while (localDay(end) !== localDay(end - long)) end -= 10 * 60e3;
+  return Array.from({ length: n }, (_, i) => ({ t: iso(end - (n - 1 - i) * 10 * 60e3), lon: -72.7, lat: LONG[a + i * 3][1], ele: 200, ...(off && i === n - 1 ? { event: "Tracking turned off from device." } : {}) }));
 });
 async function expectAround(page, [lo, hi], [min, max]) {
   await expect.poll(async () => (await shownKm(page))[1]).toBeLessThan(max);
