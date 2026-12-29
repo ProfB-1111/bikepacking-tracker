@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Photo album · Ride Tracker</title>
-<link rel="stylesheet" href="css/album.css?v=202612201400" />
+<link rel="stylesheet" href="css/album.css?v=202612290749" />
 <link rel="manifest" href="map.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/map-apple-180.png" />
@@ -23,12 +23,12 @@
     <section class="viewer" aria-label="Photo">
       <div class="stage" id="stage"><p class="msg" id="msg">Loading photos…</p></div>
       <div class="nav">
-        <button id="prev" type="button" aria-label="Previous photo" disabled>‹</button>
+        <button id="prev" type="button" disabled><i aria-hidden="true">‹</i><span>Backward in time</span></button>
         <div class="caption">
           <div id="when"></div>
           <div id="count" class="count"></div>
         </div>
-        <button id="next" type="button" aria-label="Next photo" disabled>›</button>
+        <button id="next" type="button" disabled><span>Forward in time</span><i aria-hidden="true">›</i></button>
       </div>
     </section>
 
