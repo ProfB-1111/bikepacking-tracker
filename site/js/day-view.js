@@ -360,6 +360,31 @@ function openDay(key) {
   return true;
 }
 
+// ?rest=YYYY-MM-DD, a rest day: open the map close in on where the riding
+// before it stopped, with a note there. False when there was none.
+function openRestDay(key) {
+  const spot = key && Progress.restSpot(window.tracker.days, key);
+  if (!spot) return false;
+  const map = window.tracker.map, at = { lat: spot.c[1], lng: spot.c[0] };
+  const near = new google.maps.LatLngBounds(), up = 0.01, side = up / Math.cos((at.lat * Math.PI) / 180); // about 1 km each way
+  near.extend({ lat: at.lat - up, lng: at.lng - side });
+  near.extend({ lat: at.lat + up, lng: at.lng + side });
+  fitBoundsClamped(map, near, 15);
+  const box = document.createElement("div");
+  box.className = "teleport-info";
+  const h = document.createElement("div");
+  h.className = "teleport-title";
+  h.textContent = "Rest day";
+  const p = document.createElement("div");
+  p.textContent = `${dayLabel(key)} · where ${dayLabel(spot.key)}'s ride ended`;
+  box.append(h, p);
+  const note = new google.maps.InfoWindow({ maxWidth: 260 });
+  note.setContent(box);
+  note.setPosition(at);
+  note.open({ map });
+  return true;
+}
+
 function rebuildDays() {
   buildDays();
   if (window.tracker.currentDayKey && !window.tracker.days.some((d) => d.key === window.tracker.currentDayKey)) {

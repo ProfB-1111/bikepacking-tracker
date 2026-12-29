@@ -398,5 +398,12 @@
   // Marked, and not ridden after all (days: from build).
   const isRestDay = (ride, days, key) => restKeys(ride).includes(key) && !((days || []).find((d) => d.key === key)?.meters > RIDING_DAY_M);
 
-  window.Progress = { build, DAY_COLORS, RIDING_DAY_M, isRestMark, withRest, restKeys, isRestDay };
+  // Where a rest day was spent: the last point of the last riding day before
+  // it ({c, t, key …}, from days.ridden), or null when there was none.
+  function restSpot(days, key) {
+    const last = days.filter((d) => d.key < key && d.meters > RIDING_DAY_M).map((d) => d.key).sort().pop();
+    return (last && (days.ridden || []).filter((p) => p.key === last).pop()) || null;
+  }
+
+  window.Progress = { build, DAY_COLORS, RIDING_DAY_M, isRestMark, withRest, restKeys, isRestDay, restSpot };
 })();
