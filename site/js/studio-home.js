@@ -877,6 +877,8 @@
       if (live) tiles.forEach((x, i) => {
         const key = keyAdd(startKey, i);
         if (key === todayKey && !x.rode) x.tap = true;
+        // A past rest day: where the riding before it stopped.
+        else if (!x.rode && window.Progress.restSpot(S.days, key)) x.href = `${mapLink()}&rest=${key}`;
         else if (tracked(key)) x.href = dayLink(key);
       });
       // The calendar grows a day at a time: days so far and today, no future tiles.

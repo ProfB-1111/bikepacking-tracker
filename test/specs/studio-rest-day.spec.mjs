@@ -90,6 +90,27 @@ test.describe("rider", () => {
     }
   });
 
+  test("a past rest day opens the map where the last riding day ended", async ({ page }) => {
+    const r = await ride(8, 3); // rode 3 days ago, then two rest days
+    await mock.admin("PUT", `/admin/rides/${r.id}`, { startUtc: new Date(Date.now() - 4 * 864e5).toISOString(), startDate: new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10) });
+    // Tracking from camp, a little off, on the second rest day.
+    await mock.pings([...r.sent, { t: t(1440), lon: r.line[7][0] + 0.003, lat: r.line[7][1] }]);
+    await page.goto(SITE + "studio.html");
+    const links = page.locator(".strip a.rest");
+    await expect(links).toHaveCount(2); // none for a rest day before any riding
+    for (const i of [0, 1]) {
+      await page.goto(SITE + "studio.html");
+      await links.nth(i).click();
+      await expect(page.locator("#map")).toContainText(/Rest day.*'s ride ended/);
+      await page.waitForTimeout(600);
+      const c = await page.evaluate(() => { const m = window.tracker.map.l, c = m.getCenter(); return { lon: c.lng, lat: c.lat, zoom: m.getZoom() }; });
+      expect(c.zoom).toBeGreaterThanOrEqual(12);
+      expect(c.zoom).toBeLessThanOrEqual(15);
+      expect(Math.abs(c.lon - r.line[7][0])).toBeLessThan(0.01);
+      expect(Math.abs(c.lat - r.line[7][1])).toBeLessThan(0.01);
+    }
+  });
+
   test("a day the ride doesn't have: the map opens as usual", async ({ page }) => {
     await ride(8);
     await page.goto(SITE + "?day=2020-01-01");
