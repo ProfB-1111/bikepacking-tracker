@@ -522,8 +522,8 @@
     const head = `<div class="strip-head" aria-hidden="true">${names.map((n) => `<span>${esc(n)}</span>`).join("")}</div>`;
     const row = cells.slice(first * 7, (last + 1) * 7);
     while (row.length % 7) row.push(null);
-    const html = row.map((t) => (t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}><span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}</div>` : `<div class="blank"></div>`)).join("");
-    return `${head}<div class="strip" role="img" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
+    const html = row.map((t) => (t?.tap ? `<button type="button" id="btn-today" class="${t.cls}" aria-label="${esc(t.title)}. Rest day or riding day?" title="${esc(t.title)}"><span>${t.label}</span><small>${t.sub}</small></button>` : t ? `<div class="${t.cls}"${t.title ? ` title="${esc(t.title)}"` : ""}><span>${t.label}</span>${t.sub ? `<small>${t.sub}</small>` : ""}</div>` : `<div class="blank"></div>`)).join("");
+    return `${head}<div class="strip" role="${tiles.some((t) => t.tap) ? "group" : "img"}" aria-label="${esc(tiles.map((t) => t.title).join(", "))}">${html}</div>${note}`;
   }
 
   // ---------- load ----------
@@ -621,6 +621,9 @@
     return ping ? ping.f.properties.routeMeters : null;
   }
 
+  // Marked as a rest day, and not ridden after all.
+  const restToday = () => S.ride.status === "live" && window.Progress.isRestDay(S.ride, S.days, S.todayKey);
+
   // Is today's riding over? {t: when it stopped}, or null. Garmin says so in
   // two ways: "Tracking turned off", or the finished ride's recorded track
   // arriving. Tracking turned on again, or a later ping away from that spot,
@@ -645,12 +648,15 @@
   // next (where tomorrow starts, null without a plan), over (see dayOver).
   function liveDay() {
     const { R, ride, todayKey, startKey } = S;
-    const over = dayOver();
-    const now = (over ? S.pos : where()) ?? 0;
+    const rest = restToday();
+    const over = rest ? null : dayOver();
+    const now = (over || rest ? S.pos ?? where() : where()) ?? 0;
     // Today starts where the riding before today ended.
     let m0 = placeOn(R, S.days.ridden.filter((p) => p.key < todayKey));
     if (m0 == null) m0 = keyDiff(todayKey, startKey) <= 0 ? 0 : now;
     m0 = Math.min(m0, now);
+    // A rest day: nothing planned today, and tomorrow starts from here.
+    if (rest) return { now, m0, end: null, next: hasPlan(ride.dayPlan) ? now : null, over, rest };
     if (!hasPlan(ride.dayPlan)) return { now, m0, end: null, next: null, over };
     let end = dayEnd(R, ride.dayPlan, m0);
     // Over with no place on the route: nothing better than the plan to go by.
@@ -731,8 +737,8 @@
     const { R, ride, todayKey, startKey } = S;
     const plan = ride.dayPlan;
     const dayNum = keyDiff(todayKey, startKey) + 1;
-    const { now, m0, end, next, over } = liveDay();
-    pill(over ? `Day ${dayNum} · Done for today` : `Live · Day ${dayNum}`);
+    const { now, m0, end, next, over, rest } = liveDay();
+    pill(rest ? `Day ${dayNum} · Rest day` : over ? `Day ${dayNum} · Done for today` : `Live · Day ${dayNum}`);
     const today = dayStats(todayKey);
     const out = [];
 
@@ -745,7 +751,7 @@
       const over = plan.dist?.[1] && today.meters > plan.dist[1] ? `That's ${fmtD(today.meters - plan.dist[1], true)} beyond your ${numD(plan.dist[1])} ${U.distUnit()} day.` : `That's ${fmtE(today.up - plan.climb[1])} more climbing than your ${fmtE10(plan.climb[1])} day.`;
       t += `<div class="fanfare"><svg class="star" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l4.6 10.2 11.1 1.2-8.3 7.5 2.4 10.9L20 27.2l-9.8 5.6 2.4-10.9-8.3-7.5 11.1-1.2z" fill="#ffb347" stroke="#ff6a2b" stroke-width="1.5" stroke-linejoin="round"/></svg><b>Past your plan! ${fmtD(today.meters, true)} today</b><span>${over} Huge effort!</span></div>`;
     }
-    t += `<div class="stats"><div><div class="k">Ridden</div><div class="v">${fmtD(today.meters, true)}</div></div><div><div class="k">Climbed</div><div class="v">${fmtE(today.up)}</div></div><div><div class="k">Moving</div><div class="v">${today.moving ? hm(today.moving) : "—"}</div></div></div>`;
+    if (!rest) t += `<div class="stats"><div><div class="k">Ridden</div><div class="v">${fmtD(today.meters, true)}</div></div><div><div class="k">Climbed</div><div class="v">${fmtE(today.up)}</div></div><div><div class="k">Moving</div><div class="v">${today.moving ? hm(today.moving) : "—"}</div></div></div>`;
     t += `<div class="wx wx-now"><div id="wx-today"><div class="wx-row"><span class="wx-ic">🌡️</span><div><b>Weather</b><small>${net.offline ? "Needs signal" : "Loading…"}</small></div></div></div>`
       + `<button type="button" class="wx-go${wxBusy ? " busy" : ""}" id="btn-wx" aria-label="Get the weather where I am now" title="Get the weather where I am now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3v5h-5"/></svg></button></div>`;
     if (sun) t += `<div class="sun"><span>Sunset <b>${clock(sun.set, S.tz)}</b></span></div>`;
@@ -755,7 +761,9 @@
       t += dayProfile(R, m0, end.m, now, { fill: "#203a31", stroke: "#ffb347" });
     }
     const more = next != null && next < R.totalM - 200;
-    if (over) {
+    if (rest) {
+      t += `<div class="note"><b>Rest day.</b>${more ? " Tomorrow starts from here." : ""} Your map shows it too. If you ride more than ${fmtD(window.Progress.RIDING_DAY_M, true)}, today counts as a riding day again.</div>`;
+    } else if (over) {
       t += `<div class="note">Done for today, stopped at ${clock(over.t, S.tz)}.${more && next === now ? " Tomorrow starts from here." : ""}${end ? "" : " Set a daily plan in Base Camp to see where tomorrow ends, and a finish date."}</div>`;
     } else if (end) {
       const left = end.m - now;
@@ -830,32 +838,33 @@
       if (top) c += `<div class="recs" data-n="1">${tile("peak", "Highest point", fmtE(top.es), `${U.distUnit() === "mi" ? "Mile" : "Km"} ${numD(top.m)}`)}</div>`;
     }
     // Days: done, rest days taken, today, and what's left by the plan.
+    const rest = live && restToday();
     let whenTxt = "";
     if (hasPlan(plan)) {
       const restPerWeek = plan.rest || 0;
       const done = [];
-      if (live) for (let k = startKey; k < todayKey; k = keyAdd(k, 1)) { const s = S.days.find((d) => d.key === k); done.push(s && s.meters > 2000 ? "ride" : "rest"); }
+      if (live) for (let k = startKey; k < todayKey; k = keyAdd(k, 1)) { const s = S.days.find((d) => d.key === k); done.push(s && s.meters > window.Progress.RIDING_DAY_M ? "ride" : "rest"); }
       const leftAfterToday = live ? (next != null ? daysFrom(R, plan, next) : 0) : 0;
-      const ridingTotal = live ? done.filter((x) => x === "ride").length + 1 + leftAfterToday : daysFrom(R, plan, 0);
+      const ridingTotal = live ? done.filter((x) => x === "ride").length + (rest ? 0 : 1) + leftAfterToday : daysFrom(R, plan, 0);
       const restPlanned = Math.round((ridingTotal * restPerWeek) / 7);
-      const restTaken = done.filter((x) => x === "rest").length;
+      const restTaken = done.filter((x) => x === "rest").length + (rest ? 1 : 0);
       const restLeft = Math.max(0, restPlanned - restTaken);
       const totalDays = live ? done.length + 1 + leftAfterToday + restLeft : ridingTotal + restLeft;
       const finishKey = live ? keyAdd(todayKey, leftAfterToday + restLeft) : keyAdd(ride.startDate || todayKey, totalDays - 1);
       whenTxt = `about ${totalDays} day${totalDays === 1 ? "" : "s"}`;
       const head = live ? `Day ${dayNum} of about ${totalDays}` : `About ${totalDays} day${totalDays === 1 ? "" : "s"}`;
       const sub = live
-        ? [`${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go`, leftAfterToday ? `About ${leftAfterToday} more riding day${leftAfterToday === 1 ? "" : "s"} after today${restLeft ? `, plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}` : restLeft ? `Plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : "Today is the last day!", `Finish around ${keyLabel(finishKey)}`]
+        ? [`${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go`, leftAfterToday ? `About ${leftAfterToday} more riding day${leftAfterToday === 1 ? "" : "s"} after today${restLeft ? `, plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}` : restLeft ? `Plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : rest ? "" : "Today is the last day!", `Finish around ${keyLabel(finishKey)}`]
         : [`${ridingTotal} riding day${ridingTotal === 1 ? "" : "s"}${restLeft ? ` + ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}`, ride.startDate ? `Finish around ${keyLabel(finishKey)}` : ""];
       c += `<div class="daycount"><div><b>${head}</b>${sub.filter(Boolean).map((x) => `<small>${x}</small>`).join("")}</div></div>`;
       const tiles = [];
       done.forEach((x, i) => tiles.push(x === "ride" ? { cls: "done", label: i + 1, title: `Day ${i + 1}: ridden` } : { cls: "rest past", label: "R", sub: "rest", title: `Day ${i + 1}: rest day` }));
-      if (live) tiles.push({ cls: "today", label: dayNum, sub: "today", title: `Day ${dayNum}: today` });
+      if (live) tiles.push({ cls: `today${rest ? " rest" : ""}`, label: rest ? "R" : dayNum, sub: "today", title: `Day ${dayNum}: today${rest ? ", rest day" : ""}`, tap: true });
       // The calendar grows a day at a time: days so far and today, no future tiles.
       const firstKey = live ? startKey : ride.startDate || null;
       if (firstKey) tiles.forEach((t, i) => (t.title = `${t.title}, ${keyLabel(keyAdd(firstKey, i))}`));
       if (live) c += strip(tiles, done.length, firstKey);
-      if (live) c += `<div class="note">From your plan and ${restPerWeek} rest day${restPerWeek === 1 ? "" : "s"} a week. Take a rest day whenever you like; the finish date moves with it.</div>`;
+      if (live) c += `<div class="note">From your plan and ${restPerWeek} rest day${restPerWeek === 1 ? "" : "s"} a week. Resting today? Tap today's square.</div>`;
       else {
         const dOnly = plan.dist?.[1] ? Math.ceil(R.totalM / plan.dist[1]) : 0, cOnly = plan.climb?.[1] && R.hasEle ? Math.ceil(R.totUp / plan.climb[1]) : 0;
         if (dOnly && cOnly) c += `<div class="note">${dOnly >= cOnly ? "Distance" : "Climbing"} sets the pace on this route: ${fmtD(R.totalM)} at up to ${fmtD(plan.dist[1])} a day takes ${dOnly} day${dOnly === 1 ? "" : "s"}, while ${fmtE(R.totUp)} at up to ${fmtE10(plan.climb[1])} a day would take ${cOnly}.</div>`;
@@ -1069,6 +1078,61 @@ c += recordsHtml(stats.map((x) => ({ key: x.d.key, meters: x.meters, up: x.up })
   }
   // Capture phase: the circle sits inside a card that's a link.
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-wx")) { e.preventDefault(); e.stopPropagation(); refreshWeather(); } }, true);
+
+  // ---------- today's square: rest day or riding day ----------
+  let restDlg = null;
+  async function askRest() {
+    // Left open past midnight: today is another day now.
+    if (Geo.dateKey(Date.now(), S.tz) !== S.todayKey) { try { await load(); } catch (e) { /* asks about the day on screen */ } }
+    if (!restDlg) {
+      restDlg = document.createElement("dialog");
+      restDlg.className = "rest-dlg";
+      restDlg.setAttribute("aria-labelledby", "rest-h");
+      restDlg.addEventListener("click", (e) => { if (e.target === restDlg || e.target.closest("[data-close]")) restDlg.close(); });
+      document.body.appendChild(restDlg);
+    }
+    const key = S.todayKey, rest = restToday();
+    const rode = S.days.find((d) => d.key === key)?.meters || 0;
+    const marked = window.Progress.restKeys(S.ride).includes(key);
+    let text, act = "";
+    if (rode > window.Progress.RIDING_DAY_M) text = `You've ridden ${fmtD(rode, true)} today, so it counts as a riding day${marked ? ", even though you marked it as a rest day" : ""}.`;
+    else if (!ls.get("admin.pw")) text = 'To mark rest days, sign in on <a href="admin.html">Base Camp</a> on this device first.';
+    else if (rest) { text = "Today is marked as a rest day, here and on your map."; act = "Riding today after all"; }
+    else { text = "Take today off? Everyone who opens your map will see it's a rest day, and tomorrow's plan starts from where you are."; act = "Make today a rest day"; }
+    restDlg.innerHTML = `<h2 id="rest-h">Today, ${keyLabel(key)}</h2><p>${text}</p><p class="err" role="alert" hidden></p><div class="btns">${act ? `<button type="button" class="go">${act}</button>` : ""}<button type="button" data-close>${act ? "Cancel" : "Close"}</button></div>`;
+    const go = restDlg.querySelector(".go");
+    if (go) go.addEventListener("click", async () => {
+      go.disabled = true;
+      go.textContent = "Saving…";
+      try { await saveRest(key, !rest); restDlg.close(); } catch (e) {
+        const err = restDlg.querySelector(".err");
+        err.innerHTML = e.html || "Couldn't save it. Check your signal and try again.";
+        err.hidden = false;
+        go.disabled = false;
+        go.textContent = act;
+      }
+    });
+    if (!restDlg.open) restDlg.showModal();
+  }
+  async function saveRest(key, on) {
+    const id = encodeURIComponent(S.ride.id);
+    const call = async (url, opts) => {
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout?.(20000), ...opts });
+      if (res.status === 401) throw Object.assign(new Error("password"), { html: 'Sign in on <a href="admin.html">Base Camp</a> again, then try once more.' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
+    // The ride as it is now: another device may have changed it.
+    const fresh = await call(`${API}/rides/${id}`);
+    const ride = await call(`${API}/admin/rides/${id}`, { method: "PUT", headers: { Authorization: `Bearer ${ls.get("admin.pw")}`, "Content-Type": "application/json" }, body: JSON.stringify({ excluded: window.Progress.withRest(fresh, key, on) }) });
+    if (window.Progress.restKeys(ride).includes(key) !== on) throw new Error("not kept");
+    S.ride = { ...ride, status: S.ride.status };
+    // The copy kept for no signal.
+    try { (await caches.open(DATA)).put(`${API}/rides/${id}`, new Response(JSON.stringify(ride), { headers: { "Content-Type": "application/json", "x-saved-at": String(Date.now()) } })); } catch (e) { /* no Cache Storage */ }
+    render(); loadWeather(); needsYou();
+  }
+  // Capture phase: the calendar sits inside a card that's a link.
+  document.addEventListener("click", (e) => { if (e.target.closest("#btn-today")) { e.preventDefault(); e.stopPropagation(); askRest(); } }, true);
 
   // ---------- go ----------
   async function start() {

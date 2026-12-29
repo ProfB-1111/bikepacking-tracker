@@ -67,6 +67,7 @@ html, body {
 }
 .status-line[data-state=""] { --c: var(--panel-border); color: var(--muted); }
 .status-line[data-state="stopped"] { --c: #9aa4a8; }
+.status-line[data-state="rest"] { --c: #5b82c9; }
 .status-line[data-state="quiet"],
 .status-line[data-state="waiting"] { --c: #e0a43a; }
 
@@ -180,6 +181,7 @@ html, body {
 .day-item { border-left: 5px solid var(--day, var(--panel-border)); display: flex; flex-direction: column; gap: 1px; }
 .day-item .day-name { font-weight: 600; }
 .day-item .pts { color: var(--muted); font-size: 0.75rem; }
+.day-item:disabled { cursor: default; }
 
 .day-item.active {
   border-color: var(--day, var(--track-green));
