@@ -77,10 +77,15 @@ test.describe("rider", () => {
     await page.goto(SITE + "studio.html");
     const done = page.locator(".strip .done");
     await expect(done).toHaveCount(1);
-    await expect(done.locator("b")).toHaveText(/^[34]$/); // about 6 km, in miles
+    await expect(done.locator("b")).toHaveText(/^[34] mi$/); // about 6 km, in miles
     await expect(done.locator("em")).toHaveText(/^↑3\d\d$/); // 7 × 15 m, in feet
-    await expect(square(page).locator("b")).toHaveText(/^[23]$/);
+    await expect(square(page).locator("b")).toHaveText(/^[23] mi$/);
     await expect(page.locator(".strip-key")).toHaveText("Each day: miles ridden, ↑ feet climbed");
+    // Set to km: kilometres and metres, in the squares and the line below.
+    await page.evaluate(() => window.Units.set(true));
+    await expect(done.locator("b")).toHaveText(/^[56] km$/);
+    await expect(done.locator("em")).toHaveText(/^↑(9|10)\d$/); // 7 × 15 m
+    await expect(page.locator(".strip-key")).toHaveText("Each day: km ridden, ↑ metres climbed");
     const sizes = await page.locator(".strip > *").evaluateAll((els) => els.map((e) => e.offsetHeight));
     expect(new Set(sizes)).toEqual(new Set([40]));
   });
