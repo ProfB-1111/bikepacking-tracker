@@ -39,6 +39,18 @@ test("album opens on the newest photo; a linked photo still opens itself", async
   await photos(context, ride);
   await page.goto(SITE + `album.html?ride=${ride.id}`);
   await expect(page.locator("#count")).toHaveText("3 / 3");
+  // The buttons say which way in time they go, and do.
+  const when = () => page.evaluate(() => document.getElementById("when").textContent);
+  const back = page.getByRole("button", { name: "Backward in time" }), forward = page.getByRole("button", { name: "Forward in time" });
+  await expect(forward).toBeDisabled();
+  const newest = await when();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${page.viewportSize().width}.png` });
+  await back.click();
+  await expect(page.locator("#count")).toHaveText("2 / 3");
+  expect(await when()).not.toBe(newest);
+  await forward.click();
+  await expect(page.locator("#count")).toHaveText("3 / 3");
+  expect(await when()).toBe(newest);
   await page.goto(SITE + `album.html?ride=${ride.id}&photo=p2`);
   await expect(page.locator("#count")).toHaveText("2 / 3");
 });
