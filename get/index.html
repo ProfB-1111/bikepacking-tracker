@@ -43,7 +43,8 @@ h2 { font-size: clamp(32px, 4.5vw, 44px); margin: 0 0 6px; font-weight: 700; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 64px); }
 .need { list-style: none; margin: 0; padding: 0; }
 .need li { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 12px; }
-.need li span:last-child { color: var(--muted); white-space: nowrap; font-size: 14px; }
+.need li > span:last-child { color: var(--muted); max-width: 8.5em; text-align: right; font-size: 14px; }
+.need small { display: block; color: var(--muted); font-size: 14px; }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 52px 1fr; gap: 14px; padding: 10px 0; }
 .steps li::before { content: counter(s); font: 700 40px/1 "Barlow Condensed", sans-serif; color: var(--route); }
@@ -229,7 +230,8 @@ dialog.zoom img { width: 100%; height: 100%; object-fit: contain; display: block
       <h2>What you need</h2>
       <p class="sub">Your own website, on your own free accounts. No coding: the guide walks you through every screen.</p>
       <ul class="need">
-        <li><span>Garmin inReach with MapShare turned on, or a SPOT (beta)</span><span>you have this</span></li>
+        <li><span>Garmin inReach with MapShare turned on, or a SPOT (beta)</span><span>your device</span></li>
+        <li><span>An active plan with tracking for that device, so your map can receive your positions<small>Some Garmin plans charge for each position sent.</small></span><span>paid, from Garmin or SPOT</span></li>
         <li><span>GitHub account (hosts your website)</span><span>free</span></li>
         <li><span>Cloudflare account (fetches your positions)</span><span>free</span></li>
         <li><span>Google account for photos or Google maps, or iCloud for photos (beta)</span><span>optional, free</span></li>
