@@ -31,13 +31,13 @@ function mapshareKml(url) {
         <Data name="Name"><value>Test Rider</value></Data>
         <Data name="IMEI"><value>300000000000000</value></Data>
         <Data name="Event"><value>${p.event || "Tracking message received."}</value></Data>
-        <Data name="Elevation"><value>${p.ele ?? 100} m from MSL</value></Data>
+        ${p.ele === null ? "" : `<Data name="Elevation"><value>${p.ele ?? 100} m from MSL</value></Data>`}
         <Data name="Velocity"><value>${p.velocity ?? 15} km/h</value></Data>
         <Data name="Course"><value>90.00 ° True</value></Data>
         <Data name="Valid GPS Fix"><value>True</value></Data>
         <Data name="Device Type"><value>inReach Mini 2</value></Data>
       </ExtendedData>
-      <Point><extrude>false</extrude><altitudeMode>absolute</altitudeMode><coordinates>${p.lon},${p.lat},${p.ele ?? 100}</coordinates></Point>
+      <Point><extrude>false</extrude><altitudeMode>absolute</altitudeMode><coordinates>${p.lon},${p.lat}${p.ele === null ? "" : `,${p.ele ?? 100}`}</coordinates></Point>
     </Placemark>`).join("");
   return `<?xml version="1.0" encoding="utf-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>KML Export</name><Folder><name>Test Rider</name>${pm}</Folder></Document></kml>`;
 }
