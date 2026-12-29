@@ -76,7 +76,7 @@ test("photo pop-up: narrower than Google allows, both arrows inside it", async (
     expect(s.r).toBeLessThanOrEqual(r.box.r + 1);
   }
   expect(r.sides[0].r).toBeLessThanOrEqual(r.sides[1].l); // side by side, not over each other
-  const count = () => page.evaluate(() => /(\d+) \/ 3/.exec(document.querySelector(".photo-time").textContent)[1]);
+  const count = () => page.evaluate(() => /(\d+) (?:\/|of) 3/.exec(document.querySelector(".photo-time").textContent)[1]);
   expect(await count()).toBe("2");
   await page.getByRole("button", { name: "Forward in time" }).click();
   await expect.poll(count).toBe("3");
@@ -137,7 +137,7 @@ test("Hide photos takes the pins off the map until a photo is opened", async ({ 
   const b = page.locator("#btn-photos");
   await expect(b).toBeVisible();
   await expect(b).toHaveText("Hide photos");
-  const pins = () => page.evaluate(() => window.tracker.photoMarkers.filter((m) => m.map).length);
+  const pins = () => page.evaluate(() => window.tracker.photoMarkers.filter((m) => m.map).reduce((n, m) => n + m._group.photos.length, 0));
   const tap = () => b.evaluate((el) => el.click()); // the test map's lines can sit over the button
   expect(await pins()).toBe(3);
   await page.evaluate(() => showPhoto(window.tracker.photos[1]));
@@ -173,7 +173,7 @@ test("Hide photos takes the bike and both ends of a teleport off, not the line",
   await page.goto(SITE);
   const b = page.locator("#btn-photos");
   await expect(b).toBeVisible();
-  const shown = () => page.evaluate(() => ({ bike: !!window.tracker.latestMarker.map, ends: window.tracker.teleportObjs.filter((o) => o.end).map((o) => !!o.obj.map), line: window.tracker.teleportObjs.filter((o) => !o.end).map((o) => !!o.obj.map), photos: window.tracker.photoMarkers.filter((m) => m.map).length }));
+  const shown = () => page.evaluate(() => ({ bike: !!window.tracker.latestMarker.map, ends: window.tracker.teleportObjs.filter((o) => o.end).map((o) => !!o.obj.map), line: window.tracker.teleportObjs.filter((o) => !o.end).map((o) => !!o.obj.map), photos: window.tracker.photoMarkers.filter((m) => m.map).reduce((n, m) => n + m._group.photos.length, 0) }));
   const all = { bike: true, ends: [true, true], line: [true], photos: 3 };
   expect(await shown()).toEqual(all);
   await b.evaluate((el) => el.click());
