@@ -160,7 +160,16 @@ test.describe("the guide", () => {
     await page.locator("#check-s4").click();
     await expect(page.locator("#checks-s4 > li").nth(1)).toContainText("has 29 characters");
     await expect(page.locator("#done-s4")).toBeHidden();
+    // An address in Cloudflare holds the account's ID too: only the storage's own counts.
+    const account = "f".repeat(32);
+    await type(page, "kv", `https://dash.cloudflare.com/${account}/workers/kv/namespaces`);
+    await page.locator("#check-s4").click();
+    await expect(page.locator("#checks-s4 > li").nth(1)).toContainText("not the new storage's own page");
+    await expect(page.locator("#done-s4")).toBeHidden();
     await type(page, "kv", ` ${KV} `);
+    await page.locator("#check-s4").click();
+    await expect(page.locator("#done-s4")).toBeVisible();
+    await type(page, "kv", `https://dash.cloudflare.com/${account}/workers/kv/namespaces/${KV}/kv-pairs?x=1`);
     await page.locator("#check-s4").click();
     await expect(page.locator("#done-s4")).toBeVisible();
     await noSideScroll(page);
