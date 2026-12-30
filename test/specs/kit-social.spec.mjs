@@ -41,6 +41,8 @@ test.describe("rider", () => {
     await page.goto(`${SITE}admin.html`);
     const box = page.locator("#social-home .so-name");
     await box.locator("input").fill("  Jo ");
+    // Typed text must be readable on the dark box.
+    expect(await box.locator("input").evaluate((i) => { const l = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0), s = getComputedStyle(i); return l(s.color) - l(s.backgroundColor); })).toBeGreaterThan(300);
     await page.locator("#social-home .so-card").first().screenshot({ path: info.outputPath("name.png") });
     await box.locator("button").click();
     await expect(box).toContainText("You post as Jo");
