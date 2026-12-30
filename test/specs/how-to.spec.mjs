@@ -69,4 +69,10 @@ test.describe("Base Camp", () => {
     await first.click();
     await expect(page.locator("#how-list")).toBeVisible();
   });
+  test("tracker: a ride's steps start at Edit rides", async ({ page }) => {
+    test.skip(KIT);
+    await page.goto(`${URL_}#photos`);
+    await page.locator('#photos a[href="../admin.html#rides"]').click();
+    await expect(page.getByRole("heading", { name: "Edit rides" })).toBeVisible();
+  });
 });
