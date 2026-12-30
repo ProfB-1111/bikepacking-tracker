@@ -3,7 +3,7 @@
 import { test, expect, expectClean, KIT, SITE, mock } from "../lib/site.mjs";
 import { NORMAL_FAILS } from "../lib/expected.mjs";
 
-test.skip(KIT, "not in the kit yet");
+test.skip(KIT, "the kit has its own: kit-one-tap.spec.mjs");
 const WORKER = `http://127.0.0.1:${process.env.MOCK_PORT || 8787}`;
 const box = (page) => page.locator("#worker-update");
 

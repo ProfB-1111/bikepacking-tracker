@@ -2,10 +2,15 @@
 // Rides" (issues 33, 40, 41): the Worker's side, then the pages.
 import fs from "node:fs";
 import { test, expect, expectClean, SITE, KIT, mock } from "../lib/site.mjs";
-import { seedRide } from "../lib/seed.mjs";
+import { seedRide as seed } from "../lib/seed.mjs";
 import { drivePhotos, FOLDER } from "../lib/photos.mjs";
 
-test.skip(KIT, "not in the kit yet");
+// The kit's riders type their name in Base Camp; the tracker's is in its Worker.
+async function seedRide(...a) {
+  const ride = await seed(...a);
+  if (KIT) await mock.admin("PUT", "/admin/rider", { name: "Evan" });
+  return ride;
+}
 const WORKER = `http://127.0.0.1:${process.env.MOCK_PORT || 8787}`;
 const dev = (n) => `d${String(n).padStart(15, "0")}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -413,6 +418,7 @@ test("three highlight photos: on the postcard and the finished ride, by votes", 
 });
 
 test.describe("the New strip", () => {
+  test.skip(KIT, "not in the kit");
   const until = (context, when) => context.route(/\/site\/(index|album)?(\.html)?(\?.*)?$/, async (r) => {
     const file = /album/.test(r.request().url()) ? "album.html" : "index.html";
     return r.fulfill({ body: fs.readFileSync(new URL(`../../site/${file}`, import.meta.url), "utf8").replace(/data-until="[^"]*"/, `data-until="${new Date(Date.now() + when).toISOString()}"`), contentType: "text/html" });
