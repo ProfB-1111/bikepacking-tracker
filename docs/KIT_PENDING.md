@@ -9,4 +9,6 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 ## Waiting to go to the kit
 
+- Live map's Messages on phones: the newest five (or the picked day's), nothing to scroll inside, and "See all messages" full screen by day (`js/messages.js`, `css/social.css`, `index.html`). Computers unchanged. No Worker change.
+- Base Camp's Messages: the last five, and a window with all of them to delete with Undo (`js/admin-social.js`, `js/admin.js` keepalive on deletes, `.so-*` styles in `admin.html`). No Worker change.
 - Share page and guide: messages, kudos, thoughts on the day, photo votes and Past rides, with new pictures (followers' section, "Everything it can do", the guide's Everything page). Files: `get/index.html`, `get/shots/`, `site/guide/everything.html`. Page address unchanged. The setup time ("about an hour", twice in `get/index.html`) is unchanged, being worked out separately.

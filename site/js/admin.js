@@ -27,6 +27,7 @@
       headers: { Authorization: `Bearer ${state.pw}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: "no-store",
+      keepalive: method === "DELETE" || path.endsWith("/thoughts"), // a delete still goes through when the page is left
     });
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
