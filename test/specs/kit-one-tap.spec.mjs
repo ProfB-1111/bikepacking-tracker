@@ -171,11 +171,48 @@ test.describe("Base Camp", () => {
     await expect(page.locator("#auto-msg")).toContainText("Worker Update done", { timeout: 20000 });
   });
 
-  test("not set up: a waiting Worker Update keeps the paste steps", async ({ page }) => {
+  // A rider from before step 7: whatever is missing, the card leads to the setup.
+  for (const [name, answer] of [["an older Worker", null], ["no token", { status: "off" }], ["no file", { status: "missing" }]]) {
+    test(`${name}: a waiting Worker Update leads to the one-time setup`, async ({ page }) => {
+      await release(page, true);
+      await page.route(/\/admin\/update-worker/, (r) => (answer ? r.fulfill({ json: answer, headers: CORS }) : notFound(r)));
+      await page.goto(SITE + "admin.html");
+      await expect(page.locator("#update-note")).toContainText("one-time setup (about 15 minutes)");
+      await page.locator("#btn-worker-show").click();
+      await expect(page.locator("#btn-worker-auto")).toHaveCount(0);
+      await expect(page.locator("#btn-copy-worker")).toBeHidden();
+      await page.locator("#update-note").screenshot({ path: test.info().outputPath("setup.png") });
+      await page.locator("#update-note summary").click(); // pasting is still possible
+      await expect(page.locator("#btn-copy-worker")).toBeVisible();
+      await page.locator("#btn-setup-tap").click();
+      await expect(page).toHaveURL(/guide\/one-tap\.html#update$/);
+      await expect(page.locator("#update")).toHaveAttribute("open", "");
+      await expect(page.locator("#older-copy")).toHaveAttribute("open", "");
+      await expect(page.locator("#update summary")).toBeInViewport();
+      expect(await page.locator("#update summary").evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + 20, b.y + 8)); })).toBe(true); // not under the menu bar
+      await page.screenshot({ path: test.info().outputPath("order.png") });
+      for (const id of ["part-a", "part-b", "older-copy", "check"]) {
+        await page.locator(`#update a[href="#${id}"]`).click();
+        await expect(page.locator(`#${id}`)).toBeInViewport();
+      }
+      await noSideScroll(page);
+    });
+  }
+
+  test("set up, but the last update failed: the paste steps", async ({ page }) => {
+    await mock.reset({ GITHUB_TOKEN: "fails" });
+    await mock.admin("POST", "/admin/update-worker", { what: "update", repo: "t/t" });
+    for (let i = 0; i < 3; i++) await mock.admin("GET", "/admin/update-worker?repo=t/t");
     await release(page, true);
     await page.addInitScript(() => localStorage.setItem("rs.wantWorker", "99"));
     await page.goto(SITE + "admin.html");
     await expect(page.locator("#btn-copy-worker")).toBeVisible();
-    await expect(page.locator("#btn-worker-auto")).toHaveCount(0);
+    await expect(page.locator("#btn-setup-tap")).toHaveCount(0);
+  });
+
+  test("not set up: the update card says what comes after", async ({ page }) => {
+    await release(page);
+    await page.goto(SITE + "admin.html");
+    await expect(page.locator("#update-note")).toContainText("plus a one-time setup");
   });
 });
