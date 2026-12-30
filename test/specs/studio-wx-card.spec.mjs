@@ -26,7 +26,7 @@ test("Today: a tap opens the map's weather card; the circle and ? do their own j
   await page.locator("#wx-today .wx-ic").click();
   await expect(dlg(page)).toBeVisible();
   for (const t of ["Today's weather", "where you last pinged", "Partly cloudy · feels 50°F", "gusts 6 mph", "10% chance this hour", "High 57° · low 39°", "Sunset", "Updated", "Open-Meteo.com"]) await expect(dlg(page)).toContainText(t);
-  await expect(dlg(page).locator(".wx-hour")).toHaveCount(6);
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
   await shot(page, "today");
   await page.getByRole("button", { name: "Close weather" }).click();
   await expect(dlg(page)).toBeHidden();
@@ -49,9 +49,45 @@ test("Tomorrow: that day's hours at the start and the end of the day", async ({ 
   await expect(box).toContainText("Afternoon");
   await box.getByText("Afternoon").click();
   for (const t of ["Tomorrow's weather", "39°–57°F", "Feels like", "gusts 6 mph", "20% chance", "Sunrise", /Morning, mile \d+/, /Afternoon, mile \d+/]) await expect(dlg(page)).toContainText(t);
-  await expect(dlg(page).locator(".wx-h-time")).toHaveText(["7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM"]);
+  await expect(dlg(page).locator(".wx-h-time")).toHaveText(["5 AM", "6 AM", "7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM", "7 PM", "8 PM", "9 PM", "10 PM", "11 PM"]);
   await shot(page, "tomorrow");
   expect(await dlg(page).evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+});
+
+// Scrolls sideways with the next hour cut off, and leaves everything behind it alone.
+async function bandScrolls(page, band) {
+  const cut = await band.evaluate((b) => { const r = b.getBoundingClientRect(); return [...b.querySelectorAll(".wx-hour")].some((h) => { const c = h.getBoundingClientRect(); return c.left < r.right - 6 && c.right > r.right + 6; }); });
+  expect(cut).toBe(true);
+  const behind = () => page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollWidth <= innerWidth]);
+  const before = await behind();
+  await band.hover();
+  await page.mouse.wheel(5000, 0).catch(() => band.evaluate((b) => { b.scrollLeft = 5000; })); // phones have no wheel
+  await expect.poll(() => band.evaluate((b) => b.scrollLeft > 0 && Math.abs(b.scrollWidth - b.clientWidth - b.scrollLeft) < 2)).toBe(true);
+  await page.mouse.wheel(500, 0).catch(() => {});
+  expect(await behind()).toEqual(before);
+}
+
+test("the hours scroll sideways in Studio and on the live map", async ({ page }) => {
+  await open(page, await seedRide());
+  await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+  await page.locator("#wx-today .wx-ic").click();
+  await bandScrolls(page, dlg(page).locator(".wx-hours"));
+  await shot(page, "scrolled");
+  // New data while it's open: the band stays there. Opened again: back at the start.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("tracker:units-changed")));
+  await page.waitForTimeout(500);
+  expect(await dlg(page).locator(".wx-hours").evaluate((b) => b.scrollLeft)).toBeGreaterThan(100);
+  await page.keyboard.press("Escape");
+  await page.locator("#wx-today .wx-ic").click();
+  expect(await dlg(page).locator(".wx-hours").evaluate((b) => b.scrollLeft)).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.locator("#wx-tomorrow .wx-ic").click();
+  await bandScrolls(page, dlg(page).locator(".wx-hours").last());
+  await page.goto(SITE + "index.html");
+  await page.locator("#weather-pill").click();
+  await expect(page.locator("#weather-card .wx-hour")).toHaveCount(24);
+  if (process.env.PIC) await page.locator("#weather-card").screenshot({ path: `${process.env.PIC}-map-${test.info().project.name}.png` });
+  await bandScrolls(page, page.locator("#weather-card .wx-hours"));
 });
 
 test("Day 1 of a planned ride: the start day", async ({ page }) => {
@@ -71,12 +107,12 @@ test("no signal: the card still opens, from the saved forecast", async ({ page, 
   await expect(page.locator("#net")).toContainText("Offline");
   await expect(page.locator("#wx-today")).toContainText("Forecast as of");
   await page.locator("#wx-today .wx-ic").click();
-  await expect(dlg(page).locator(".wx-hour")).toHaveCount(6);
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
   await expect(dlg(page)).toContainText("Updated");
   await page.keyboard.press("Escape");
   await expect(page.locator("#wx-tomorrow")).toContainText("Forecast as of");
   await page.locator("#wx-tomorrow .wx-ic").click();
-  await expect(dlg(page).locator(".wx-hour")).toHaveCount(12);
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(19);
 });
 
 test("a forecast saved before the card existed: the box shows it, a tap does what the card does", async ({ page, context }) => {
