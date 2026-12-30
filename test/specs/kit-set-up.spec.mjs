@@ -204,19 +204,33 @@ test.describe("the guide", () => {
     await page.screenshot({ path: `/tmp/step5-${test.info().project.name}.png`, fullPage: true });
   });
 
-  test("one-tap updates: strongly recommended, and part of step 5", async ({ page }) => {
+  test("updates by one tap or by hand: shown side by side, one picked", async ({ page }) => {
     await page.goto(`${SITE}guide/connect.html`);
     await expect(page.locator("main")).toContainText("One-tap updates are included.");
     const group = page.locator(".g-group").filter({ has: page.locator('a[href^="one-tap.html"]') });
-    await expect(group.locator("h2")).toHaveText("Strongly recommended");
+    await expect(group.locator("h2")).toHaveText("Recommended");
     await page.goto(`${SITE}guide/index.html`);
     await expect(page.locator('#recommended + ul a[href="one-tap.html"]')).toBeVisible();
-    await expect(page.locator('#optional + ul a[href="one-tap.html"]')).toHaveCount(0);
     await page.goto(`${SITE}guide/by-hand.html`);
-    await expect(page.locator('#then-one-tap + p a[href="one-tap.html"]')).toBeVisible();
+    await expect(page.locator('#then-one-tap + p a[href="one-tap.html"]').last()).toBeVisible();
     await page.goto(`${SITE}guide/one-tap.html`);
-    await expect(page.locator("main")).toContainText("We strongly recommend doing this now.");
+    await expect(page.locator("#upd-tap")).toBeChecked();
+    await expect(page.locator("#part-a")).toBeVisible();
+    await expect(page.locator(".up-hand")).toBeHidden();
     await noSideScroll(page);
+    await page.screenshot({ path: `/tmp/upd-tap-${test.info().project.name}.png`, fullPage: true });
+    await page.locator(".opt", { has: page.locator("#upd-hand") }).locator("li").first().click(); // anywhere on the card
+    await expect(page.locator("#upd-hand")).toBeChecked();
+    await expect(page.locator("#part-a")).toBeHidden();
+    await expect(page.locator(".up-hand a[data-gh]").first()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/actions/workflows/update.yml");
+    await expect(page.locator(".up-hand a[data-gh]").last()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/blob/main/worker/worker.js");
+    await noSideScroll(page);
+    await page.screenshot({ path: `/tmp/upd-hand-${test.info().project.name}.png`, fullPage: true });
+    // Base Camp's "Finish the update" and links to one part always show the one-tap steps.
+    await page.evaluate(() => { location.hash = "update"; });
+    await expect(page.locator("#upd-tap")).toBeChecked();
+    await expect(page.locator("#update")).toHaveAttribute("open", "");
+    await expect(page.locator("#part-a")).toBeVisible();
   });
 
   test("by hand still has everything", async ({ page }) => {
