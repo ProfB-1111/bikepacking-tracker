@@ -110,7 +110,7 @@ export async function installRoutes(context, log) {
 
 // Talk to the mock Worker directly (seeding, inspecting KV).
 export const mock = {
-  async reset(env) { await call("POST", "/__mock/reset", { env }); },
+  async reset(env) { await call("POST", "/__mock/reset", { env, clock: clockShift }); },
   async pings(list) { await call("PUT", "/__mock/pings", list); },
   // The Worker's clock forward, e.g. to when it counts votes again.
   async later(seconds) { await call("POST", "/__mock/later", { seconds }); },
@@ -127,7 +127,33 @@ async function call(method, p, body, headers = {}) {
   try { return JSON.parse(text); } catch { return text; }
 }
 
+// A fixed time of day (test.use({ hour: 15 })), for tests whose made-up ride began
+// an hour or two ago: just after midnight that ride would span two days. The
+// clocks of the test, the pages and the mock Worker all go back to the last time
+// it was that hour in New York (where the test rides are), and run on from there.
+const RealDate = Date;
+let clockShift = 0;
+function shiftDate(shift) {
+  const Real = globalThis.Date;
+  globalThis.Date = class extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+    static now() { return Real.now() + shift; }
+  };
+}
+function sinceHour(hour) {
+  const [h, m] = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(RealDate.now()).filter((p) => p.type !== "literal").map((p) => Number(p.value));
+  return ((h - hour) * 60 + m + 1440) % 1440 * 60e3;
+}
+
 export const test = base.extend({
+  // Set to 0-23 for a fixed time of day (above).
+  hour: [null, { option: true }],
+  clock: [async ({ hour }, use) => {
+    if (hour === null) return use(0);
+    clockShift = -sinceHour(hour);
+    shiftDate(clockShift);
+    try { await use(clockShift); } finally { globalThis.Date = RealDate; clockShift = 0; }
+  }, { auto: true }],
   // Per-test record of what went wrong in the browser.
   log: async ({}, use) => { await use({ errors: [], failed: [], unexpected: [], console: [], offline: false, weak: false }); },
   // The signal: network(false) = none, network("weak") = "online" but nothing answers, network(true) = back.
@@ -138,8 +164,9 @@ export const test = base.extend({
   standalone: [false, { option: true }],
   // Set to "rider" (signed in to Base Camp) or "follower".
   who: ["follower", { option: true }],
-  context: async ({ context, log, standalone, who }, use) => {
+  context: async ({ context, log, standalone, who, clock }, use) => {
     await installRoutes(context, log);
+    if (clock) await context.addInitScript(shiftDate, clock);
     await context.addInitScript(({ standalone, who, pw, worker }) => {
       if (standalone) Object.defineProperty(navigator, "standalone", { get: () => true });
       // What Base Camp's sign-in stores (admin.js).
@@ -154,7 +181,7 @@ export const test = base.extend({
     await use(page);
   },
   // Every test starts with an empty Worker.
-  mockReset: [async ({}, use) => { await mock.reset(); await use(); }, { auto: true }],
+  mockReset: [async ({ clock }, use) => { await mock.reset(); await use(); }, { auto: true }],
 });
 
 // The standard end-of-test check: no script errors, no 404s, nothing reached the real internet.

@@ -3,7 +3,7 @@
 import { test, expect, SITE, mock } from "../lib/site.mjs";
 import { seedRide } from "../lib/seed.mjs";
 
-test.use({ who: "rider" });
+test.use({ who: "rider", hour: 15 });
 
 const ms = (min) => Date.now() - min * 60e3;
 const t = (min) => new Date(ms(min)).toISOString().replace(/\.\d+Z/, "Z");
