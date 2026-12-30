@@ -4,7 +4,7 @@
 //   node mock/server.mjs
 //
 // Test controls (not part of the real Worker):
-//   POST /__mock/reset   {env?}   empty KV + cache, fresh pings; env overrides the Worker settings
+//   POST /__mock/reset   {env?, clock?}   empty KV + cache, fresh pings; env overrides the Worker settings, clock (ms) moves its clock
 //   PUT  /__mock/pings   [{t, lon, lat, ele?}]   positions Garmin/SPOT will report
 //   GET  /__mock/kv      everything in KV
 //   GET  /__mock/calls   outside calls the Worker made
@@ -30,8 +30,11 @@ let starts = 0;
 let worker = await fresh();
 // The Worker's clock can be put forward (POST /__mock/later {seconds}).
 let ahead = 0;
-const realNow = Date.now;
-Date.now = () => realNow() + ahead;
+const RealDate = Date;
+globalThis.Date = class extends RealDate {
+  constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + ahead); }
+  static now() { return RealDate.now() + ahead; }
+};
 
 const baseEnv = () => ({ RIDES: kv, ADMIN_PASSWORD, MAPSHARE_ID: "testrider", GOOGLE_MAPS_KEY: "", GOOGLE_DRIVE_KEY: "" });
 let env = baseEnv();
@@ -56,7 +59,7 @@ async function control(req, res, path, body) {
   if (path === "/__mock/reset" && req.method === "POST") {
     const extra = body.length ? JSON.parse(body) : {};
     kv.clear(); cache.clear(); resetUpstreams();
-    ahead = 0;
+    ahead = extra.clock || 0;
     worker = await fresh(); // like a restart: nothing left in its memory
     env = { ...baseEnv(), ...(extra.env || {}) };
     for (const k of Object.keys(env)) if (env[k] === null) delete env[k];

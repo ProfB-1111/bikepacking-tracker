@@ -1,9 +1,16 @@
 // Messages, kudos, photo votes, thoughts on the day, the Rides page and "Show in
 // Rides" (issues 33, 40, 41): the Worker's side, then the pages.
 import fs from "node:fs";
-import { test, expect, expectClean, SITE, KIT, mock } from "../lib/site.mjs";
+import path from "node:path";
+import { test, expect, expectClean, SITE, KIT, REPO, mock } from "../lib/site.mjs";
 import { seedRide as seed } from "../lib/seed.mjs";
 import { drivePhotos, FOLDER } from "../lib/photos.mjs";
+
+// Newer than the kit's 1.3.14. These skip by themselves on a copy of the kit
+// without them, and run again as soon as it has them.
+const site = (f) => fs.readFileSync(path.join(REPO, "site", f), "utf8");
+const NO_PHONE_FIVE = KIT && !site("index.html").includes("msgs-more");
+const NO_WINDOW = KIT && !site("js/admin-social.js").includes("so-window");
 
 // The kit's riders type their name in Base Camp; the tracker's is in its Worker.
 async function seedRide(...a) {
@@ -165,6 +172,7 @@ test("live map: read, write, be remembered; the rider's in orange", async ({ pag
 });
 
 test("phone: the newest five, a picked day's, and all of them full screen", async ({ page, isMobile, log }) => {
+  test.skip(NO_PHONE_FIVE, "this kit doesn't have the newest five yet");
   const ride = await seedRide();
   await mock.admin("PUT", `/admin/rides/${ride.id}/thoughts`, { day: today(), text: "A long day.\n".repeat(40) });
   for (let i = 1; i <= 30; i++) await say(ride, `Rider ${i}`, `Message ${i}.`, `10.0.1.${i}`);
@@ -562,6 +570,7 @@ test.describe("Base Camp", () => {
   });
 
   test("messages: reply, delete; no thoughts box here", async ({ page, log }) => {
+    test.skip(NO_WINDOW, "this kit doesn't have the messages window yet");
     const ride = await seedRide();
     await say(ride, "Dave", "40 miles in that rain?");
     await mock.admin("PUT", `/admin/rides/${ride.id}/thoughts`, { day: today(), text: "Rainy." });
@@ -583,6 +592,7 @@ test.describe("Base Camp", () => {
   });
 
   test("all messages: the last five in Base Camp, the rest in a window; delete and undo", async ({ page, log }) => {
+    test.skip(NO_WINDOW, "this kit doesn't have the messages window yet");
     const ride = await seedRide();
     for (let i = 1; i <= 8; i++) await say(ride, `Rider ${i}`, `Message ${i}`, `10.0.0.${i}`);
     await mock.later(120);
