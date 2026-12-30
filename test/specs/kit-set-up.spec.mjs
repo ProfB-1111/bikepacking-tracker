@@ -184,15 +184,24 @@ test.describe("the guide", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
-  test("step 5: each value is pasted before its name is copied", async ({ page }) => {
+  test("step 5: make the key, then save it: the Secret box comes before the Name", async ({ page }) => {
     await page.goto(`${SITE}guide/connect.html`);
-    const text = await page.locator("main").innerText();
-    for (const [first, name] of [["Paste the key into the Secret box first", "CLOUDFLARE_API_TOKEN"], ["Paste the ID into the Secret box first", "CLOUDFLARE_ACCOUNT_ID"], ["Paste the token into the Secret box first", "RIDE_STUDIO_TOKEN"], ["type a password you make up", "ADMIN_PASSWORD"], ["Paste them into the Secret box first", "RIDE_STUDIO_SETTINGS"]]) {
-      expect(text.indexOf(first), first).toBeGreaterThan(0);
-      expect(text.indexOf(first), first).toBeLessThan(text.indexOf(name));
+    const names = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "RIDE_STUDIO_TOKEN", "ADMIN_PASSWORD", "RIDE_STUDIO_SETTINGS"];
+    for (const [i, name] of names.entries()) {
+      const box = page.locator(".save").filter({ hasText: `Secret ${i + 1} of 5` });
+      await expect(box).toHaveCount(1);
+      await expect(box.locator(`button[data-copy="${name}"]`)).toHaveCount(1);
       await expect(page.locator(`button[data-copy="${name}"]`)).toHaveCount(1);
+      const text = await box.innerText();
+      expect(text).toContain("scroll to the bottom");
+      expect(text.indexOf("Secret box")).toBeGreaterThan(0);
+      expect(text.indexOf("Secret box")).toBeLessThan(text.indexOf(name));
+      await expect(box.locator("a[data-gh]")).toHaveAttribute("href", "https://github.com/testrider/ride-studio/settings/secrets/actions/new");
     }
+    expect((await page.locator("#secret-names + p + ul code").allInnerTexts()).sort()).toEqual([...names].sort());
     await expect(page.locator('a[data-gh^="actions"]')).toHaveAttribute("href", "https://github.com/testrider/ride-studio/actions/workflows/set-up.yml");
+    await noSideScroll(page);
+    await page.screenshot({ path: `/tmp/step5-${test.info().project.name}.png`, fullPage: true });
   });
 
   test("by hand still has everything", async ({ page }) => {
