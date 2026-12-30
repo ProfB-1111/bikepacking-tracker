@@ -159,6 +159,25 @@ window.RideSocial = (function () {
     return own.length ? { list: own, picked: true } : { list: ranked(photos, votes).slice(0, TOP), picked: false };
   }
 
+  // A message box as tall as its text (CSS sets the most, then it scrolls).
+  // Enter sends, as it did on one line; Shift+Enter starts a new one.
+  function fit(box) {
+    if (!box.offsetParent) return; // folded away: when it's shown
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  }
+  function growing(box, sends) {
+    box.rows = 1;
+    box.classList.add("growing");
+    box.addEventListener("input", () => fit(box));
+    window.addEventListener("resize", () => fit(box));
+    if (sends) box.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      box.form.requestSubmit();
+    });
+  }
+
   // What the votes are for; nothing when the rider has picked the photos.
   const reel = (ride) => (ride.highlight?.length ? "" : "Vote for your favorites! The top three become this ride's highlight reel.");
 
@@ -237,5 +256,5 @@ window.RideSocial = (function () {
   document.addEventListener("visibilitychange", () => { if (document.hidden) sendVotes(true); else load(); });
   window.addEventListener("pagehide", () => sendVotes(true));
 
-  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, winners, reel, TOP, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
+  return { init, load, data: shownData, get on() { return on; }, photoKey, voted, votesFor, toggle, ranked, winners, reel, TOP, fit, growing, heart, plural, gaveKudos, giveKudos, sendMessage, name, seen, admin, HEART };
 })();

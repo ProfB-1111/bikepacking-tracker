@@ -149,6 +149,7 @@
     $("msgs-as").hidden = ask;
     $("msgs-as-name").textContent = name;
     $("msgs-change").hidden = signedIn;
+    $("msgs-text").maxLength = signedIn ? 1000 : 300; // as in the Worker
   }
   $("msgs-change").addEventListener("click", () => {
     renaming = true;
@@ -156,6 +157,20 @@
     who();
     $("msgs-name").focus();
   });
+
+  // ---------- the box grows; near the limit it says how much is left ----------
+  RideSocial.growing($("msgs-text"), true);
+  // Past one line it takes the whole width, until it's empty again.
+  $("msgs-text").addEventListener("input", () => {
+    const t = $("msgs-text"), long = !!t.value && (form.classList.contains("long") || t.offsetHeight > 50);
+    if (form.classList.toggle("long", long) || !t.value) RideSocial.fit(t);
+  });
+  function left() {
+    const t = $("msgs-text"), n = t.maxLength - t.value.length;
+    $("msgs-left").hidden = n > 50;
+    $("msgs-left").textContent = n > 0 ? `${n} character${n === 1 ? "" : "s"} left` : `That's the limit: ${t.maxLength} characters`;
+  }
+  $("msgs-text").addEventListener("input", left);
 
   // ---------- emojis (computers) ----------
   const emojis = $("msgs-emojis"), emojiBtn = $("msgs-emoji");
@@ -168,7 +183,10 @@
     b.type = "button";
     b.addEventListener("click", () => {
       const t = $("msgs-text"), from = t.selectionStart, to = t.selectionEnd;
-      if (t.value.length - (to - from) + x.length <= t.maxLength) t.setRangeText(x, from, to, "end");
+      if (t.value.length - (to - from) + x.length <= t.maxLength) {
+        t.setRangeText(x, from, to, "end");
+        t.dispatchEvent(new Event("input"));
+      }
       t.focus();
     });
     return b;
@@ -195,6 +213,7 @@
     try {
       await RideSocial.sendMessage(text.value, form.elements.website.value);
       text.value = "";
+      text.dispatchEvent(new Event("input"));
       showEmojis(false);
       renaming = false;
       list.scrollTop = 0;
@@ -221,6 +240,7 @@
     $("msgs-bar").setAttribute("aria-expanded", String(out));
     if (out) $("weather-card").hidden = true;
     render();
+    RideSocial.fit($("msgs-text"));
   }
   $("msgs-bar").addEventListener("click", () => fold(true));
   $("msgs-close").addEventListener("click", () => { fold(false); $("msgs-bar").focus(); });

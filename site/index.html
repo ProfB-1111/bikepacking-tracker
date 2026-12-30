@@ -4,11 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Ride Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=202612302300" />
+<link rel="stylesheet" href="css/style.css?v=202612310100" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" />
 <link rel="stylesheet" href="css/ride-glance.css?v=202612291200" />
-<link rel="stylesheet" href="css/social.css?v=202612310000" />
+<link rel="stylesheet" href="css/social.css?v=202612310100" />
 <link rel="manifest" href="map.webmanifest" />
 <meta name="theme-color" content="#0e1714" />
 <link rel="apple-touch-icon" href="icons/map-apple-180.png" />
@@ -19,7 +19,7 @@
 <body>
 
   <header class="topbar">
-    <h1 id="ride-name" class="ride-name">Ride Tracker</h1>
+    <h1 class="ride-name"><a class="rides-link" href="rides.html"><span id="ride-name">Ride Tracker</span> <span class="past-rides">Past rides <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></a></h1>
     <div id="status-line" class="status-line">Loading…</div>
     <div id="next-update" class="next-update" aria-live="off" hidden></div>
     <button id="weather-pill" class="weather-pill" type="button" hidden></button>
@@ -28,7 +28,6 @@
     </div>
   </header>
   <nav class="toplinks" aria-label="More">
-    <a class="rides-link" href="rides.html">Rides</a>
     <a id="album-link" href="album.html">Photo album</a>
     <a href="#" data-share-map>Share</a>
     <a href="#" data-rs-install="map" hidden>Download the RideTracker app</a>
@@ -87,11 +86,12 @@
             </div>
             <form id="msgs-form" novalidate>
               <input id="msgs-name" type="text" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="given-name" />
-              <input id="msgs-text" type="text" maxlength="300" placeholder="Message everyone" aria-label="Message everyone" autocomplete="off" enterkeyhint="send" />
+              <textarea id="msgs-text" rows="1" maxlength="300" placeholder="Message everyone" aria-label="Message everyone" autocomplete="off" enterkeyhint="send"></textarea>
               <button id="msgs-emoji" class="msgs-emoji" type="button" aria-expanded="false" aria-controls="msgs-emojis" aria-label="Emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.2 14.2a4.6 4.6 0 0 0 7.6 0M9 9.6v.1M15 9.6v.1"/></svg></button>
               <button id="msgs-send" class="msgs-send" type="submit">Post</button>
               <div id="msgs-emojis" class="msgs-emojis" role="group" aria-label="Emojis" hidden></div>
               <p id="msgs-as" class="msgs-as" hidden>Posting as <b id="msgs-as-name"></b><span id="msgs-change"> · <button type="button">change</button></span></p>
+              <p id="msgs-left" class="msgs-as" hidden></p>
               <p id="msgs-says" class="msgs-says" aria-live="polite"></p>
               <!-- Not for people: programs that fill in everything give themselves away -->
               <label class="msgs-web" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
@@ -134,10 +134,10 @@
   <script src="js/day-view.js?v=202612301000"></script>
   <script src="js/zoom-controls.js?v=202612291000"></script>
   <script src="js/photos.js?v=202612302300"></script>
-  <script src="js/social.js?v=202612310000"></script>
+  <script src="js/social.js?v=202612310100"></script>
   <script src="js/news.js?v=202612310000"></script>
   <script src="js/favorites.js?v=202612310000"></script>
-  <script src="js/messages.js?v=202612310000"></script>
+  <script src="js/messages.js?v=202612310100"></script>
   <script src="js/details.js?v=202612141238"></script>
   <script src="js/weather.js?v=202612141238"></script>
   <script src="js/profile.js?v=202612291300"></script>
@@ -149,7 +149,7 @@
   </script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>
-<script src="js/app.js?v=202612302300"></script>
+<script src="js/app.js?v=202612310100"></script>
 <script src="js/friends-map.js?v=202612302330"></script>
 <script src="js/qtip.js?v=202612291000"></script>
 <script src="js/feedback-button.js?v=202612302300"></script>
