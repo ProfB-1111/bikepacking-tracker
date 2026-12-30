@@ -307,7 +307,8 @@
     return s + "</svg>";
   }
 
-  // The picture on top of the ride's card: opens the live map.
+  // The picture on top of the ride's card: opens the live map on the whole
+  // route, icons off (map-init.js).
   function picture(kind, now) {
     const { R } = S;
     const ends = [[0, "start"], [R.totalM, "end"]];
@@ -321,7 +322,7 @@
       spec.days = days.map((d) => d.color);
     }
     const drawing = ridePicture(R, kind === "live" ? now : null, kind === "finished" ? S.days : undefined);
-    return `<a class="pic" href="${mapLink()}" aria-label="Open the live map">${miniBox(drawing, spec)}</a>`;
+    return `<a class="pic" href="${mapLink()}&view=route" aria-label="See the whole route on the live map">${miniBox(drawing, spec)}</a>`;
   }
 
   // ---------- mini maps (real map tiles) ----------

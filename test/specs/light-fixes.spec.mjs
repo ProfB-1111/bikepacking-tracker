@@ -209,9 +209,11 @@ test("Hide photos takes the camp tents off too", async ({ page, context }) => {
   expect(await tents()).toEqual([false]);
   await tap();
   expect(await tents()).toEqual([true]);
-  // The photos go away while hidden: the tents come back with the button gone.
+  // The photos go away while hidden: the button stays until the tents are back.
   await tap();
   await page.evaluate(() => { window.tracker.photos = []; renderPhotos(); });
+  await expect(b).toHaveText("Show icons"); // the way back stays, then goes
+  await tap();
   await expect(b).toBeHidden();
   expect(await tents()).toEqual([true]);
 });
