@@ -63,6 +63,7 @@ test.describe("signed in", () => {
     await b.locator("#wu-undo").click();
     await expect(b).toContainText("Putting the old code back…");
     await expect(b.locator("#wu-state")).toHaveText("An update is ready", { timeout: 20000 });
+    await expect(box(page)).toHaveCSS("border-top-color", "rgb(74, 123, 224)"); // the update blue, as in the How to steps
     await expect(b).toContainText("the old code is back");
     await expect(b.locator("#wu-go")).toBeEnabled();
     await expect(b.locator("#wu-undo")).toBeHidden();
