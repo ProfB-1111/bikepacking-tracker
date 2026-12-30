@@ -441,6 +441,37 @@
     }));
     return (MAPS.archives = all.filter(Boolean));
   }
+  // Could this map file have that square? (Its box touches the file's area.)
+  async function reaches(a, z, x, y) {
+    const n = 2 ** z, lon = (i) => (i / n) * 360 - 180, lat = (i) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * i) / n))) * 180) / Math.PI;
+    const h = await a.getHeader();
+    return !(lon(x) > h.maxLon || lon(x + 1) < h.minLon || lat(y + 1) > h.maxLat || lat(y) < h.minLat);
+  }
+  async function hasSquare(archives, z, x, y) {
+    for (const a of archives) {
+      try { if ((await reaches(a, z, x, y)) && (await a.getZxy(z, x, y))?.data) return true; } catch (e) { /* not from this one */ }
+    }
+    return false;
+  }
+  // A ride's map files hold only the squares around its routes, so a little map
+  // that reaches past them had gray gaps. For each missing square: the zoom of
+  // the nearest bigger square around it that is there, to draw underneath.
+  async function zoomsBelow(map, archives, width, height) {
+    const heads = await Promise.all(archives.map((a) => a.getHeader()));
+    const z = Math.max(0, Math.min(Math.floor(map.getZoom()), Math.max(...heads.map((h) => h.maxZoom))));
+    const c = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), px = 512 * 2 ** map.getZoom(), n = 2 ** z;
+    const range = (mid, size) => { const at = (v) => Math.floor((mid + v / px) * n), out = []; for (let i = at(-size / 2); i <= at(size / 2); i++) out.push(i); return out; };
+    const zooms = new Set();
+    for (const y of range(c.y, height)) {
+      if (y < 0 || y >= n) continue;
+      for (const x0 of range(c.x, width)) {
+        const x = ((x0 % n) + n) % n;
+        if (await hasSquare(archives, z, x, y)) continue;
+        for (let up = 1; up <= z; up++) if (await hasSquare(archives, z - up, x >> up, y >> up)) { zooms.add(z - up); break; }
+      }
+    }
+    return [...zooms].sort((p, q) => p - q);
+  }
   function studioProtocol(params, abort) {
     const m = /^studiomap:\/\/g(\d+)(?:\/(\d+)\/(\d+)\/(\d+))?/.exec(params.url);
     const archives = MAPS.archives || [];
@@ -450,6 +481,7 @@
         data: {
           ...(await archives[0].getTileJson(`studiomap://g${m[1]}`)),
           tiles: [`studiomap://g${m[1]}/{z}/{x}/{y}`],
+          bounds: undefined, // the first file's area; the ride's other files reach further
           minzoom: Math.min(...headers.map((h) => h.minZoom)),
           maxzoom: Math.max(...headers.map((h) => h.maxZoom)),
         },
@@ -457,10 +489,8 @@
     }
     const [z, x, y] = [m[2], m[3], m[4]].map(Number);
     return (async () => {
-      const n = 2 ** z, lon = (i) => (i / n) * 360 - 180, lat = (i) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * i) / n))) * 180) / Math.PI;
       for (const a of archives) {
-        const h = await a.getHeader();
-        if (lon(x) > h.maxLon || lon(x + 1) < h.minLon || lat(y + 1) > h.maxLat || lat(y) < h.minLat) continue; // another route's area
+        if (!(await reaches(a, z, x, y))) continue; // another route's area
         try { const r = await a.getZxy(z, x, y, abort.signal); if (r && r.data) return { data: new Uint8Array(r.data) }; } catch (e) { if (abort.signal.aborted) throw e; }
       }
       return { data: new Uint8Array() };
@@ -487,7 +517,7 @@
     const gen = ++MAPS.gen;
     const R = S.R;
     for (const box of boxes) {
-      if (!document.body.contains(box)) continue;
+      if (!document.body.contains(box) || box.querySelector(".mm")) continue;
       const spec = JSON.parse(box.dataset.minimap);
       const lines = [];
       const add = (m0, m1, kind) => { if (m1 > m0 + 1) lines.push({ type: "Feature", properties: { kind }, geometry: { type: "LineString", coordinates: lineOf(R, m0, m1) } }); };
@@ -501,12 +531,18 @@
       holder.className = "mm";
       box.appendChild(holder);
       try {
+        const map = new maplibregl.Map({ container: holder, bounds: [[minX, minY], [maxX, maxY]], fitBoundsOptions: { padding: 22 }, interactive: false, attributionControl: false, fadeDuration: 0 });
+        MAPS.list.push(map);
+        const below = await zoomsBelow(map, archives, holder.clientWidth, 220).catch(() => []); // 220: a little over the tallest box
+        if (!holder.isConnected) continue;
+        const land = (source, prefix) => basemaps.layers(source, basemaps.namedFlavor("light"), { lang: "en" }).filter((l) => l.type !== "symbol" && !(prefix && l.type === "background")).map((l) => ({ ...l, id: prefix + l.id }));
+        const [paper, ...main] = land("protomaps", "");
         const style = {
           // No labels or icons on these little maps, so no fonts or sprites to fetch: works offline.
           version: 8,
-          sources: { protomaps: { type: "vector", url: `studiomap://g${gen}`, attribution: "© OpenStreetMap · Protomaps" }, lines: { type: "geojson", data: { type: "FeatureCollection", features: lines } }, dots: { type: "geojson", data: { type: "FeatureCollection", features: dots } } },
+          sources: { protomaps: { type: "vector", url: `studiomap://g${gen}` }, ...Object.fromEntries(below.map((z) => [`below${z}`, { type: "vector", tiles: [`studiomap://g${gen}/{z}/{x}/{y}`], minzoom: 0, maxzoom: z }])), lines: { type: "geojson", data: { type: "FeatureCollection", features: lines } }, dots: { type: "geojson", data: { type: "FeatureCollection", features: dots } } },
           layers: [
-            ...basemaps.layers("protomaps", basemaps.namedFlavor("light"), { lang: "en" }).filter((l) => l.type !== "symbol"),
+            paper, ...below.flatMap((z) => land(`below${z}`, `below${z}-`)), ...main,
             { id: "casing", type: "line", source: "lines", filter: ["!=", ["get", "kind"], "route"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 7 } },
             { id: "route", type: "line", source: "lines", filter: ["==", ["get", "kind"], "route"], layout: { "line-join": "round" }, paint: { "line-color": "#1e4fb4", "line-width": 2.5, "line-opacity": 0.75 } },
             { id: "ahead", type: "line", source: "lines", filter: ["==", ["get", "kind"], "ahead"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#8a949a", "line-width": 4 } },
@@ -516,10 +552,13 @@
             { id: "dots", type: "circle", source: "dots", paint: { "circle-radius": ["match", ["get", "kind"], "now", 7, 5.5], "circle-color": ["match", ["get", "kind"], "start", "#3ccb6a", "now", "#ffb347", "end", "#e0592a", "#ffffff"], "circle-stroke-color": ["match", ["get", "kind"], "now", "#ff6a2b", "#ffffff"], "circle-stroke-width": 2 } },
           ],
         };
-        const map = new maplibregl.Map({ container: holder, style, bounds: [[minX, minY], [maxX, maxY]], fitBoundsOptions: { padding: 22 }, interactive: false, attributionControl: { compact: true }, fadeDuration: 0 });
+        const credit = document.createElement("span");
+        credit.className = "mm-credit";
+        credit.textContent = "© OpenStreetMap · Protomaps";
+        holder.append(credit);
         map.on("load", () => { box.classList.add("has-map"); box.removeAttribute("title"); });
         map.on("error", (e) => { (window.__studioMapErrors = window.__studioMapErrors || []).push(String(e && e.error && e.error.message || e)); });
-        MAPS.list.push(map);
+        map.setStyle(style);
       } catch (e) { holder.remove(); } // no WebGL: the drawing stays
     }
   }
