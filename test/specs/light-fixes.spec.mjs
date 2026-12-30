@@ -16,6 +16,8 @@ async function photos(context, ride, n = 3) {
   await context.route("https://maps.gstatic.com/**", (r) => r.fulfill({ body: photoSvg, contentType: "image/svg+xml" }));
 }
 
+test.use({ hour: 15 }); // photos of the last hour: all on one day
+
 test.describe("tabs", () => {
   test.use({ standalone: true, who: "rider" });
   test("a tapped tab lights up before its page has loaded", async ({ page, context }) => {

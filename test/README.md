@@ -45,6 +45,8 @@ Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
   admin API.
 - Options per test: `test.use({ who: "rider" })` (signed in to Base Camp) or
   `"follower"`; `test.use({ standalone: true })` for the installed app.
+  `test.use({ hour: 15 })` sets the clock to that hour in New York, for tests of
+  a ride in the last hours (just after midnight it would span two days).
   `network(false)` / `network(true)` turns the signal off and on;
   `network("weak")` leaves every request unanswered while the phone says "online".
 

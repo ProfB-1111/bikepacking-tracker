@@ -5,6 +5,8 @@ import { test, expect, SITE, mock } from "../lib/site.mjs";
 import { seedRide, geo } from "../lib/seed.mjs";
 import { PNG } from "../lib/fakes.mjs";
 
+test.use({ hour: 15 }); // the last hours' riding: all on one day
+
 const KM = 1 / 111.32; // degrees of latitude
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z/, "Z");
 // A 300 km route due north; a position every 10 minutes, 3 km apart.
