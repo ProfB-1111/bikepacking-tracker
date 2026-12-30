@@ -4,7 +4,7 @@ Rule (Evan, 2026-12-20): nothing goes to the kit until Evan says it's release ti
 
 Versions: 1.W.S — last digit = Web Updates, middle digit = Worker Updates (see MAINTAINING.md).
 
-The kit is at 1.3.13 (Worker 4), release = 85432a4 (kit PR 49), released 2026-12-30 (Base Camp under the gear, automatic token check in the guide). Before that 1.3.12, d81f1e4 (kit PR 48) on Evan's go-ahead (messages, kudos, photo votes, thoughts on the day, Past rides, Show in Rides; Update Worker button; setup guide in paste-first order). Kit-only: the rider's own name (Base Camp → Messages, KV `rider`, `/admin/rider`). Tracker-only: the "New" strip (`js/news.js`).
+The kit is at 1.3.14 (Worker 4), release = 6746715 (kit PR 52), released 2026-12-30 on Evan's go-ahead (one Update button, green Up to date). Before that 1.3.13, 85432a4 (kit PR 49) (Base Camp under the gear, automatic token check in the guide). Before that 1.3.12, d81f1e4 (kit PR 48) on Evan's go-ahead (messages, kudos, photo votes, thoughts on the day, Past rides, Show in Rides; Update Worker button; setup guide in paste-first order). Kit-only: the rider's own name (Base Camp → Messages, KV `rider`, `/admin/rider`). Tracker-only: the "New" strip (`js/news.js`).
 Evan's tracker keeps a preview copy of the guide and share page (site/guide/, get/): update it when the kit's guide changes.
 
 ## Waiting to go to the kit
