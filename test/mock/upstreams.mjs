@@ -71,10 +71,12 @@ export async function fakeFetch(input, init) {
   if (url.hostname === "personal.connectapi.garmin.com") return json([]);
   if (url.hostname === "ridewithgps.com") return json({ results: [], user: { id: 1 } });
   if (url.hostname === "api.github.com") {
-    // The fake GITHUB_TOKEN says how GitHub answers: "expired" → 401, "other-repo" → 404.
+    // The fake GITHUB_TOKEN says how GitHub answers: "expired" → 401, "other-repo" → 404,
+    // "read-only" → may look (any token can, in a public copy) but not start a job.
     const token = (req.headers.get("authorization") || "").replace(/^Bearer /, "");
     if (token === "expired") return json({ message: "Bad credentials" }, 401);
     if (token === "other-repo") return json({ message: "Not Found" }, 404);
+    if (token === "read-only" && req.method === "POST") return json({ message: "Resource not accessible by personal access token" }, 403);
     // "Update Worker": a run moves on a step each time it's asked about; token "fails" → red.
     if (url.pathname.includes("/update-worker.yml/")) {
       if (req.method === "POST") {
