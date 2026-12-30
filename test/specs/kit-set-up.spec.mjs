@@ -116,6 +116,7 @@ test.describe("the GitHub job", () => {
     ["another storage's ID", {}, {}, { storage: "f".repeat(32) }, "doesn't know that storage"],
     ["an address with code in it", {}, {}, { mapshare: 'x"};alert(1)//' }, "MapShare name is missing or looks wrong"],
     ["a Worker that does something else", { code: "export default { shop: 1 }" }, {}, {}, "already has other code"],
+    ["Evan's own tracker's Worker", { code: "/**\n * bikepacking-feed — Cloudflare Worker\n */\n// shown in this Ride Studio's Map" }, {}, {}, "already has other code"],
     ["a Worker with rides in another storage", { bindings: [{ type: "kv_namespace", name: "RIDES", namespace_id: "a".repeat(32) }] }, {}, {}, "different storage"],
   ]) test(`${name}: says so, changes nothing`, async () => {
     c = await pretend(start);
