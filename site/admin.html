@@ -103,21 +103,26 @@
   .muted { color: var(--muted); }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--muted); min-height: 40px; display: flex; align-items: center; }
-  .next-ride { border: 1px solid #3b5a8f; background: #17222e; border-radius: 12px; padding: 14px 16px; margin: 4px 0 6px; }
+  .next-ride { border: 1px solid #3b5a8f; background: #17222e; border-radius: 12px; padding: 14px 16px; margin: 18px 0 6px; scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); }
   .next-ride h2 { margin: 0; color: var(--text); font-size: 1.05rem; }
   .next-ride .nr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   .nr-units { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
   .nr-units button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 0.85rem; }
   .nr-units button.on { background: var(--main); color: #fff; }
-  .next-ride .nr-sub { color: var(--muted); font-size: 0.88rem; margin: 2px 0 10px; }
   .next-ride .nr-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
   .next-ride .nr-grid > b { grid-column: 1 / -1; font-size: 0.9rem; font-weight: 600; margin-top: 6px; }
-  .next-ride .nr-grid span { color: var(--muted); font-size: 0.85rem; }
+  .next-ride .nr-grid > span { color: var(--muted); font-size: 0.85rem; }
   .next-ride .nr-grid input { min-height: 42px; padding: 8px 10px; }
+  .next-ride .nr-b { display: block; margin-top: 12px; color: var(--text); font-size: 0.9rem; font-weight: 600; }
+  .next-ride select { max-width: 280px; }
+  .edit-rides { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 16px; margin: 4px 0 6px; border-color: #3b5a8f; border-radius: 12px; background: #17222e; text-align: left; font-weight: 400; }
+  .edit-rides b, .edit-rides small { display: block; }
+  .edit-rides b { font-size: 1.05rem; }
+  .edit-rides small { margin-top: 2px; color: var(--muted); font-size: 0.88rem; }
+  .edit-rides i { color: var(--alt); font: 1.6rem/1 var(--font); }
   .next-ride .stepper { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
   .next-ride .stepper button { width: 44px; min-height: 40px; padding: 0; font-size: 1.2rem; }
   .next-ride .stepper output { min-width: 2ch; text-align: center; font-weight: 700; font-size: 1.1rem; }
-  .next-ride .nr-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
   .rides-h { margin-top: 18px; }
   .bc-close { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
   .bc-close:hover, .bc-close:focus-visible { color: var(--text); border-color: #3d5660; outline: none; }
@@ -139,9 +144,6 @@
   .tool-list a small { color: var(--muted); font-size: 0.82rem; }
   #view-ride.is-new > :not(.back):not(h1):not(#ride-banner):not(#ride-form) { display: none; }
   #view-ride.is-new #ride-banner { color: var(--muted); font-size: 0.9rem; }
-  .to-workshop { display: flex; flex-direction: column; gap: 2px; margin: 18px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-decoration: none; }
-  .to-workshop span { font-weight: 700; font-size: 1.05rem; }
-  .to-workshop small { color: var(--muted); font-size: 0.85rem; }
   .tool-list a:hover { background: #232b2e; }
   .tools-sub { margin: 20px 0 2px; font-size: 1rem; }
   .tools-hint { margin: 0; }
@@ -238,8 +240,7 @@
     </div>
     <div id="token-note" class="banner token-note" hidden></div>
     <div id="social-home"></div>
-    <section id="next-ride" class="next-ride" hidden></section>
-    <div id="ride-cards" hidden></div><button id="btn-new" type="button" hidden></button>
+    <button id="btn-edit-rides" class="edit-rides" type="button"><span><b>Edit rides</b><small>Daily plan, name, dates, photos, routes and recorded tracks</small></span><i aria-hidden="true">›</i></button>
     <div id="import-box"></div>
     <section class="tools" aria-labelledby="tools-h">
       <h2 id="tools-h">Tools and settings</h2>
@@ -289,6 +290,13 @@
     </section>
   </section>
 
+  <!-- Every ride, to pick the one to edit -->
+  <section id="view-rides" hidden>
+    <button class="back" type="button" id="btn-rides-back">‹ Base Camp</button>
+    <h1>Edit rides</h1>
+    <div id="ride-cards"></div>
+  </section>
+
   <!-- Ride editor -->
   <section id="view-ride" hidden>
     <button class="back" type="button" id="btn-back">‹ Base Camp</button>
@@ -302,6 +310,21 @@
       <label for="f-start">Start date</label>
       <input id="f-start" type="date" />
       <p id="start-hint" class="hint"></p>
+
+      <section id="day-plan" class="next-ride" aria-labelledby="nr-h">
+        <div class="nr-top"><h2 id="nr-h">Daily plan</h2><div class="nr-units" role="group" aria-label="Units"><button type="button" data-u="imperial">mi</button><button type="button" data-u="metric">km</button></div></div>
+        <div class="nr-grid">
+          <b>Distance per day (<span id="nr-du">mi</span>)</b>
+          <span>from</span><input id="nr-d0" type="number" inputmode="numeric" min="0" step="any" aria-label="Distance per day, from" /><span>to</span><input id="nr-d1" type="number" inputmode="numeric" min="0" step="any" aria-label="Distance per day, to" />
+          <b>Climbing per day (<span id="nr-eu">ft</span>)</b>
+          <span>from</span><input id="nr-e0" type="number" inputmode="numeric" min="0" step="any" aria-label="Climbing per day, from" /><span>to</span><input id="nr-e1" type="number" inputmode="numeric" min="0" step="any" aria-label="Climbing per day, to" />
+        </div>
+        <b class="nr-b">Rest days per week</b>
+        <div class="stepper"><button type="button" id="nr-minus" aria-label="One fewer rest day">−</button><output id="nr-rest" aria-live="polite"></output><button type="button" id="nr-plus" aria-label="One more rest day">+</button></div>
+        <label for="nr-week" class="nr-b">Weeks start on</label>
+        <select id="nr-week"></select>
+        <p class="hint">Only used for the "at a glance" cards (the week start sets the calendar rows), and you can change it any time. Each day ends at the top distance or the top climbing, whichever comes first.</p>
+      </section>
 
       <label for="f-photos">Google Drive photo folder</label>
       <input id="f-photos" type="url" placeholder="Paste the folder's share link" autocomplete="off" />
@@ -386,12 +409,12 @@
 <script src="js/social.js?v=202612310100"></script>
 <script src="js/thoughts.js?v=202612310300"></script>
 <script src="js/admin-social.js?v=202612310300"></script>
-<script src="js/admin.js?v=202612310800"></script>
+<script src="js/admin.js?v=202612311000"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>
   <script src="js/ios.js?v=202612181140"></script>
 <script src="js/app.js?v=202612310100"></script>
-<script src="js/qtip.js?v=202612210430"></script>
+<script src="js/qtip.js?v=202612311000"></script>
 <script src="js/feedback-button.js?v=202612302300"></script>
 </body>
 </html>

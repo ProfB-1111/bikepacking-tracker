@@ -59,7 +59,8 @@
   .sun { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
   .sun .muted { color: var(--muted); }
   .note { font-size: 13px; color: var(--soft); }
-  .note a { color: var(--amber); }
+  .note a, .to-plan { color: var(--amber); }
+  .to-plan { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   svg { display: block; width: 100%; height: auto; }
   .fanfare { position: relative; overflow: hidden; padding: 14px 14px 14px 64px; border-radius: 12px; background: linear-gradient(135deg, #3a1d0f, #2a1a10); border: 1px solid #ff6a2b; }
   .fanfare .star { position: absolute; left: 14px; top: 14px; width: 40px; height: 40px; }
@@ -127,7 +128,7 @@
 </head>
 <body>
 <main id="home" aria-live="polite">
-  <a class="gear" href="admin.html" aria-label="Base Camp: daily plan and settings" title="Base Camp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.4A7.5 7.5 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.4h4l.4-2.4a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.4z"/></svg>Base Camp</a>
+  <a class="gear" href="admin.html" aria-label="Base Camp: edit rides and settings" title="Base Camp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.4A7.5 7.5 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.4h4l.4-2.4a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.4z"/></svg>Base Camp</a>
   <div class="top">
     <div><div class="brand">Ride Studio</div><h1 id="ride-name">Loading…</h1></div>
     <div class="top-right"><div id="ride-pill" class="pill" hidden></div></div>
@@ -143,12 +144,12 @@
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612291400"></script>
-<script src="js/ride-glance.js?v=202612291930"></script>
+<script src="js/ride-glance.js?v=202612311000"></script>
 <script src="js/social.js?v=202612310100"></script>
 <script src="js/thoughts.js?v=202612310300"></script>
-<script src="js/studio-home.js?v=202612310200"></script>
+<script src="js/studio-home.js?v=202612311000"></script>
 <script src="js/app.js?v=202612310100"></script>
-<script src="js/qtip.js?v=202612291000"></script>
+<script src="js/qtip.js?v=202612311000"></script>
 <script src="js/feedback-button.js?v=202612302300"></script>
 </body>
 </html>
