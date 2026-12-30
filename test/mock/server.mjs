@@ -22,7 +22,9 @@ globalThis.fetch = fakeFetch;
 
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-const repo = process.env.RS_REPO ? path.resolve(process.env.RS_REPO) : new URL("../..", import.meta.url).pathname;
+// WORKER_REPO: another checkout for the Worker alone, e.g. new pages on last release's Worker.
+const from = process.env.WORKER_REPO || process.env.RS_REPO;
+const repo = from ? path.resolve(from) : new URL("../..", import.meta.url).pathname;
 const fresh = async () => (await import(`${pathToFileURL(path.join(repo, "worker/worker.js")).href}?${++starts}`)).default;
 let starts = 0;
 let worker = await fresh();

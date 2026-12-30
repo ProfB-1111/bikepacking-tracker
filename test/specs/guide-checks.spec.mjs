@@ -52,7 +52,7 @@ test.describe("Check my GitHub token", () => {
     await page.reload();
     await page.locator("#token-pw").fill(ADMIN_PASSWORD);
     await page.locator("#check-token").click();
-    return page.locator("#checks-token > li");
+    return page.locator("#checks-token > li").first(); // the kit then checks the Cloudflare key too
   };
   test("no token yet", async ({ page }) => { const r = await run(page); await expect(r).toHaveClass(/warn/); await expect(r).toContainText("doesn't have a GITHUB_TOKEN yet"); });
   test("expired", async ({ page }) => {

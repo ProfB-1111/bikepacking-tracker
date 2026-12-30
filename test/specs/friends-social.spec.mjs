@@ -10,7 +10,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-test.skip(KIT, "not in the kit yet");
 test.use({ who: "rider", standalone: true });
 const COPY = process.env.FRIEND_REPO || REPO;
 const NEW = fs.existsSync(path.join(COPY, "site/js/social.js"));
@@ -19,7 +18,6 @@ const HOME = "https://sam.github.io", WORKER = "https://ride-studio.sam.workers.
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 let server;
 test.beforeAll(async () => {
-  if (KIT) return;
   server = spawn("node", [fileURLToPath(new URL("../mock/server.mjs", import.meta.url))], { env: { ...process.env, PORT: String(PORT), RS_REPO: COPY }, stdio: "ignore" });
   await expect.poll(() => fetch(`${THEIRS}/__mock/kv`).then((r) => r.status).catch(() => 0)).toBe(200);
 });
