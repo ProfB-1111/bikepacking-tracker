@@ -204,6 +204,21 @@ test.describe("the guide", () => {
     await page.screenshot({ path: `/tmp/step5-${test.info().project.name}.png`, fullPage: true });
   });
 
+  test("one-tap updates: strongly recommended, and part of step 5", async ({ page }) => {
+    await page.goto(`${SITE}guide/connect.html`);
+    await expect(page.locator("main")).toContainText("One-tap updates are included.");
+    const group = page.locator(".g-group").filter({ has: page.locator('a[href^="one-tap.html"]') });
+    await expect(group.locator("h2")).toHaveText("Strongly recommended");
+    await page.goto(`${SITE}guide/index.html`);
+    await expect(page.locator('#recommended + ul a[href="one-tap.html"]')).toBeVisible();
+    await expect(page.locator('#optional + ul a[href="one-tap.html"]')).toHaveCount(0);
+    await page.goto(`${SITE}guide/by-hand.html`);
+    await expect(page.locator('#then-one-tap + p a[href="one-tap.html"]')).toBeVisible();
+    await page.goto(`${SITE}guide/one-tap.html`);
+    await expect(page.locator("main")).toContainText("We strongly recommend doing this now.");
+    await noSideScroll(page);
+  });
+
   test("by hand still has everything", async ({ page }) => {
     await page.goto(`${SITE}guide/by-hand.html`);
     for (const id of ["copy-worker", "secret-pic", "settings-out", "edit-link", "worker"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
