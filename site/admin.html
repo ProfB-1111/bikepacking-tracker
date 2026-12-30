@@ -145,9 +145,16 @@
   .tool-list a:hover { background: #232b2e; }
   .tools-sub { margin: 20px 0 2px; font-size: 1rem; }
   .tools-hint { margin: 0; }
-  .worker-update .hint { margin: 0; }
-  .worker-update .row, .worker-update #wu-msg { margin: 10px 0; }
-  .worker-update #wu-msg { font-size: 0.95rem; color: var(--text); }
+  .worker-update p { margin: 0; }
+  .worker-update .row { margin: 12px 0 0; }
+  .wu-state { font-weight: 700; font-size: 1.05rem; }
+  .wu-state.ok { color: var(--ok); }
+  .wu-state + #wu-msg:not([hidden]) { margin-top: 4px; }
+  .wu-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 6px !important; font-size: 0.9rem; }
+  .wu-links > * { display: inline-flex; align-items: center; min-height: 40px; }
+  .wu-links button:not([hidden]) { padding: 0; border: 0; background: none; color: var(--alt); font: inherit; text-decoration: underline; }
+  .wu-links button[hidden] { display: none; }
+  .wu-links button.armed { padding: 0 12px; border-radius: 8px; background: var(--bad); color: #fff; text-decoration: none; }
   @media (max-width: 420px) { .tools .follow { grid-template-columns: 1fr; justify-items: start; } .next-ride .nr-grid { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); } }
   .at-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 8px; }
   .at-sw { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
@@ -167,7 +174,18 @@
   .so-reply { display: flex; align-items: flex-end; gap: 8px; margin: 10px 0 6px; }
   .so-card .so-reply textarea { flex: 1; margin-top: 0; }
   .so-card > textarea.growing { min-height: 92px; max-height: 60vh; }
-  .so-list { max-height: 420px; overflow-y: auto; }
+  .so-card .so-msg p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* all of it in the window */
+  .so-all { display: block; min-height: 40px; margin: 4px 0 -8px; padding: 0; border: 0; background: none; color: var(--alt); font: inherit; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 2px; }
+  .so-window { box-sizing: border-box; width: min(640px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); border: 0; background: var(--panel); color: var(--text); }
+  .so-window[open] { display: flex; flex-direction: column; }
+  .so-window::backdrop { background: rgb(0 0 0 / 0.6); }
+  .so-window header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 0 6px; }
+  .so-window h2 { margin: 0; font-size: 1.25rem; }
+  .so-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); }
+  .so-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .so-window > p { flex: none; margin: 0 0 8px; }
+  .so-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .so-msg.gone { align-items: center; }
   .so-msg { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
   .so-msg:first-child { border-top: 0; }
   .so-msg > div { flex: 1; }
@@ -249,15 +267,17 @@
         <a href="guide/change.html?worker=https%3A%2F%2Fbikepacking-feed.benej435.workers.dev"><span>Switch a device or service</span><small>New GPS device (Garmin inReach or SPOT), a different map (free or Google), photos from Google Drive or iCloud, or finished rides from Garmin Connect or Ride with GPS. Shows only the steps to switch; your rides stay.</small></a>
         <a href="guide/"><span>Help and setup guide</span><small>Every setup step, optional extras, updating, and what each page does, with Check my setup to test everything again</small></a>
       </nav>
-      <h3 class="tools-sub">Worker update</h3>
+      <h3 class="tools-sub">Update</h3>
       <div id="worker-update" class="banner worker-update">
-        <p class="hint">Puts the newest Worker code into Cloudflare. Your rides, passwords and settings stay as they are.</p>
-        <div class="row" hidden>
-          <button id="wu-go" class="primary" type="button">Update Worker</button>
-          <button id="wu-undo" type="button" hidden>Undo last update</button>
+        <div aria-live="polite">
+          <p id="wu-state" class="wu-state" hidden></p>
+          <p id="wu-msg" class="hint" hidden></p>
         </div>
-        <p id="wu-msg" class="hint" aria-live="polite" hidden></p>
-        <p class="hint"><a id="wu-github" href="https://github.com/ProfB-1111/bikepacking-tracker/actions/workflows/update-worker.yml" target="_blank" rel="noopener">Open it on GitHub ↗</a></p>
+        <div class="row" hidden>
+          <button id="wu-go" class="primary" type="button">Update</button>
+          <button id="wu-again" type="button">Check again</button>
+        </div>
+        <p class="wu-links"><button id="wu-undo" type="button" hidden>Undo last update</button><a id="wu-github" href="https://github.com/ProfB-1111/bikepacking-tracker/actions/workflows/update-worker.yml" target="_blank" rel="noopener">Open it on GitHub ↗</a></p>
       </div>
       <h3 class="tools-sub">Your accounts</h3>
       <p class="hint tools-hint">Where Ride Studio's parts live. Each opens on its own site.</p>
@@ -365,9 +385,9 @@
 <script src="js/photos.js?v=202612302300"></script>
 <script src="js/ride-list.js?v=202612302300"></script>
 <script src="js/social.js?v=202612310100"></script>
-<script src="js/thoughts.js?v=202612310200"></script>
-<script src="js/admin-social.js?v=202612310200"></script>
-<script src="js/admin.js?v=202612302345"></script>
+<script src="js/thoughts.js?v=202612310300"></script>
+<script src="js/admin-social.js?v=202612310300"></script>
+<script src="js/admin.js?v=202612310300"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>
   <script src="js/ios.js?v=202612181140"></script>
