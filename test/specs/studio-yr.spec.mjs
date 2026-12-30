@@ -2,9 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect, SITE, REPO, mock } from "../lib/site.mjs";
+import { openMeteo } from "../lib/fakes.mjs";
 import { seedRide } from "../lib/seed.mjs";
 
-test.skip(!fs.readFileSync(path.join(REPO, "site/js/studio-home.js"), "utf8").includes("data-yr"), "this copy's weather doesn't link to Yr yet");
+test.skip(!fs.readFileSync(path.join(REPO, "site/js/studio-home.js"), "utf8").includes("data-out"), "this copy's weather doesn't link to Yr yet");
 test.use({ who: "rider", hour: 15 });
 const YR = /^https:\/\/www\.yr\.no\/en\/forecast\/hourly-table\/(-?\d+\.\d{3}),(-?\d+\.\d{3})\?i=(\d)$/;
 const plan = { dist: [16000, 24000], climb: null, rest: 1, weekStart: null };
@@ -71,3 +72,30 @@ test("no signal: not a link, and one again when signal is back", async ({ page, 
   await page.locator("#wx-today .wx-ic").click();
   await expect(page).not.toHaveURL(/studio\.html/);
 });
+
+for (const [tz, name, url] of [
+  ["Pacific/Auckland", "MetService", /^https:\/\/www\.metservice\.com\/warnings\/home$/],
+  ["America/New_York", "National Weather Service", /^https:\/\/forecast\.weather\.gov\/MapClick\.php\?lat=44\.\d{3}&lon=-72\.\d{3}$/],
+  ["America/Vancouver", "Environment Canada", /^https:\/\/weather\.gc\.ca\/en\/location\/index\.html\?coords=44\.\d{3}%2C-72\.\d{3}$/],
+  ["Asia/Dushanbe", "WMO world warnings", /^https:\/\/severeweather\.wmo\.int\/$/],
+  ["Europe/Oslo", "Yr", /^https:\/\/www\.yr\.no\/en\/weather-warnings$/],
+]) {
+  test(`local weather service: ${tz}`, async ({ page, context }) => {
+    await context.route(/api\.open-meteo\.com/, (route) => {
+      const w = openMeteo(new URL(route.request().url()));
+      for (const x of [w].flat()) x.timezone = tz;
+      return route.fulfill({ json: w, headers: { "Access-Control-Allow-Origin": "*" } });
+    });
+    await open(page, await seedRide());
+    await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+    const local = page.locator(".wx-local");
+    await expect(local).toHaveText([0, 1].map(() => `For severe weather info: ${name}`));
+    await local.first().click();
+    await local.last().click();
+    const got = await opened(page);
+    expect(got).toHaveLength(2);
+    for (const u of got) expect(u).toMatch(url);
+    await page.evaluate(() => { Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }); window.dispatchEvent(new Event("offline")); });
+    await expect(local.first()).toBeHidden();
+  });
+}

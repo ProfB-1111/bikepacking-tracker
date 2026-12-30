@@ -163,13 +163,46 @@
   }
   // Tapping the weather opens that spot's full forecast on Yr (Open-Meteo has no
   // page to read). Yr opens on a day by its place in the list: 0 is today there.
-  const yrLink = (p, days = 0) => `data-yr="https://www.yr.no/en/forecast/hourly-table/${p.lat.toFixed(3)},${p.lon.toFixed(3)}?i=${Math.min(8, Math.max(0, days))}"`;
+  const yrLink = (p, days = 0) => `data-tip="Full forecast on Yr" data-out="https://www.yr.no/en/forecast/hourly-table/${p.lat.toFixed(3)},${p.lon.toFixed(3)}?i=${Math.min(8, Math.max(0, days))}"`;
+  // The official weather service of the country the spot is in, told from the
+  // forecast's time zone. US and Canada open on the spot (warnings are on
+  // that page), the others on their warnings page or front page. Anywhere else: the WMO's page of official warnings worldwide.
+  const LOCAL = {
+    NZ: ["MetService", "https://www.metservice.com/warnings/home"], AU: ["Bureau of Meteorology", "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"],
+    US: ["National Weather Service", (p) => `https://forecast.weather.gov/MapClick.php?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`],
+    CA: ["Environment Canada", (p) => `https://weather.gc.ca/en/location/index.html?coords=${p.lat.toFixed(3)}%2C${p.lon.toFixed(3)}`],
+    GB: ["Met Office", "https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings"], IE: ["Met Éireann", "https://www.met.ie/warnings/today"], FR: ["Météo-France", "https://vigilance.meteofrance.fr/fr"], DE: ["DWD", "https://www.dwd.de/EN/"],
+    AT: ["GeoSphere Austria", "https://www.geosphere.at/en"], CH: ["MeteoSwiss", "https://www.meteoswiss.admin.ch/"], IT: ["Meteo Aeronautica", "https://www.meteoam.it/"], ES: ["AEMET", "https://www.aemet.es/en/eltiempo/prediccion/avisos"],
+    PT: ["IPMA", "https://www.ipma.pt/en/otempo/prev-sam/"], NL: ["KNMI", "https://www.knmi.nl/"], BE: ["RMI", "https://www.meteo.be/en/belgium"], DK: ["DMI", "https://www.dmi.dk/"], SE: ["SMHI", "https://www.smhi.se/en/weather/warnings-and-forecasts/warnings-and-advisories"], FI: ["FMI", "https://en.ilmatieteenlaitos.fi/"],
+    IS: ["Icelandic Met Office", "https://en.vedur.is/"], CZ: ["CHMI", "https://www.chmi.cz/"], SI: ["ARSO", "https://meteo.arso.gov.si/met/en/"], HR: ["DHMZ", "https://meteo.hr/index_en.php"],
+    JP: ["JMA", "https://www.jma.go.jp/jma/indexe.html"], ZA: ["South African Weather Service", "https://www.weathersa.co.za/"], CL: ["Meteochile", "https://www.meteochile.gob.cl/"], AR: ["SMN", "https://www.smn.gob.ar/"], MX: ["SMN", "https://smn.conagua.gob.mx/es"], NO: ["Yr", "https://www.yr.no/en/weather-warnings"],
+  };
+  const ZONES = {
+    NZ: "Pacific/Auckland Pacific/Chatham",
+    CA: "America/St_Johns America/Halifax America/Glace_Bay America/Moncton America/Goose_Bay America/Blanc-Sablon America/Toronto America/Montreal America/Nipigon America/Thunder_Bay America/Iqaluit America/Pangnirtung America/Atikokan America/Winnipeg America/Rainy_River America/Resolute America/Rankin_Inlet America/Regina America/Swift_Current America/Edmonton America/Cambridge_Bay America/Yellowknife America/Inuvik America/Vancouver America/Creston America/Dawson_Creek America/Fort_Nelson America/Whitehorse America/Dawson",
+    US: "America/New_York America/Detroit America/Chicago America/Menominee America/Denver America/Boise America/Phoenix America/Los_Angeles America/Anchorage America/Juneau America/Sitka America/Metlakatla America/Yakutat America/Nome America/Adak America/Puerto_Rico Pacific/Honolulu",
+    GB: "Europe/London", IE: "Europe/Dublin", FR: "Europe/Paris", DE: "Europe/Berlin Europe/Busingen", AT: "Europe/Vienna", CH: "Europe/Zurich", IT: "Europe/Rome", ES: "Europe/Madrid Africa/Ceuta Atlantic/Canary",
+    PT: "Europe/Lisbon Atlantic/Madeira Atlantic/Azores", NL: "Europe/Amsterdam", BE: "Europe/Brussels", DK: "Europe/Copenhagen", SE: "Europe/Stockholm", FI: "Europe/Helsinki Europe/Mariehamn", IS: "Atlantic/Reykjavik", CZ: "Europe/Prague", SI: "Europe/Ljubljana", HR: "Europe/Zagreb",
+    JP: "Asia/Tokyo", ZA: "Africa/Johannesburg", CL: "America/Santiago America/Coyhaique America/Punta_Arenas Pacific/Easter", NO: "Europe/Oslo",
+    MX: "America/Mexico_City America/Cancun America/Merida America/Monterrey America/Matamoros America/Chihuahua America/Ciudad_Juarez America/Ojinaga America/Mazatlan America/Bahia_Banderas America/Hermosillo America/Tijuana",
+  };
+  function country(tz = "") {
+    if (tz.startsWith("Australia/")) return "AU";
+    if (tz.startsWith("America/Argentina/")) return "AR";
+    if (/^America\/(Indiana|Kentucky|North_Dakota)\//.test(tz)) return "US";
+    return Object.keys(ZONES).find((c) => ZONES[c].split(" ").includes(tz));
+  }
+  function localLink(p, w) {
+    const c = country(w?.timezone);
+    const [name, url] = LOCAL[c] || ["WMO world warnings", "https://severeweather.wmo.int/"];
+    return `<div class="wx-local" data-out="${esc(typeof url === "function" ? url(p) : url)}" data-tip="${LOCAL[c] ? "The official weather service here" : "Official weather warnings from around the world"}">For severe weather info: <b>${name}</b></div>`;
+  }
   const hasSignal = () => navigator.onLine && !net.offline;
   // Only links while there's signal; without it a tap does what the card does.
-  function markYr() {
+  function markLinks() {
     const on = hasSignal();
-    document.querySelectorAll("#cards [data-yr]").forEach((el) => {
-      if (on) { el.setAttribute("role", "link"); el.tabIndex = 0; el.title = "Full forecast on Yr"; } else ["role", "tabindex", "title"].forEach((n) => el.removeAttribute(n));
+    document.querySelectorAll("#cards [data-out]").forEach((el) => {
+      if (on) { el.setAttribute("role", "link"); el.tabIndex = 0; el.title = el.dataset.tip; } else ["role", "tabindex", "title"].forEach((n) => el.removeAttribute(n));
     });
   }
   const hourIdx = (w, key, hh) => (w?.hourly?.time || []).indexOf(`${key}T${String(hh).padStart(2, "0")}:00`);
@@ -631,7 +664,7 @@
   function setNet() {
     const el = $("net");
     el.hidden = false;
-    markYr();
+    markLinks();
     const at = net.savedAt ? `${clock(net.savedAt, Intl.DateTimeFormat().resolvedOptions().timeZone)}${Date.now() - net.savedAt > 20 * 3600e3 ? ` ${new Date(net.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "";
     if (net.savedOnly) {
       el.className = "net wait";
@@ -820,17 +853,17 @@
       if (savedOnly && el.dataset.at >= wxSavedAt.t) return; // that one, or a newer one, is showing
       el.innerHTML = html;
       el.dataset.at = wxSavedAt.t || Date.now();
-      markYr();
+      markLinks();
     };
     const noWx = (id) => put(id, `<div class="wx-row"><span class="wx-ic">🌡️</span><div><b>No forecast saved</b><small>Needs signal; open Ride Studio with signal to keep one</small></div></div>`);
     if (ride.status === "live") {
       const here = weatherPlace();
-      const say = (icon, title, small) => put("wx-today", `<div class="wx-row"${here ? ` ${yrLink(here)}` : ""}><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>`);
+      const say = (icon, title, small, more = "") => put("wx-today", `<div class="wx-row"${here ? ` ${yrLink(here)}` : ""}><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>${more}`);
       if (here) {
         const w = (await weather([here], { current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min", forecast_days: "1" }, "wx-today", force, savedOnly))?.[0];
         if (w?.current) {
           const [label, icon] = wmo(w.current.weather_code);
-          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""));
+          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""), localLink(here, w));
         } else say("🌡️", "No forecast saved", "Needs signal; tap the circle when you have some");
       } else say("🌡️", "No weather yet", gpsError || "Tap the circle for the weather where you are");
     }
@@ -864,7 +897,7 @@
     const where2 = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}`;
     const yr = (p, w) => yrLink(p, keyDiff(key, Geo.dateKey(Date.now(), w.timezone || S.tz)));
     put(id, `<div class="wx-row" ${yr(a, wa)}><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
-      + (am && pm ? `<div class="wx-ends"><div ${yr(a, wa)}><span>Morning, ${where2(m0)}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div ${yr(b, wb)}><span>Afternoon, ${where2(m1)}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : ""));
+      + (am && pm ? `<div class="wx-ends"><div ${yr(a, wa)}><span>Morning, ${where2(m0)}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div ${yr(b, wb)}><span>Afternoon, ${where2(m1)}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : "") + localLink(a, wa));
   }
 
   // ---------- your thoughts on the day (signed in on this phone) ----------
@@ -1013,20 +1046,21 @@
   // Capture phase: the circle sits inside a card that's a link.
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-wx")) { e.preventDefault(); e.stopPropagation(); refreshWeather(); } }, true);
 
-  // The rest of the weather box (not its circle or "?"): the full forecast on Yr, while there's signal.
+  // The rest of the weather box (not its circle or "?"): the full forecast on Yr,
+  // or the local service on its own line, while there's signal.
   // Inside a card that's a link too, so also in the capture phase.
-  const toYr = (e) => {
+  const openOut = (e) => {
     if ((e.type === "keydown" && e.key !== "Enter") || !e.target.closest || e.target.closest("#btn-wx, .qa-wrap") || !hasSignal()) return;
-    const el = e.target.closest("[data-yr]") || e.target.closest(".wx")?.querySelector("[data-yr]");
+    const el = e.target.closest("[data-out]") || e.target.closest(".wx")?.querySelector("[data-out]");
     if (!el) return;
     e.preventDefault();
     e.stopPropagation();
-    window.open(el.dataset.yr, "_blank", "noopener");
+    window.open(el.dataset.out, "_blank", "noopener");
   };
-  document.addEventListener("click", toYr, true);
-  document.addEventListener("keydown", toYr, true);
-  window.addEventListener("online", markYr);
-  window.addEventListener("offline", markYr);
+  document.addEventListener("click", openOut, true);
+  document.addEventListener("keydown", openOut, true);
+  window.addEventListener("online", markLinks);
+  window.addEventListener("offline", markLinks);
 
   // ---------- today's square: rest day or riding day ----------
   let restDlg = null;
