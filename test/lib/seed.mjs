@@ -8,7 +8,8 @@ export function routeLine(n = 40, from = [-72.70, 44.20], step = [0.01, 0.004]) 
 export const geo = (coords, name = "Main route") => ({ type: "FeatureCollection", features: [{ type: "Feature", properties: { name }, geometry: { type: "LineString", coordinates: coords } }] });
 
 const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
-const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+// The date where the ride is (Vermont): in the UTC evening it is still the day before there.
+const dayStr = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 
 /**
  * kind: "live" (started 3 h ago, pings every 10 min), "planned" (starts in 5 days),
