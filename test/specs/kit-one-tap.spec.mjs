@@ -28,7 +28,7 @@ test.describe("setup step 7", () => {
 
   test("the page: links to their copy, keys before names", async ({ page, log }) => {
     await open(page);
-    await expect(page.locator("a[data-gh]").first()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/settings/secrets/actions/new");
+    await expect(page.locator(".up-tap a[data-gh]").first()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/settings/secrets/actions/new");
     const text = await page.locator("main").innerText();
     for (const [first, then] of [["Paste the token into the Value box first", "GITHUB_TOKEN"], ["Paste the key into the Secret box first", "CLOUDFLARE_API_TOKEN"], ["Paste the ID into the Secret box first", "CLOUDFLARE_ACCOUNT_ID"]]) {
       expect(text.indexOf(first), first).toBeGreaterThan(0);
