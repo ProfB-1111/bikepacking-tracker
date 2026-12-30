@@ -15,9 +15,12 @@
  * arrived). Then Today ends where the rider stopped and Tomorrow starts there.
  * Riding on the same day puts both back to the plan.
  *
- * Online first: every answer is also kept on the phone (Cache Storage). If the
- * Worker doesn't answer within 4 s, the saved answers are shown at once (and
- * replaced if fresh ones arrive), marked Offline. Offline, "where am I" can
+ * Saved first: every answer is also kept on the phone (Cache Storage). The page
+ * opens with those at once ("Saved at …, checking for news"), then asks the
+ * Worker and changes only what's new. No answer: the saved ones stay, marked
+ * Offline. Routes and recorded tracks are downloaded again only when their
+ * version changes, and the little maps keep the pieces of map they use
+ * (studio-maps-v1). Offline, "where am I" can
  * come from the phone's own GPS; sunrise and sunset are worked out here, so
  * they never need signal.
  */
@@ -26,7 +29,9 @@
   const $ = (id) => document.getElementById(id);
   const API = "https://bikepacking-feed.benej435.workers.dev";
   const DATA = "studio-data-v1";
-  const WAIT_MS = 4000;
+  const WAIT_MS = 4000;         // for an answer to start, with nothing on screen yet
+  const WAIT_SHOWN_MS = 12000;  // the same, behind the saved ride
+  const BODY_MS = 30000;        // then for the rest of it
   const MI = 1609.344;
   // Inside cards that are links themselves, so a span; the tap is caught below.
   const SET_PLAN = '<span class="to-plan" role="link" tabindex="0">Set a daily plan</span>';
@@ -44,43 +49,67 @@
     mapLink, dayLink, tracked, rideCard, finishedDays, finishedCard,
   } = window.RideGlance(S, { picture, offline: () => net.offline });
 
-  // ---------- data: network first, saved copy when there's no signal ----------
-  const net = { offline: false, savedAt: 0 };
+  // ---------- data ----------
+  // savedOnly: the first look, from what's on this phone. shown: a ride is on screen.
+  const net = { offline: false, savedAt: 0, savedOnly: false, shown: false };
 
   async function getJson(url, opts = {}) {
     let cache = null;
     try { cache = await caches.open(DATA); } catch (e) { /* no Cache Storage (old browser, private mode) */ }
     const key = opts.key ? new URL(`__studio/${opts.key}`, location.href).href : url;
+    // The address says which version it is: the same address always has the same answer.
+    const versioned = !opts.key && /[?&]v=/.test(url);
     getJson.lastAt = 0;
-    const fromCache = async () => {
-      const hit = cache && (await cache.match(key));
+    // anyVersion: an older one is better than nothing.
+    const fromCache = async (anyVersion) => {
+      const hit = cache && ((await cache.match(key)) || (anyVersion && versioned && (await cache.match(key, { ignoreSearch: true }))));
       if (!hit) return null;
       const at = Number(hit.headers.get("x-saved-at")) || 0;
       getJson.lastAt = at;
-      if (!opts.key) net.savedAt = Math.max(net.savedAt, at);
+      if (!opts.key && !versioned) net.savedAt = Math.max(net.savedAt, at);
       return hit.json();
     };
-    if (net.offline && !opts.retry) {
+    if (net.savedOnly || opts.savedOnly) {
+      const saved = await fromCache(true);
+      if (saved != null) return saved;
+      throw new Error("Not saved on this phone yet");
+    }
+    if (versioned) {
       const saved = await fromCache();
+      if (saved != null) return saved;
+    }
+    if (net.offline && !opts.retry) {
+      const saved = await fromCache(true);
       if (saved != null) return saved;
       throw new Error("Not saved on this phone yet");
     }
     try {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), opts.wait || WAIT_MS);
+      let timer = setTimeout(() => ctl.abort(), opts.wait || (net.shown ? WAIT_SHOWN_MS : WAIT_MS));
       const res = await fetch(url, { signal: ctl.signal, cache: "no-store", headers: opts.headers });
       clearTimeout(timer);
       if (!res.ok) { const e = new Error(`HTTP ${res.status}`); e.status = res.status; throw e; }
-      const text = await res.text();
-      if (cache && !opts.noSave) cache.put(key, new Response(text, { headers: { "Content-Type": "application/json", "x-saved-at": String(Date.now()) } })).catch(() => {});
-      return JSON.parse(text);
+      timer = setTimeout(() => ctl.abort(), BODY_MS);
+      let text;
+      try { text = await res.text(); } finally { clearTimeout(timer); }
+      const data = JSON.parse(text);
+      if (cache && !opts.noSave) keep(cache, key, text, versioned);
+      return data;
     } catch (err) {
       if (err.status && err.status !== 503) throw err; // the Worker answered: a real error
       net.offline = true;
-      const saved = await fromCache();
+      const saved = await fromCache(true);
       if (saved != null) return saved;
       throw err;
     }
+  }
+
+  async function keep(cache, key, text, versioned) {
+    try {
+      await cache.put(key, new Response(text, { headers: { "Content-Type": "application/json", "x-saved-at": String(Date.now()) } }));
+      // Its older versions aren't needed any more.
+      if (versioned) for (const r of await cache.keys(key, { ignoreSearch: true })) if (r.url !== key) await cache.delete(r);
+    } catch (e) { /* full, or closed on the way */ }
   }
 
   // ---------- sun ----------
@@ -119,13 +148,14 @@
   // Kept on the phone per card (not per place), so offline still shows the
   // last forecast for that card wherever the phone is now.
   const wxSavedAt = { t: 0 };
-  async function weather(pts, extra, key, force) {
+  async function weather(pts, extra, key, force, savedOnly) {
     const wasOff = net.offline;
     try {
-      const r = await getJson(wxUrl(pts, extra), { retry: force || !wasOff, wait: force ? 10000 : 0, key: `${key}-${S.ride.id}` });
+      const r = await getJson(wxUrl(pts, extra), { retry: force || !wasOff, wait: force ? 10000 : 0, key: `${key}-${S.ride.id}`, savedOnly });
       wxSavedAt.t = getJson.lastAt; // 0 when fresh
       return Array.isArray(r) ? r : [r];
     } catch (e) {
+      wxSavedAt.t = 0;
       return null;
     } finally {
       net.offline = wasOff; // a weather hiccup alone doesn't make the page offline
@@ -262,18 +292,86 @@
   // the copy the planner saved on this phone when there is one (so it works
   // with no signal), else straight from the Worker. No map library or no
   // map: the plain drawing stays.
-  const MAPS = { list: [], archives: null, gen: 0 };
+  // Pieces read from the Worker are kept too (PIECES), so the same little map
+  // is drawn from the phone next time.
+  const MAPS = { list: [], archives: null, key: "", gen: 0 };
+  const PIECES = "studio-maps-v1", PIECES_MAX = 600, MAP_CHECK_MS = 24 * 3600e3;
   const mapsOk = () => typeof maplibregl !== "undefined" && typeof pmtiles !== "undefined" && typeof basemaps !== "undefined";
   // Why the last try showed no map (shown as the drawing's tooltip on a
   // computer, to help find the cause).
   MAPS.why = [];
+  // The map libraries load on the side, so the cards don't wait for them.
+  const libsLoaded = () => (mapsOk() || document.readyState === "complete" ? Promise.resolve() : new Promise((ok) => window.addEventListener("load", ok, { once: true })));
+
+  // A map file on the Worker, read in pieces that stay on this phone. All
+  // pieces of a file carry the same ETag; when the map is built again it
+  // changes, and that file's pieces are dropped.
+  const pieceUrl = (url, from, to) => `${url}?bytes=${from}-${to}`;
+  async function dropPieces(box, url) {
+    for (const r of await box.keys(url, { ignoreSearch: true })) await box.delete(r);
+  }
+  function keptSource(url, box) {
+    let tag = null;
+    return {
+      getKey: () => url,
+      async getBytes(offset, length, signal, etag) {
+        const key = pieceUrl(url, offset, offset + length - 1);
+        const hit = await box.match(key);
+        if (hit) { tag = hit.headers.get("x-etag") || undefined; return { data: await hit.arrayBuffer(), etag: tag }; }
+        const res = await fetch(url, { signal, cache: "no-store", headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
+        if (res.status !== 206) { res.body?.cancel().catch(() => {}); throw new Error(res.status === 404 ? "no map built for this route yet" : `no map pieces (${res.status})`); }
+        tag = res.headers.get("ETag") || undefined;
+        if (etag && tag && tag !== etag) { // built again since the first piece: start over
+          await dropPieces(box, url);
+          throw new pmtiles.EtagMismatch("map built again");
+        }
+        const data = await res.arrayBuffer();
+        box.put(key, new Response(data.slice(0), { headers: { "x-etag": tag || "", "x-saved-at": String(Date.now()) } })).catch(() => {});
+        return { data, etag: tag };
+      },
+    };
+  }
+  // Once a day, after the maps are drawn: has this file been built again? Costs one byte.
+  async function checkPieces(box, url) {
+    const first = await box.match(pieceUrl(url, 0, 16383));
+    if (!first || Date.now() - (Number(first.headers.get("x-saved-at")) || 0) < MAP_CHECK_MS) return false;
+    const res = await fetch(url, { cache: "no-store", headers: { Range: "bytes=0-0" } });
+    const now = res.headers.get("ETag"), had = first.headers.get("x-etag");
+    if (res.status !== 206) return false;
+    if (now && now !== had) { await dropPieces(box, url); return true; }
+    await box.put(pieceUrl(url, 0, 16383), new Response(await first.arrayBuffer(), { headers: { "x-etag": had || "", "x-saved-at": String(Date.now()) } }));
+    return false;
+  }
+  async function tidyPieces() {
+    if (net.offline || MAPS.tidied) return;
+    MAPS.tidied = true;
+    try {
+      const box = await caches.open(PIECES);
+      const all = await box.keys();
+      for (const r of all.slice(0, Math.max(0, all.length - PIECES_MAX))) await box.delete(r); // oldest first
+      let newer = false;
+      for (const r of S.routes) newer = (await checkPieces(box, tileUrl(r))) || newer;
+      if (newer) { MAPS.key = ""; MAPS.archives = null; }
+    } catch (e) { /* next time */ }
+  }
+  const tileUrl = (r) => `${API}/tiles/${S.ride.id}--${r.meta.id}.pmtiles`;
+
   async function openArchive(url, name, cache) {
     const fromBlob = (blob) => new pmtiles.PMTiles(new pmtiles.FileSource(new File([blob], name)));
     const hit = cache && (await cache.match(url));
     if (hit) return fromBlob(await hit.blob());
-    if (net.offline) return null;
-    // Online: read just the parts needed (HTTP ranges).
-    try { const a = new pmtiles.PMTiles(url); await a.getHeader(); return a; } catch (e) { MAPS.why.push(`ranges: ${e.message}`); }
+    // Just the parts needed: from this phone, else the Worker (HTTP ranges).
+    let box = null;
+    try { box = await caches.open(PIECES); } catch (e) { /* no Cache Storage */ }
+    if (net.offline && !(box && (await box.match(pieceUrl(url, 0, 16383))))) return null;
+    try {
+      const a = new pmtiles.PMTiles(box ? keptSource(url, box) : url);
+      await a.getHeader();
+      return a;
+    } catch (e) {
+      MAPS.why.push(`ranges: ${e.message}`);
+      if (net.offline || /no map built/.test(e.message)) return null;
+    }
     // Some connections and browsers refuse ranges through the Worker: fetch
     // the whole extract once instead, and keep it where the planner keeps its
     // maps (so the planner and the next visit use it too).
@@ -283,20 +381,28 @@
     if (cache) cache.put(url, new Response(blob, { headers: { "Content-Type": "application/octet-stream" } })).catch(() => {});
     return fromBlob(blob);
   }
-  async function mapArchives() {
-    if (MAPS.archives) return MAPS.archives;
+  function mapArchives() {
+    const key = `${S.ride.id} ${S.routes.map((r) => `${r.meta.id}@${r.meta.version || ""}`).join(" ")}`;
+    if (MAPS.key === key && MAPS.opening) return MAPS.opening;
+    MAPS.key = key;
+    MAPS.opening = openArchives().then((out) => {
+      if (out.length < S.routes.length && MAPS.key === key) MAPS.key = ""; // some missing: look again next time
+      return out;
+    });
+    return MAPS.opening;
+  }
+  async function openArchives() {
     let cache = null;
     try { cache = await caches.open("plan-data-v1"); } catch (e) { /* no Cache Storage */ }
-    const out = [];
     MAPS.why = [];
-    for (const r of S.routes) {
-      const url = `${API}/tiles/${S.ride.id}--${r.meta.id}.pmtiles`;
+    const all = await Promise.all(S.routes.map(async (r) => {
       try {
-        const a = await openArchive(url, `${S.ride.id}--${r.meta.id}.pmtiles`, cache);
-        if (a) { await a.getHeader(); out.push(a); }
-      } catch (e) { MAPS.why.push(`${r.meta.name || r.meta.id}: ${e.message}`); }
-    }
-    return (MAPS.archives = out);
+        const a = await openArchive(tileUrl(r), `${S.ride.id}--${r.meta.id}.pmtiles`, cache);
+        if (a) await a.getHeader();
+        return a;
+      } catch (e) { MAPS.why.push(`${r.meta.name || r.meta.id}: ${e.message}`); return null; }
+    }));
+    return (MAPS.archives = all.filter(Boolean));
   }
   function studioProtocol(params, abort) {
     const m = /^studiomap:\/\/g(\d+)(?:\/(\d+)\/(\d+)\/(\d+))?/.exec(params.url);
@@ -314,7 +420,10 @@
     }
     const [z, x, y] = [m[2], m[3], m[4]].map(Number);
     return (async () => {
+      const n = 2 ** z, lon = (i) => (i / n) * 360 - 180, lat = (i) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * i) / n))) * 180) / Math.PI;
       for (const a of archives) {
+        const h = await a.getHeader();
+        if (lon(x) > h.maxLon || lon(x + 1) < h.minLon || lat(y + 1) > h.maxLat || lat(y) < h.minLat) continue; // another route's area
         try { const r = await a.getZxy(z, x, y, abort.signal); if (r && r.data) return { data: new Uint8Array(r.data) }; } catch (e) { if (abort.signal.aborted) throw e; }
       }
       return { data: new Uint8Array() };
@@ -323,14 +432,20 @@
   const lineOf = (R, m0, m1) => [pointAt(R, m0), ...R.pts.filter((p) => p.m > m0 && p.m < m1), pointAt(R, m1)].map((p) => [p.lon, p.lat]);
   // Fill every [data-minimap] box on the page with a little, still map.
   async function drawMiniMaps() {
-    MAPS.list.forEach((m) => { try { m.remove(); } catch (e) { /* gone */ } });
-    MAPS.list = [];
-    const boxes = [...document.querySelectorAll("[data-minimap]")];
+    await libsLoaded();
+    MAPS.list = MAPS.list.filter((m) => {
+      if (m.getContainer().isConnected) return true;
+      try { m.remove(); } catch (e) { /* gone */ }
+      return false;
+    });
+    const todo = () => [...document.querySelectorAll("[data-minimap]")].filter((b) => !b.querySelector(".mm"));
+    let boxes = todo();
     const noMap = (why) => boxes.forEach((b) => (b.title = `Map not shown: ${why}`));
     if (!boxes.length || !S.R) return;
     if (!mapsOk()) return noMap("the map library didn't load (blocked or no signal)");
     const archives = await mapArchives();
     if (!archives.length) return noMap(MAPS.why.join("; ") || (net.offline ? "offline, and the planner hasn't saved this route's map" : "no map for this ride's routes")); // keep the drawings
+    boxes = todo(); // the page may have changed meanwhile
     if (!MAPS.proto) { maplibregl.addProtocol("studiomap", studioProtocol); MAPS.proto = true; }
     const gen = ++MAPS.gen;
     const R = S.R;
@@ -384,33 +499,52 @@
     // Private maps (kit only, viewkey.js): only then ask the Worker for /config,
     // which this tracker's Worker doesn't have.
     if (window.trackerUnlock) { try { cfg = await getJson(`${API}/config`); } catch (e) { /* offline with nothing saved yet */ } }
-    if (cfg?.private && !net.offline && window.trackerUnlock) await window.trackerUnlock(cfg);
+    if (cfg?.private && !net.offline && !net.savedOnly && window.trackerUnlock) await window.trackerUnlock(cfg);
+    // The ride on screen is almost surely the one: ask for it along with the
+    // list, not after it. The answers are used below if it still is.
+    const ahead = {};
+    if (S.ride && !net.savedOnly && !net.offline) {
+      const u = `${API}/rides/${encodeURIComponent(S.ride.id)}`;
+      ahead[u] = getJson(u);
+      if (S.ride.status === "live") ahead[`${u}/track`] = getJson(`${u}/track`);
+      Object.values(ahead).forEach((p) => p.catch(() => {}));
+    }
+    const ask = (u) => ahead[u] || getJson(u);
     let rides;
     try { rides = await getJson(`${API}/rides`); } catch (e) {
+      if (net.savedOnly || net.shown) throw e;
       return empty(net.offline ? "No signal, and nothing saved on this phone yet. Open Ride Studio once with signal and it keeps the ride for offline use." : `Couldn't load your rides (${esc(e.message)}).`);
     }
+    if (!rides.length && net.savedOnly) throw new Error("no rides saved");
     if (!rides.length) return empty('No rides yet. Make one in the <a href="routes.html">Workshop</a>: + New ride.');
     const st = (r) => (r.archived ? "archived" : r.startUtc && Date.parse(r.startUtc) <= Date.now() ? "live" : "planned");
     const want = new URLSearchParams(location.search).get("ride");
+    if (net.savedOnly && want && !rides.some((r) => r.id === want)) throw new Error("another ride is saved");
     const pick = rides.find((r) => r.id === want)
       || rides.find((r) => st(r) === "live")
       || rides.filter((r) => st(r) === "planned").sort((a, b) => String(a.startUtc || a.startDate || "9").localeCompare(String(b.startUtc || b.startDate || "9")))[0]
       || rides.slice().sort((a, b) => String(b.startUtc).localeCompare(String(a.startUtc)))[0];
-    const ride = await getJson(`${API}/rides/${encodeURIComponent(pick.id)}`);
+    const ride = await ask(`${API}/rides/${encodeURIComponent(pick.id)}`);
     ride.status = st(ride);
     const visible = (ride.routes || []).filter((r) => r.visible !== false && r.role !== "alt");
+    let track = null, trail = null;
+    // Together, not one after the other.
+    const tracks = ride.status === "planned" ? [] : [
+      ask(`${API}/rides/${ride.id}/track${ride.status === "archived" ? `?v=${ride.version}` : ""}`).then((t) => (track = t)).catch(() => {}), // none saved
+      ride.trailPoints > 0 && getJson(`${API}/rides/${ride.id}/trail?v=${ride.trailVersion || ride.version}`).then((t) => (trail = t)).catch(() => {}),
+    ];
     const routes = (await Promise.all(visible.map(async (r) => {
       try { return { meta: r, geo: await getJson(`${API}/rides/${ride.id}/routes/${r.id}?v=${r.version || ride.version}`) }; } catch (e) { return null; }
     }))).filter(Boolean);
-    let track = { features: [] }, trail = [];
-    if (ride.status !== "planned") {
-      try { track = await getJson(`${API}/rides/${ride.id}/track${ride.status === "archived" ? `?v=${ride.version}` : ""}`); } catch (e) { /* none saved */ }
-      if (ride.trailPoints > 0) try { trail = await getJson(`${API}/rides/${ride.id}/trail?v=${ride.trailVersion || ride.version}`); } catch (e) { /* none saved */ }
-    }
-    loadedAt = Date.now();
-    Object.assign(S, { cfg, ride, routes, track, trail });
+    await Promise.all(tracks);
+    // A first look with part of it missing would show wrong numbers: wait for the rest.
+    if (net.savedOnly && (routes.length < visible.length || (ride.status !== "planned" && (!track || (ride.trailPoints > 0 && !trail))))) throw new Error("not all saved");
+    if (!net.savedOnly) loadedAt = Date.now();
+    Object.assign(S, { cfg, ride, routes, track: track || { features: [] }, trail: trail || [] });
     compute();
     render();
+    net.shown = true;
+    if (net.savedOnly) return loadWeather({ savedOnly: true });
     if (!net.offline) ls.set(`studio.fresh.${ride.id}`, String(Date.now()));
     loadWeather();
     needsYou();
@@ -457,15 +591,43 @@
   // ---------- render ----------
   function empty(html) {
     $("ride-name").textContent = "Ride Studio";
-    $("cards").innerHTML = `<div class="empty">${html}</div>`;
+    paint(`<div class="empty">${html}</div>`);
+  }
+
+  // Puts the cards on the page. The same as what's there: nothing moves.
+  // Otherwise little maps that haven't changed are kept, and so is the
+  // thoughts card, where the rider may be typing.
+  let painted = null;
+  function paint(html) {
+    const box = $("cards");
+    if (html === painted) return;
+    painted = html;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = html;
+    const drawn = new Map([...box.querySelectorAll(".has-map[data-minimap]")].map((b) => [b.dataset.minimap, b]));
+    fresh.querySelectorAll("[data-minimap]").forEach((b) => {
+      const old = drawn.get(b.dataset.minimap);
+      if (old) { drawn.delete(b.dataset.minimap); b.replaceWith(old); }
+    });
+    const needs = $("needs"), slot = fresh.querySelector("#needs");
+    if (needs?.childElementCount && slot && !net.offline) slot.replaceWith(needs); // until it's checked again
+    const mine = TH.card?.parentElement === box ? TH.card : null;
+    [...box.children].forEach((c) => c !== mine && c.remove());
+    const parts = [...fresh.children];
+    if (mine) { mine.before(parts.shift()); mine.after(...parts); } else box.append(...parts);
   }
 
   function setNet() {
     const el = $("net");
     el.hidden = false;
-    if (net.offline) {
-      const t = net.savedAt ? `saved data from ${clock(net.savedAt, Intl.DateTimeFormat().resolvedOptions().timeZone)}${Date.now() - net.savedAt > 20 * 3600e3 ? ` ${new Date(net.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "saved data";
+    const at = net.savedAt ? `${clock(net.savedAt, Intl.DateTimeFormat().resolvedOptions().timeZone)}${Date.now() - net.savedAt > 20 * 3600e3 ? ` ${new Date(net.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "";
+    if (net.savedOnly) {
+      el.className = "net wait";
+      el.textContent = `Saved${at ? ` at ${at}` : ""} · checking for news`;
+    } else if (net.offline || net.failed) {
+      const t = at ? `saved data from ${at}` : "saved data";
       el.className = "net off";
+      if (!net.offline) return void (el.textContent = `Couldn't update · ${t}`);
       el.textContent = `Offline · ${t}${S.phone ? ", position from your phone" : ""}`;
     } else {
       el.className = "net";
@@ -480,14 +642,14 @@
     setNet();
     if (!S.R) {
       $("ride-pill").hidden = true;
-      $("cards").innerHTML = `<div class="empty">This ride has no route yet. Add one in the <a href="routes.html">Workshop</a> and Send to Public Map.</div>`;
+      paint(`<div class="empty">This ride has no route yet. Add one in the <a href="routes.html">Workshop</a> and Send to Public Map.</div>`);
       return;
     }
     if (ride.status === "live") renderLive();
     else if (ride.status === "planned") renderPlanned();
     else renderFinished();
     placeThoughts();
-    drawMiniMaps().catch(() => {});
+    drawMiniMaps().then(() => { if (!net.savedOnly) setTimeout(tidyPieces, 5000); }).catch(() => {});
     footer();
   }
 
@@ -552,7 +714,7 @@
 
     // ----- Needs you (signed in only) -----
     out.push(`<div id="needs"></div>`);
-    $("cards").innerHTML = out.join("");
+    paint(out.join(""));
   }
 
   // Tomorrow / Day 1: map, numbers, profile, weather at both ends, sun.
@@ -588,7 +750,7 @@
     if (hasPlan(plan)) out.push(dayCard("Day 1 at a glance", startKey ? keyLabel(startKey) : "", 0, dayEnd(R, plan, 0), startKey || Geo.dateKey(Date.now(), S.tz), "wx-day1"));
     out.push(rideCard(0, 1, null));
     out.push(`<div id="needs"></div>`);
-    $("cards").innerHTML = out.join("");
+    paint(out.join(""));
   }
 
   function renderFinished() {
@@ -599,7 +761,7 @@
     stats.forEach((s) => (list += `<div class="dayrow"><i style="background:${s.color}"></i><b>Day ${s.n}</b><span class="bar" style="background:${s.color};width:${Math.max(4, (s.meters / maxM) * 100).toFixed(0)}%"></span><span class="d">${fmtD(s.meters, true)}</span><span class="c">↑ ${fmtE(s.up)}</span></div>`));
     list += "</section>";
     const c = finishedCard();
-    $("cards").innerHTML = list + c + `<div id="needs"></div>`;
+    paint(list + c + `<div id="needs"></div>`);
   }
 
   // ---------- weather into the cards ----------
@@ -628,18 +790,31 @@
   let wxTurn = 0; // only the newest load may write to the cards
   // force: try the network even when the page is showing saved data.
   // gpsError: why the refresh circle couldn't get the phone's position.
-  async function loadWeather({ force = false, gpsError = "" } = {}) {
+  // savedOnly: just the last forecast, while the page is still checking for news.
+  async function loadWeather({ force = false, gpsError = "", savedOnly = false } = {}) {
     const turn = ++wxTurn;
+    // The last forecast at once, then the new one.
+    if (!force && !savedOnly && !net.offline) await fillWeather(turn, { savedOnly: true });
+    await fillWeather(turn, { force, gpsError, savedOnly });
+  }
+  async function fillWeather(turn, { force = false, gpsError = "", savedOnly = false }) {
     const { R, ride, todayKey } = S;
+    if (!R) return;
     const plan = ride.dayPlan;
-    const asOf = () => (wxSavedAt.t ? `Forecast as of ${clock(wxSavedAt.t, Intl.DateTimeFormat().resolvedOptions().timeZone)} (needs signal to update)` : null);
-    const put = (id, html) => { const el = $(id); if (el && turn === wxTurn) el.innerHTML = html; };
+    const asOf = () => (wxSavedAt.t ? `Forecast as of ${clock(wxSavedAt.t, Intl.DateTimeFormat().resolvedOptions().timeZone)} (${savedOnly ? "updating" : "needs signal to update"})` : null);
+    const put = (id, html) => {
+      const el = $(id);
+      if (!el || turn !== wxTurn || (savedOnly && !wxSavedAt.t)) return; // nothing saved: "Loading…" stays
+      if (savedOnly && el.dataset.at >= wxSavedAt.t) return; // that one, or a newer one, is showing
+      el.innerHTML = html;
+      el.dataset.at = wxSavedAt.t || Date.now();
+    };
     const noWx = (id) => put(id, `<div class="wx-row"><span class="wx-ic">🌡️</span><div><b>No forecast saved</b><small>Needs signal; open Ride Studio with signal to keep one</small></div></div>`);
     if (ride.status === "live") {
       const here = weatherPlace();
       const say = (icon, title, small) => put("wx-today", `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>`);
       if (here) {
-        const w = (await weather([here], { current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min", forecast_days: "1" }, "wx-today", force))?.[0];
+        const w = (await weather([here], { current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min", forecast_days: "1" }, "wx-today", force, savedOnly))?.[0];
         if (w?.current) {
           const [label, icon] = wmo(w.current.weather_code);
           say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""));
@@ -660,7 +835,8 @@
     }
     const m1 = dayEnd(R, plan, m0).m;
     const a = pointAt(R, m0), b = pointAt(R, m1);
-    const ws = await weather([a, b], { hourly: "temperature_2m,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max", forecast_days: "16" }, id, force);
+    const ws = await weather([a, b], { hourly: "temperature_2m,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max", forecast_days: "16" }, id, force, savedOnly);
+    if (savedOnly && !(ws?.length === 2 && ws.every((w) => w.daily?.time?.includes(key)))) return;
     if (!ws || ws.length < 2) return noWx(id);
     const di = (w) => (w.daily?.time || []).indexOf(key);
     const [wa, wb] = ws, ia = di(wa), ib = di(wb);
@@ -706,7 +882,7 @@
     const id = S.ride.id, first = $("cards").firstElementChild;
     if (!first || S.ride.status === "planned" || !ls.get("admin.pw")) return;
     if (TH.ride !== id) Object.assign(TH, { ride: id, card: null, data: null, at: 0 });
-    if (TH.card) first.after(TH.card);
+    if (TH.card && first.nextElementSibling !== TH.card) first.after(TH.card);
     const draw = (data) => {
       if (TH.ride !== id || !data?.messages) return;
       if (TH.card) { // the same card with newer words
@@ -727,7 +903,7 @@
     };
     const saved = () => { try { return JSON.parse(ls.get(`studio.thoughts.${id}`) || "null"); } catch (e) { return null; } };
     if (!TH.card) draw(saved());
-    if (net.offline || Date.now() - TH.at < 30000) return;
+    if (net.offline || net.savedOnly || Date.now() - TH.at < 30000) return;
     TH.at = Date.now();
     // A Worker without messages answers 404: no card.
     fetch(`${API}/rides/${encodeURIComponent(id)}/social`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) { draw(d); if (TH.data) keepThoughts(); } }).catch(() => {});
@@ -766,6 +942,7 @@
     if (!f) { f = document.createElement("p"); f.id = "studio-ver"; f.className = "ver"; $("home").appendChild(f); }
     if (versionText == null) {
       versionText = "";
+      f.textContent = ls.get("studio.ver") || "Ride Studio";
       try { const v = await (await fetch("version.json", { cache: "no-cache" })).json(); versionText = v.version ? `Ride Studio ${v.version}` : ""; } catch (e) { /* offline the first time, or no version file */ }
       if (versionText) ls.set("studio.ver", versionText); else versionText = ls.get("studio.ver");
     }
@@ -874,8 +1051,18 @@
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-today")) { e.preventDefault(); e.stopPropagation(); askRest(); } }, true);
 
   // ---------- go ----------
+  // The ride as saved on this phone, then the news.
   async function start() {
-    try { await load(); } catch (e) { console.error(e); empty(`Something went wrong loading your ride (${esc(e.message)}).`); }
+    net.savedOnly = true;
+    try { await load(); } catch (e) { /* nothing saved yet, or not all of it */ }
+    net.savedOnly = false;
+    const savedAt = net.savedAt;
+    net.savedAt = 0;
+    try { await load(); } catch (e) {
+      console.error(e);
+      if (!net.shown) empty(`Something went wrong loading your ride (${esc(e.message)}).`);
+      else { net.failed = true; net.savedAt = savedAt; setNet(); net.failed = false; needsYou(); }
+    }
     // Shown from saved data: keep trying, and swap in fresh data when it comes.
     if (net.offline) retry();
   }
@@ -896,11 +1083,28 @@
   window.addEventListener("online", () => net.offline && retry());
   document.addEventListener("tracker:units-changed", () => S.R && (render(), loadWeather(), needsYou()));
   // A live ride: quietly refresh every 5 minutes while the page is open.
-  setInterval(() => { if (document.visibilityState === "visible" && S.ride?.status === "live" && !net.offline && !writing()) load().catch(() => {}); }, 5 * 60 * 1000);
+  setInterval(() => { if (document.visibilityState === "visible" && S.ride?.status === "live" && !net.offline && !writing()) load().catch(() => {}).then(() => net.offline && retry()); }, 5 * 60 * 1000);
   // Coming back to the page (or the app) refreshes it too, if it's been a while.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && S.ride?.status === "live" && !net.offline && !writing() && Date.now() - loadedAt > 60000) load().catch(() => {});
   });
+  // ---------- a newer Ride Studio has arrived (sw-app.js) ----------
+  // This page opened from its saved copy. The message lists the files the newer
+  // page loads: the same as this one's, and there's nothing to say.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type !== "studio-updated" || $("studio-new")) return;
+      const mine = [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map((x) => x.src || x.href).filter((u) => u.startsWith(location.origin));
+      if (e.data.files.every((u) => mine.includes(u))) return;
+      const b = document.createElement("button");
+      b.id = "studio-new";
+      b.type = "button";
+      b.textContent = "Ride Studio has an update. Tap here to load it.";
+      b.addEventListener("click", () => location.reload());
+      $("net").after(b);
+    });
+    navigator.serviceWorker.startMessages();
+  }
   window.__studio = S; // for debugging
   window.__studioMaps = MAPS;
   start();
