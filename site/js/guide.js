@@ -14,11 +14,18 @@
       ["copy.html", "Your own copy of Ride Studio", 1],
       ["device.html", "Your tracking device", 2],
       ["map.html", "Map and Google key", 3],
-      ["worker.html", "Cloudflare Worker", 4],
-      ["connect.html", "Connect the website", 5],
+      ["worker.html", "Cloudflare: Worker and storage", 4],
+      ["connect.html", "Let GitHub finish the setup", 5],
       ["check.html", "Check everything", 6],
-      ["one-tap.html", "One-tap maps and updates", 7],
-      ["first-ride.html", "Your first ride", 8],
+      ["first-ride.html", "Your first ride", 7],
+    ]],
+    // For riders who are set up: one job at a time, with ? pop-ups (how-to.js).
+    ["Already set up", [
+      ["how-to.html", "How to"],
+    ]],
+    // Step 5 already does this; the page is for copies set up by hand or earlier.
+    ["Recommended", [
+      ["one-tap.html", "One-tap maps and updates"],
     ]],
     // For riders who are set up: one job at a time, with ? pop-ups (how-to.js).
     ["Already set up", [
@@ -34,6 +41,7 @@
     ["Information", [
       ["everything.html", "Everything in Ride Studio"],
       ["updating.html", "Updating Ride Studio"],
+      ["by-hand.html", "Set up the Worker by hand"],
       ["help.html", "Help and feedback"],
     ]],
   ];

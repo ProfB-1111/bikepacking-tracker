@@ -17,6 +17,10 @@ This tests the repo it sits in (Evan's tracker). To test the kit, point it
 at a checkout of `ride-studio`: `RS_REPO=/path/to/ride-studio npm test`.
 Kit-only checks (private maps, `setup.html`) are skipped on the tracker.
 
+Before a kit release, `test/upgrade.sh /path/to/ride-studio [from]` makes a
+rider's copy of the last release and updates it to that checkout with the
+release's own scripts, by one tap in Base Camp (`specs/kit-upgrade.spec.mjs`).
+
 ## How it works
 
 - **Mock Worker** (`mock/server.mjs`, port 8787, started by Playwright): runs
