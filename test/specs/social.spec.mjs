@@ -127,6 +127,7 @@ const vote = async (ride, counts) => {
   await mock.later(120);
 };
 const openMessages = async (page, info) => { if (info.project.name === "desktop") await page.locator("#msgs-bar").click(); };
+const innerRight = (page, b) => page.viewportSize().width - b.x - b.width;
 const noSideways = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 
 test("live map: read, write, be remembered; the rider's in orange", async ({ page, log }, info) => {
@@ -160,6 +161,57 @@ test("live map: read, write, be remembered; the rider's in orange", async ({ pag
   await expect(page.locator("#msgs-says")).toContainText("links");
   await expect(page.locator("#msgs-text")).toHaveValue("see www.example.com");
   await noSideways(page);
+  expect(log.errors).toEqual([]);
+});
+
+test("phone: the newest five, a picked day's, and all of them full screen", async ({ page, isMobile, log }) => {
+  const ride = await seedRide();
+  await mock.admin("PUT", `/admin/rides/${ride.id}/thoughts`, { day: today(), text: "A long day.\n".repeat(40) });
+  for (let i = 1; i <= 30; i++) await say(ride, `Rider ${i}`, `Message ${i}.`, `10.0.1.${i}`);
+  await mock.later(120);
+  await page.goto(SITE);
+  const card = page.locator("#messages"), more = page.locator("#msgs-more"), all = page.locator("#msgs-all");
+  if (!isMobile) { // as it was: everything, scrolling in the box
+    await page.locator("#msgs-bar").click();
+    await expect(card.locator(".msg")).toHaveCount(31);
+    await expect(more).toBeHidden();
+    expect(await page.locator("#msgs-list").evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true);
+    return;
+  }
+  await expect(card.locator(".msg")).toHaveCount(5);
+  expect(await page.locator("#msgs-list").evaluate((l) => [getComputedStyle(l).overflowY, l.scrollHeight - l.clientHeight])).toEqual(["visible", 0]);
+  await more.click();
+  await expect(all).toBeVisible();
+  await expect(all.locator(".msg")).toHaveCount(31);
+  await expect(all.getByRole("button", { name: /delete/i })).toHaveCount(0);
+  const l = page.locator("#msgs-all-list");
+  expect(await l.evaluate((x) => x.scrollHeight > x.clientHeight)).toBe(true);
+  const x = await page.locator("#msgs-all-close").boundingBox();
+  expect(x.y).toBeLessThan(30);
+  expect(innerRight(page, x)).toBeLessThan(30);
+  await noSideways(page);
+  await page.locator("#msgs-all-close").click();
+  await expect(all).toBeHidden();
+  await more.click();
+  await page.goBack(); // the phone's back button
+  await expect(all).toBeHidden();
+  await expect(card).toBeVisible();
+  // A day without any, then the ride's day; the window opens at it.
+  await page.evaluate(() => selectDay("2020-01-01", false));
+  await expect(card.locator(".msg")).toHaveCount(0);
+  await expect(card).toContainText("No messages for this day.");
+  await more.click();
+  await expect.poll(() => l.evaluate((el) => { const d = [...el.querySelectorAll(".msg-day")].pop(); return Math.min(Math.abs(d.getBoundingClientRect().top - el.getBoundingClientRect().top), Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop)); })).toBeLessThan(3);
+  await page.locator("#msgs-all-close").click();
+  // Posting goes back to the newest, with yours in it.
+  await page.locator("#msgs-name").fill("Sam");
+  await page.locator("#msgs-text").fill("Here!");
+  await page.locator("#msgs-send").click();
+  await expect(card.locator(".msg")).toHaveCount(5);
+  await expect(card.locator(".msg").filter({ hasText: "Here!" })).toBeVisible();
+  await page.evaluate(() => selectDay(document.querySelector("#msgs-list .msg-day").dataset.day, false));
+  await expect(card.locator(".msg-day")).toHaveCount(1);
+  await expect(card.locator(".msg")).toHaveCount(5);
   expect(log.errors).toEqual([]);
 });
 
