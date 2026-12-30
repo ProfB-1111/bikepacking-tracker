@@ -4,9 +4,11 @@
  * forecast asked for with WeatherCard.VARS and timezone "auto". Styles:
  * css/weather-card.css; the box drawn into needs the class "wx-card".
  *
- *   WeatherCard.now(box, forecast, {at, stopped, from})   right now, the next 6 hours
- *   WeatherCard.day(box, key, [{title, forecast, hours}], {at})   one day, at one or more places
+ *   WeatherCard.now(box, forecast, {at, stopped, from})   right now, the next 24 hours
+ *   WeatherCard.day(box, key, [{title, forecast, ride, show}], {at})   one day, at one or more places
  *
+ * ride, show: [first, last] hour, 0–23: the hours the summary is about, and the
+ * ones in the band. The bands scroll sideways.
  * at: when the forecast came in. from: start the hours here instead of when
  * the forecast was made (an older, saved one).
  */
@@ -57,15 +59,18 @@
     rows.forEach(([k, v]) => dl.append(el("dt", null, k), el("dd", null, v)));
     return dl;
   }
-  // Six hours from the i0th on.
-  const hoursOf = (d, i0) => d.hourly.time.slice(i0, i0 + 6).map((t, k) => ({
+  // n hours from the i0th on.
+  const hoursOf = (d, i0, n) => d.hourly.time.slice(i0, i0 + n).map((t, k) => ({
     ms: toMs(d, t),
     temp: d.hourly.temperature_2m[i0 + k],
     rain: d.hourly.precipitation_probability[i0 + k],
     ...code(d.hourly.weather_code[i0 + k], d.hourly.is_day[i0 + k]),
   }));
-  function strip(hours, tz) {
+  function strip(hours, tz, label) {
     const s = el("div", "wx-hours");
+    s.tabIndex = 0; // arrow keys scroll it
+    s.setAttribute("role", "group");
+    s.setAttribute("aria-label", label);
     hours.forEach((x) => {
       const cell = el("div", "wx-hour");
       cell.append(
@@ -77,6 +82,12 @@
       s.append(cell);
     });
     return s;
+  }
+  // New contents; the bands stay where they were scrolled to.
+  function fill(box, parts) {
+    const was = [...box.querySelectorAll(".wx-hours")].map((s) => s.scrollLeft);
+    box.replaceChildren(...parts);
+    box.querySelectorAll(".wx-hours").forEach((s, i) => { if (was[i]) s.scrollLeft = was[i]; });
   }
   function foot(at, tz) {
     const old = Geo.dateKey(at, tz) !== Geo.dateKey(Date.now(), tz);
@@ -97,7 +108,7 @@
     const hourAt = (ms) => h.time.findIndex((t) => toMs(d, t) >= ms - 30 * 60 * 1000);
     let nowMs = Math.max(start, toMs(d, c.time)), i0 = hourAt(nowMs);
     if (i0 < 0 || i0 + 6 > h.time.length) { nowMs = toMs(d, c.time); i0 = Math.max(0, hourAt(nowMs)); }
-    const next = hoursOf(d, i0);
+    const next = hoursOf(d, i0, 24);
     const day = Math.max(0, d.daily.time.indexOf(Geo.dateKey(nowMs, tz)));
 
     // tonight: from now until 8 am tomorrow (local)
@@ -113,15 +124,15 @@
     ];
     if (tonight.length && (stopped || localHour >= 16)) rows.push(["Tonight", `Low ${temp(Math.min(...tonight.map((x) => x.temp)))}`]);
     rows.push(["Sunset", `${Geo.clock(toMs(d, d.daily.sunset[day]), tz)} · sunrise ${Geo.clock(toMs(d, d.daily.sunrise[tomorrow ? day + 1 : day]), tz)}`]);
-    box.replaceChildren(head(seen.icon, temp(c.temperature_2m), `${seen.label} · feels ${temp(c.apparent_temperature)}`), table(rows), strip(next, tz), foot(at, tz));
+    fill(box, [head(seen.icon, temp(c.temperature_2m), `${seen.label} · feels ${temp(c.apparent_temperature)}`), table(rows), strip(next, tz, "The next 24 hours"), foot(at, tz)]);
   }
 
-  // hours: the first of the six to show, 0–23.
   function day(box, key, places, { at }) {
     const all = places.map((p) => {
-      const d = p.forecast, di = d.daily.time.indexOf(key), i = d.hourly.time.indexOf(`${key}T${String(p.hours).padStart(2, "0")}:00`);
-      const of = (k) => d.hourly[k].slice(i, i + 6);
-      return { ...p, d, di, i, of };
+      const d = p.forecast, di = d.daily.time.indexOf(key);
+      const hour = (h) => d.hourly.time.indexOf(`${key}T${String(h).padStart(2, "0")}:00`);
+      const of = (k) => d.hourly[k].slice(hour(p.ride[0]), hour(p.ride[1]) + 1);
+      return { ...p, d, di, hour, of };
     });
     const flat = (k) => all.flatMap((p) => p.of(k));
     const daily = (k) => all.map((p) => p.d.daily[k]?.[p.di] ?? 0);
@@ -138,8 +149,8 @@
         ["Sunrise", `${Geo.clock(toMs(first.d, first.d.daily.sunrise[first.di]), first.d.timezone)} · sunset ${Geo.clock(toMs(last.d, last.d.daily.sunset[last.di]), last.d.timezone)}`],
       ]),
     ];
-    all.forEach((p) => parts.push(el("div", "wx-place", p.title), strip(hoursOf(p.d, p.i), p.d.timezone)));
-    box.replaceChildren(...parts, foot(at, first.d.timezone));
+    all.forEach((p) => parts.push(el("div", "wx-place", p.title), strip(hoursOf(p.d, p.hour(p.show[0]), p.show[1] - p.show[0] + 1), p.d.timezone, p.title)));
+    fill(box, [...parts, foot(at, first.d.timezone)]);
   }
 
   const HOURLY = "temperature_2m,precipitation_probability,weather_code,is_day";
@@ -150,7 +161,7 @@
         current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,is_day",
         hourly: HOURLY,
         daily: "temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max",
-        forecast_days: "2",
+        forecast_days: "3",
       },
       day: {
         hourly: `${HOURLY},apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m`,

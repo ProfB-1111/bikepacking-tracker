@@ -922,7 +922,7 @@
     const morning = `Morning, ${where2(m0)}`, afternoon = `Afternoon, ${where2(m1)}`;
     const card = am && pm && ws.every(WX.canDay) && {
       title: id === "wx-day1" ? "Day 1's weather" : "Tomorrow's weather", sub: keyLabel(key),
-      draw: (box, at) => WX.day(box, key, [{ title: morning, forecast: wa, hours: 7 }, { title: afternoon, forecast: wb, hours: 13 }], { at }),
+      draw: (box, at) => WX.day(box, key, [{ title: morning, forecast: wa, ride: [7, 12], show: [5, 12] }, { title: afternoon, forecast: wb, ride: [13, 18], show: [13, 23] }], { at }),
     };
     put(id, `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
       + (am && pm ? `<div class="wx-ends"><div><span>${morning}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div><span>${afternoon}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : "") + localLink(a, wa), card);
