@@ -15,33 +15,24 @@ test("step 2: the MapShare name looks right", async ({ page }) => {
   await page.locator(".step-check").first().screenshot({ path: test.info().outputPath("step2.png") });
 });
 
-test("step 4: the Worker, storage, password and MapShare", async ({ page }) => {
-  test.skip(!KIT, "Evan's Worker has no /config, so the setup checks are kit only");
+test("step 5: the website, the Worker, storage, password and MapShare", async ({ page }) => {
+  test.skip(!KIT, "Evan's copy has no settings.js, and its Worker no /config");
   await mock.pings([{ t: new Date(Date.now() - 600e3).toISOString().replace(/\.\d+Z/, "Z"), lon: -105.27, lat: 40.01 }]);
-  await page.goto(`${SITE}guide/worker.html`);
-  await typeIn(page, "worker", WORKER);
-  await page.locator("#check-s4").click();
-  await expect(page.locator("#done-s4")).toBeVisible();
-  const items = page.locator("#checks-s4 > li");
-  await expect(items).toHaveCount(4);
-  await expect(items.filter({ hasText: "MapShare answers" })).toHaveClass(/ok/);
-  await page.locator(".step-check").first().screenshot({ path: test.info().outputPath("step4.png") });
-});
-
-test("step 4: a Worker that isn't there yet", async ({ page }) => {
-  await page.goto(`${SITE}guide/worker.html`);
-  await typeIn(page, "worker", "https://nobody.example.workers.dev");
-  await page.locator("#check-s4").click();
-  await expect(page.locator("#checks-s4 > li").first()).toContainText("Can't reach the Worker");
-  await expect(page.locator("#done-s4")).toBeHidden();
-});
-
-test("step 5: settings.js points at the Worker", async ({ page }) => {
-  test.skip(!KIT, "Evan's copy has no settings.js");
   await page.goto(`${SITE}guide/connect.html`);
   await page.locator("#check-s5").click();
   await expect(page.locator("#done-s5")).toBeVisible();
-  await expect(page.locator("#checks-s5 > li")).toHaveCount(3);
+  const items = page.locator("#checks-s5 > li");
+  await expect(items).toHaveCount(6);
+  await expect(items.filter({ hasText: "MapShare answers" })).toHaveClass(/ok/);
+});
+
+test("step 4: a Worker that isn't there yet", async ({ page }) => {
+  test.skip(!KIT, "the tracker's guide is a copy, updated at the next kit release");
+  await page.goto(`${SITE}guide/worker.html`);
+  await typeIn(page, "worker", "https://nobody.example.workers.dev");
+  await page.locator("#check-s4").click();
+  await expect(page.locator("#checks-s4 > li").first()).toHaveClass(/warn/);
+  await expect(page.locator("#done-s4")).toBeHidden();
 });
 
 test.describe("Check my GitHub token", () => {
