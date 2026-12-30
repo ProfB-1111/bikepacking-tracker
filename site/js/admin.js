@@ -187,66 +187,127 @@
     el.hidden = false;
   }
 
-  // ---------- Update Worker (Tools and settings) ----------
-  // Starts the "Update Worker" GitHub workflow through the Worker and shows how
-  // it went. The buttons only show if this Worker can do that (it has the
-  // feature and a working GITHUB_TOKEN); the GitHub link is always there.
-  let wuTimer = null, wuWait = null; // wuWait: {after, since} a run we asked for
+  // ---------- Update (Tools and settings) ----------
+  // Says whether the live Worker has the newest code, and offers Update
+  // only when it doesn't. It starts the "Update Worker" GitHub workflow through
+  // the Worker and shows how it went. The buttons only show if this Worker can
+  // do that (it has the feature and a working GITHUB_TOKEN); the GitHub link is
+  // always there.
+  const WU_REPO = "ProfB-1111/bikepacking-tracker";
+  let wuTimer = null, wuWait = null, wuSeen = 0, wuTurn = 0; // wuWait: {after, since, undo} a run we asked for
   const wuUndo = (run) => /^undo/i.test(run?.title || "");
+  const wuCheck = (run) => /^only check/i.test(run?.title || run?.display_title || "");
 
-  function wuShow(html, buttons) {
-    $("wu-msg").innerHTML = html;
-    $("wu-msg").hidden = !html;
-    $("wu-go").parentElement.hidden = buttons === "none";
-    $("wu-go").disabled = $("wu-undo").disabled = buttons === "busy";
+  // state: the bold line; msg: the small one (HTML); go, again, undo: which buttons.
+  function wuShow({ state: line = "", ok = false, msg = "", go = false, again = false, undo = false, busy: wait = false }) {
+    $("wu-state").textContent = line;
+    $("wu-state").hidden = !line;
+    $("wu-state").classList.toggle("ok", ok);
+    $("wu-msg").innerHTML = msg;
+    $("wu-msg").hidden = !msg;
+    $("wu-go").hidden = !go;
+    $("wu-again").hidden = !again;
+    $("wu-go").parentElement.hidden = !go && !again;
+    $("wu-undo").hidden = !undo;
+    $("wu-go").disabled = $("wu-undo").disabled = wait;
   }
   function wuLater() { clearTimeout(wuTimer); wuTimer = setTimeout(checkWorkerRun, 5000); }
+
+  // Is the live code the newest? true, false, or null when it can't tell.
+  // The Worker can't say which code it runs, but every update goes through the
+  // workflow: the last one that worked put in worker.js as it was at that
+  // commit, or for an undo, the one kept on worker-before-update. That code is
+  // compared with this site's own copy. (Code pasted in by hand in Cloudflare
+  // isn't noticed.) What a run put in never changes, so it's looked up once.
+  const wuPrint = async (text) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.replace(/\r\n/g, "\n").trim())))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  async function wuCode(url) {
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout?.(20000) });
+    const text = res.ok ? await res.text() : "";
+    if (!/^export default\b/m.test(text)) throw new Error("not the Worker's code");
+    return wuPrint(text);
+  }
+  async function wuCurrent(run) {
+    try {
+      const [last, live] = (store.get("wu.live") || "").split(" ");
+      const lookUp = async () => {
+        const res = await fetch(`https://api.github.com/repos/${WU_REPO}/actions/workflows/update-worker.yml/runs?per_page=30`, { cache: "no-store", signal: AbortSignal.timeout?.(20000) });
+        if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+        const runs = (await res.json()).workflow_runs || [];
+        if (runs[0]?.id !== run.id) throw new Error("GitHub's list is behind");
+        const put = runs.find((r) => r.conclusion === "success" && !wuCheck(r));
+        if (!put) throw new Error("no update yet");
+        const undo = wuUndo({ title: put.display_title });
+        const code = await wuCode(`https://raw.githubusercontent.com/${WU_REPO}/${undo ? "worker-before-update/worker.js" : `${put.head_sha}/worker/worker.js`}?run=${put.id}`);
+        store.set("wu.live", `${run.id} ${code}`);
+        return code;
+      };
+      const [newest, now] = await Promise.all([wuCode("../worker/worker.js"), last === String(run.id) && live ? live : lookUp()]);
+      return newest === now;
+    } catch (e) { return null; }
+  }
 
   async function checkWorkerRun() {
     clearTimeout(wuTimer);
     if (!state.pw) return;
+    const turn = ++wuTurn;
+    wuSeen = Date.now();
     let run;
     try { run = await api("GET", "/admin/update-worker"); } catch (e) {
+      if (turn !== wuTurn) return;
       // No signal, or Cloudflare is just switching to the new code: ask again.
       if (wuWait && e.status !== 404 && Date.now() - wuWait.since < 15 * 60000) return wuLater();
       const undone = wuWait && e.status === 404;
       const waited = !!wuWait;
       wuWait = null;
-      return wuShow(undone ? "The older Worker is back. It can't show results here, so check on GitHub that it finished." : waited ? "Couldn't see how it went. Check on GitHub." : "To start it: open it on GitHub, then tap <b>Run workflow</b>.", "none");
+      if (undone) return wuShow({ msg: "The older Worker is back. It can't show results here, so check on GitHub that it finished." });
+      if (waited) return wuShow({ msg: "Couldn't see how it went. Check on GitHub.", again: true });
+      if (e.status === 404) return wuShow({ msg: "To start it: open it on GitHub, then tap <b>Run workflow</b>." });
+      return wuShow({ state: "Couldn't check for an update", msg: e.status ? "The Worker or GitHub didn't answer properly. Try again in a minute." : "No answer from the Worker. Check your signal.", again: true });
     }
+    if (turn !== wuTurn) return;
     if (run.status === "off" || run.tokenProblem) {
       wuWait = null;
-      return wuShow(run.tokenProblem ? "The GitHub token has stopped working, so start it on GitHub: tap <b>Run workflow</b>." : "To start it: open it on GitHub, then tap <b>Run workflow</b>.", "none");
+      return wuShow({ msg: run.tokenProblem ? "The GitHub token has stopped working, so start it on GitHub: tap <b>Run workflow</b>." : "To start it: open it on GitHub, then tap <b>Run workflow</b>." });
     }
-    $("wu-undo").hidden = run.status === "none";
     const starting = wuWait && (run.id || 0) === wuWait.after;
     if (starting || !["none", "completed"].includes(run.status)) {
       const since = wuWait ? wuWait.since : Date.parse(run.created);
-      if (Date.now() - since > 15 * 60000) { wuWait = null; return wuShow("Not finished after 15 minutes. Check on GitHub."); }
+      if (Date.now() - since > 15 * 60000) { wuWait = null; return wuShow({ msg: "Not finished after 15 minutes. Check on GitHub.", again: true }); }
       const undo = wuWait ? wuWait.undo : wuUndo(run);
-      wuShow(`⏳ ${undo ? "Putting the old code back" : "Updating the Worker"}… This takes about a minute, and you can leave this page.`, "busy");
+      wuShow({ msg: `⏳ ${undo ? "Putting the old code back" : "Updating"}… This takes about a minute, and you can leave this page.`, busy: true });
       return wuLater();
     }
     wuWait = null;
-    if (run.status === "none") return wuShow("");
-    const when = new Date(run.created).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when = run.created ? new Date(run.created).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    const failed = run.status === "completed" && run.conclusion !== "success";
     const link = /^https:\/\/github\.com\//.test(run.url || "") ? `<a href="${run.url.replace(/"/g, "")}" target="_blank" rel="noopener">See why on GitHub</a>` : "See why on GitHub";
-    if (run.conclusion !== "success") return wuShow(`❌ The last ${wuUndo(run) ? "undo" : "update"} didn't work (${when}). ${link}.`);
-    wuShow(/^only check/i.test(run.title || "") ? `✅ Checked, nothing changed (${when}).` : wuUndo(run) ? `✅ Undone: the old code is back (${when}).` : `✅ Worker updated (${when}).`);
+    const last = run.status === "none" ? "" : failed ? `❌ The last ${wuUndo(run) ? "undo" : "update"} didn't work (${when}). ${link}.` : wuCheck(run) ? "" : wuUndo(run) ? `Undone ${when}: the old code is back.` : `Last updated ${when}.`;
+    const undo = run.status !== "none" && !(wuUndo(run) && !failed); // nothing more to undo after an undo
+    if (!$("wu-state").textContent) wuShow({ msg: "Checking for an update…" });
+    const current = run.status === "none" ? null : await wuCurrent(run);
+    if (turn !== wuTurn) return;
+    if (current) return wuShow({ state: "✅ Up to date", ok: true, msg: last, undo });
+    if (current === false) return wuShow({ state: "An update is ready", msg: `${last ? `${last}<br>` : ""}Your rides, passwords and settings stay as they are.`, go: true, undo });
+    wuShow({ state: "Couldn't check for an update", msg: `${last ? `${last}<br>` : ""}Updating anyway does no harm.`, go: true, again: true, undo });
   }
 
   async function startWorkerRun(what) {
-    wuShow("Starting…", "busy");
+    wuTurn++; // drops a check that's still under way
+    clearTimeout(wuTimer);
+    wuShow({ msg: "Starting…", busy: true });
     try {
       const { after } = await api("POST", "/admin/update-worker", { what });
       wuWait = { after, since: Date.now(), undo: what === "undo" };
     } catch (e) {
-      if (e.status !== 409) return wuShow(`❌ It didn't start: ${e.message.replace(/[<>&]/g, "").replace(/\.$/, "")}. You can start it on GitHub instead.`);
+      if (e.status !== 409) return wuShow({ msg: `❌ It didn't start: ${e.message.replace(/[<>&]/g, "").replace(/\.$/, "")}. You can start it on GitHub instead.`, again: true });
     }
     checkWorkerRun();
   }
   $("wu-go").addEventListener("click", () => startWorkerRun("update"));
+  $("wu-again").addEventListener("click", () => { wuShow({ msg: "Checking for an update…" }); checkWorkerRun(); });
   $("wu-undo").addEventListener("click", () => armThen($("wu-undo"), "Tap again to undo", () => startWorkerRun("undo")));
+  // Back in the app after a while: the answer may have changed.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && wuSeen && !wuWait && Date.now() - wuSeen > 60000 && !$("wu-undo").classList.contains("armed")) checkWorkerRun(); });
 
   // ---------- ride list ----------
   async function openList() {
