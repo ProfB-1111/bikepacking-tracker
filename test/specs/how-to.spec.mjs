@@ -1,0 +1,60 @@
+// The guide's How to page (kit): the list, one job at a time, the ? pop-ups,
+// and the links to it from Base Camp.
+import { test, expect, SITE, KIT } from "../lib/site.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { REPO } from "../lib/site.mjs";
+const HAS = KIT && fs.existsSync(path.join(REPO, "site/guide/how-to.html"));
+test.skip(!HAS, "needs a kit with the How to page");
+const URL_ = `${SITE}guide/how-to.html`;
+
+test("the list opens one job, and Back returns to it", async ({ page }) => {
+  await page.goto(URL_);
+  await expect(page.locator(".how:visible")).toHaveCount(0);
+  await page.locator('#how-list a[href="#update-by-hand"]').click();
+  await expect(page.locator("#how-list")).toBeHidden();
+  await expect(page.locator(".how:visible")).toHaveCount(1);
+  await expect(page.locator("#update-by-hand h1")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#how-list")).toBeVisible();
+});
+
+test("every job and link in the list exists, every ? opens its own text and fits the screen", async ({ page }) => {
+  await page.goto(URL_);
+  const ids = await page.locator("#how-list a[href^='#']").evaluateAll((l) => l.map((a) => a.hash.slice(1)));
+  expect(ids.sort()).toEqual((await page.locator(".how").evaluateAll((l) => l.map((a) => a.id))).sort());
+  const inside = await page.evaluate(() => [...document.querySelectorAll("main a[href^='#']")].map((a) => a.hash.slice(1)).filter((id) => id && !document.getElementById(id)));
+  expect(inside).toEqual([]);
+  for (const id of ids) {
+    await page.goto(`${URL_}#${id}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    for (const q of await page.locator(`#${id} button.q`).all()) {
+      await q.click();
+      await expect(page.locator("#how-pop")).toBeVisible();
+      await expect(page.locator("#how-pop-body > div")).toHaveCount(1);
+      expect(await page.locator("#how-pop").evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+      await page.locator("#how-pop-x").click();
+      await expect(page.locator("#how-pop")).toBeHidden();
+    }
+  }
+});
+
+test("links go to the rider's own copy and Worker; a job link in a pop-up works", async ({ page }) => {
+  await page.goto(`${URL_}#update`);
+  await page.locator("#update button.q").click();
+  await page.locator('#how-pop a[href="#update-by-hand"]').click();
+  await expect(page.locator("#how-pop")).toBeHidden();
+  await expect(page.locator("#update-by-hand a[data-gh]").first()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/actions/workflows/update.yml");
+  await expect(page.locator("#update-by-hand a[data-cf]")).toHaveAttribute("href", /services\/view\/ride-studio\/production$/);
+});
+
+test.describe("Base Camp", () => {
+  test.use({ who: "rider" });
+  test("How to is first in Tools and settings", async ({ page }) => {
+    await page.goto(`${SITE}admin.html`);
+    const first = page.locator(".tool-list").first().locator("a").first();
+    await expect(first).toContainText("How to");
+    await first.click();
+    await expect(page.locator("#how-list")).toBeVisible();
+  });
+});
