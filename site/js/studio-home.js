@@ -1118,19 +1118,54 @@
     if (document.visibilityState === "visible" && S.ride?.status === "live" && !net.offline && !writing() && Date.now() - loadedAt > 60000) load().catch(() => {});
   });
   // ---------- a newer Ride Studio has arrived (sw-app.js) ----------
-  // This page opened from its saved copy. The message lists the files the newer
-  // page loads: the same as this one's, and there's nothing to say.
+  // This page opened from its saved copy. The message comes once the newer page
+  // and all its files are saved, and lists them: the same as this one's, and
+  // there's nothing to say. A tap opens the newer one, which then says so.
+  const FILES = "studio.files", TAPPED = "studio.update-tapped";
+  // Asked when needed: the page's last scripts come after this one.
+  const myFiles = () => [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map((x) => x.src || x.href).filter((u) => u.startsWith(location.origin));
+  const tapped = { // for this tab only, and only until it has opened again
+    set(on) { try { if (on) sessionStorage.setItem(TAPPED, "1"); else sessionStorage.removeItem(TAPPED); } catch (e) { /* private mode */ } },
+    get() { try { return !!sessionStorage.getItem(TAPPED); } catch (e) { return false; } },
+  };
+  function updateNote(text, act) {
+    let b = $("studio-new");
+    if (!b) { b = document.createElement("button"); b.id = "studio-new"; b.type = "button"; $("net").after(b); }
+    b.className = act ? "" : "says";
+    b.disabled = !act;
+    b.textContent = text;
+    b.onclick = act || null;
+    return b;
+  }
+  function openUpdate() {
+    updateNote("Loading the update…");
+    tapped.set(true);
+    setTimeout(() => { tapped.set(false); updateNote("The update couldn't load. Tap here to try again.", openUpdate); }, 15000); // still this page
+    location.reload();
+  }
+  let fileFailed = false;
+  window.addEventListener("error", (e) => { if (e.target.tagName === "SCRIPT" && e.target.src.startsWith(location.origin)) fileFailed = true; }, true);
+  // Everything has loaded: is this another Ride Studio than last time?
+  function afterUpdate() {
+    const asked = tapped.get(), now = myFiles().join(" "), before = ls.get(FILES);
+    tapped.set(false);
+    if (fileFailed || (asked && now === before)) {
+      if (asked) updateNote("The update couldn't load. Tap here to try again.", openUpdate);
+      return;
+    }
+    ls.set(FILES, now);
+    // No list from last time, but used before: that was a version without this note.
+    if (now === before || !(before || usedBefore)) return;
+    const b = updateNote("✅ Ride Studio is up to date");
+    setTimeout(() => { if (b.classList.contains("says")) b.remove(); }, 10000);
+  }
+  const usedBefore = !!ls.get("studio.ver");
+  if (document.readyState === "complete") afterUpdate(); else window.addEventListener("load", afterUpdate, { once: true });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
-      if (e.data?.type !== "studio-updated" || $("studio-new")) return;
-      const mine = [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map((x) => x.src || x.href).filter((u) => u.startsWith(location.origin));
-      if (e.data.files.every((u) => mine.includes(u))) return;
-      const b = document.createElement("button");
-      b.id = "studio-new";
-      b.type = "button";
-      b.textContent = "Ride Studio has an update. Tap here to load it.";
-      b.addEventListener("click", () => location.reload());
-      $("net").after(b);
+      if (e.data?.type !== "studio-updated" || e.data.files.every((u) => myFiles().includes(u))) return;
+      const b = $("studio-new");
+      if (!b || b.classList.contains("says") && !tapped.get()) updateNote("Ride Studio has an update. Tap here to load it.", openUpdate);
     });
     navigator.serviceWorker.startMessages();
   }
