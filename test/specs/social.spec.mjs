@@ -525,12 +525,62 @@ test.describe("Base Camp", () => {
     expect((await reply.boundingBox()).height).toBe(low);
     await home.getByRole("button", { name: "Send" }).click();
     await expect(home.locator(".so-msg")).toHaveCount(3);
-    const dave = home.locator(".so-msg").filter({ hasText: "40 miles" });
-    await dave.getByRole("button").click();
-    await dave.getByRole("button").click();
-    await expect(home.locator(".so-msg")).toHaveCount(2);
-    expect((await social(ride)).messages.map((m) => m.text).sort()).toEqual(["Rainy.", "Thanks Dave!"]);
+    await expect(home.getByRole("button", { name: /^Delete the/ })).toHaveCount(0); // that's in the window
     await noSideways(page);
+    expect(log.errors).toEqual([]);
+  });
+
+  test("all messages: the last five in Base Camp, the rest in a window; delete and undo", async ({ page, log }) => {
+    const ride = await seedRide();
+    for (let i = 1; i <= 8; i++) await say(ride, `Rider ${i}`, `Message ${i}`, `10.0.0.${i}`);
+    await mock.later(120);
+    const texts = async () => (await social(ride)).messages.map((m) => m.text).sort();
+    await page.goto(`${SITE}admin.html`);
+    const home = page.locator("#social-home"), all = page.locator(".so-window");
+    await expect(home.locator(".so-msg")).toHaveCount(5);
+    await expect(home).toContainText("8 messages");
+    const open = async () => { await home.getByRole("button", { name: "See or delete all messages" }).click(); await expect(all).toBeVisible(); };
+    await open();
+    await expect(all.locator(".so-msg")).toHaveCount(8);
+    const del = (i) => all.locator(".so-msg", { hasText: `Message ${i}` }).getByRole("button", { name: "Delete" });
+    // An accident, undone: nothing left the page.
+    await del(3).click();
+    await expect(all.locator("h2")).toHaveText("All messages · 7");
+    await all.getByRole("button", { name: "Bring back the message from Rider 3" }).click();
+    await expect(del(3)).toBeVisible();
+    // Two for real: still undoable, then final with the X.
+    await del(2).click();
+    await del(5).click();
+    expect(await texts()).toHaveLength(8);
+    await noSideways(page);
+    const x = await all.getByRole("button", { name: /Close/ }).boundingBox(), w = await all.boundingBox();
+    expect(x.y - w.y).toBeLessThan(30);
+    expect(w.x + w.width - x.x - x.width).toBeLessThan(30);
+    await all.getByRole("button", { name: /Close/ }).click();
+    await expect(all).toHaveCount(0);
+    await expect(home).toContainText("6 messages");
+    await expect.poll(texts).toEqual([1, 3, 4, 6, 7, 8].map((i) => `Message ${i}`));
+    // The phone's back button closes it as well, and Base Camp stays.
+    await open();
+    await page.goBack();
+    await expect(all).toHaveCount(0);
+    await expect(home).toBeVisible();
+    // No signal: it comes back.
+    await page.route(/\/messages\/[^/]+$/, (r) => r.abort());
+    await open();
+    await del(1).click();
+    await all.getByRole("button", { name: /Close/ }).click();
+    await expect(page.locator("#toast")).toContainText("Not deleted");
+    await expect(home).toContainText("6 messages");
+    await page.unroute(/\/messages\/[^/]+$/);
+    // Left without closing: it goes through, at the latest on the next visit.
+    await open();
+    await del(1).click();
+    await page.goto(`${SITE}rides.html`);
+    await page.goto(`${SITE}admin.html`);
+    await expect.poll(texts).toHaveLength(5);
+    await expect(home).toContainText("5 messages");
+    log.errors.splice(0, log.errors.length, ...log.errors.filter((e) => !/ERR_FAILED/.test(e)));
     expect(log.errors).toEqual([]);
   });
 

@@ -174,7 +174,18 @@
   .so-reply { display: flex; align-items: flex-end; gap: 8px; margin: 10px 0 6px; }
   .so-card .so-reply textarea { flex: 1; margin-top: 0; }
   .so-card > textarea.growing { min-height: 92px; max-height: 60vh; }
-  .so-list { max-height: 420px; overflow-y: auto; }
+  .so-card .so-msg p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* all of it in the window */
+  .so-all { display: block; min-height: 40px; margin: 4px 0 -8px; padding: 0; border: 0; background: none; color: var(--alt); font: inherit; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 2px; }
+  .so-window { box-sizing: border-box; width: min(640px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); border: 0; background: var(--panel); color: var(--text); }
+  .so-window[open] { display: flex; flex-direction: column; }
+  .so-window::backdrop { background: rgb(0 0 0 / 0.6); }
+  .so-window header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 0 6px; }
+  .so-window h2 { margin: 0; font-size: 1.25rem; }
+  .so-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); }
+  .so-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .so-window > p { flex: none; margin: 0 0 8px; }
+  .so-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .so-msg.gone { align-items: center; }
   .so-msg { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
   .so-msg:first-child { border-top: 0; }
   .so-msg > div { flex: 1; }
@@ -374,9 +385,9 @@
 <script src="js/photos.js?v=202612302300"></script>
 <script src="js/ride-list.js?v=202612302300"></script>
 <script src="js/social.js?v=202612310100"></script>
-<script src="js/thoughts.js?v=202612310200"></script>
-<script src="js/admin-social.js?v=202612310200"></script>
-<script src="js/admin.js?v=202612310600"></script>
+<script src="js/thoughts.js?v=202612310300"></script>
+<script src="js/admin-social.js?v=202612310300"></script>
+<script src="js/admin.js?v=202612310300"></script>
 <script src="js/vendor/qrcode.js?v=202612190440"></script>
 <script src="js/follow-qr.js?v=202612191315"></script>
   <script src="js/ios.js?v=202612181140"></script>
