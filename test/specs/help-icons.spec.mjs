@@ -116,3 +116,106 @@ test.describe("Go somewhere", () => {
     expectClean(log);
   });
 });
+
+// A tap outside an open box only closes it (Evan, 2026-12-30).
+test.describe("a tap outside the box", () => {
+  test.use({ who: "rider" });
+  const press = async (page, isMobile, x, y) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const middle = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+
+  test("Base Camp: a link and the tab bar behind it only close it; the next tap works", async ({ page, isMobile }) => {
+    await page.goto(SITE + "admin.html");
+    const w = tip(page, "Only needed for changes"), pop = w.locator(".qa-pop");
+    const heard = () => page.evaluate(() => window.heard);
+    await page.evaluate(() => { window.heard = []; for (const t of ["pointerdown", "touchstart", "mousedown", "click"]) document.addEventListener(t, () => window.heard.push(t), true); });
+    for (const behind of [page.locator('nav[aria-label="Tools"] a[href="guide/"]'), page.locator(".rs-tabs a", { hasText: "Map" })]) {
+      if (!(await behind.isVisible())) continue;
+      await w.locator(".qa-btn").evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await press(page, isMobile, ...(await middle(w.locator(".qa-btn"))));
+      await expect(pop).toBeVisible();
+      await page.evaluate(() => (window.heard = []));
+      const at = await middle(behind);
+      expect(await behind.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), at)).toBe(true);
+      await press(page, isMobile, ...at);
+      await expect(pop).toBeHidden();
+      await page.waitForTimeout(600);
+      expect(await heard()).toEqual([]);
+      expect(page.url()).toContain("admin.html");
+    }
+    await press(page, isMobile, ...(await middle(page.locator('nav[aria-label="Tools"] a[href="guide/"]'))));
+    await expect(page).toHaveURL(/guide\//);
+  });
+
+  test("another ? opens straight away, and a link in the box still works", async ({ page, isMobile }) => {
+    await page.goto(SITE + "admin.html");
+    const row = page.locator('.acct-key[data-key="cloudflare"]'), other = tip(page, "Only needed for changes");
+    await expect(row.locator(".qa-btn")).toHaveCount(1);
+    await other.locator(".qa-btn").evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await press(page, isMobile, ...(await middle(row.locator(".qa-btn"))));
+    await expect(row.locator(".qa-pop")).toBeVisible();
+    await press(page, isMobile, ...(await middle(other.locator(".qa-btn"))));
+    await expect(row.locator(".qa-pop")).toBeHidden();
+    await expect(other.locator(".qa-pop")).toBeVisible();
+    await page.keyboard.press("Escape"); // its box covers the row
+    await press(page, isMobile, ...(await middle(row.locator(".qa-btn"))));
+    await press(page, isMobile, ...(await middle(row.locator(".qa-pop a"))));
+    await expect(page).toHaveURL(/how-to\.html#cloudflare-key/);
+  });
+
+  test("a finger still scrolls the page, and the box stays", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a finger");
+    await page.goto(SITE + "admin.html");
+    const w = tip(page, "Only needed for changes");
+    await w.locator(".qa-btn").evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await press(page, true, ...(await middle(w.locator(".qa-btn"))));
+    const before = await page.evaluate(() => scrollY);
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }] });
+    await finger("touchStart", 250);
+    for (let i = 1; i <= 10; i++) { await finger("touchMove", 250 + i * 20); await page.waitForTimeout(20); }
+    await finger("touchEnd");
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(before - 100);
+    await expect(w.locator(".qa-pop")).toBeVisible();
+  });
+
+  test("Workshop: the Send button's own ? too, and no drop-down or box gets picked", async ({ page, isMobile }) => {
+    await seedRide();
+    await page.goto(SITE + "routes.html");
+    await expect(page.locator("#files")).not.toBeEmpty();
+    await page.waitForLoadState("networkidle"); // the list fills in and moves things
+    const w = page.locator(".qwrap", { has: page.locator("#btn-send") }), q = w.locator(".qtip"), pop = w.locator(".qpop");
+    const go = () => (isMobile ? q.tap() : q.click()); // once it stands still
+    await expect(async () => { if (!(await w.getAttribute("class")).includes("open")) await go(); await expect(w).toHaveClass(/open/, { timeout: 500 }); }).toPass();
+    await expect(pop).toBeVisible();
+    await page.evaluate(() => { const i = document.createElement("input"); i.id = "behind"; i.style.cssText = "position:fixed;left:10px;top:70px;z-index:99999"; document.body.append(i); });
+    await press(page, isMobile, 40, 80);
+    await expect(pop).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement.id)).not.toBe("behind");
+    await page.waitForTimeout(600);
+    await press(page, isMobile, 40, 80);
+    expect(await page.evaluate(() => document.activeElement.id)).toBe("behind");
+    // The ? itself still opens and closes it.
+    await go();
+    await expect(w).toHaveClass(/open/);
+    await go();
+    await expect(w).not.toHaveClass(/open/);
+  });
+
+  test("Live map: a tap or a drag on the map leaves the map alone", async ({ page, isMobile }) => {
+    await seedRide({ kind: "live" });
+    await page.goto(SITE + "index.html");
+    const w = tip(page, "Shows what the rider is doing");
+    await expect(page.locator("#status-line")).toContainText("Riding");
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => { window.heard = 0; for (const t of ["pointerdown", "touchstart", "mousedown", "click"]) document.getElementById("map").addEventListener(t, () => window.heard++, true); });
+    await press(page, isMobile, ...(await middle(w.locator(".qa-btn"))));
+    await expect(w.locator(".qa-pop")).toBeVisible();
+    const m = await page.locator("#map").boundingBox(), x = m.x + m.width / 2, y = m.y + m.height * 0.6;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y + 20, { steps: 4 }); await page.mouse.up();
+    await expect(w).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => window.heard)).toBe(0);
+    await page.waitForTimeout(600);
+    await page.mouse.click(x, y);
+    expect(await page.evaluate(() => window.heard)).toBeGreaterThan(0);
+  });
+});
