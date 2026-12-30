@@ -29,12 +29,15 @@ test.afterEach(() => { globalThis.fetch = realFetch; });
 const ask = (method, p, body) => worker.fetch(new Request(RELAY + p, { method, body, headers: { Origin: "http://localhost" } }), { GITHUB_TOKEN: "fake", FEEDBACK: kv });
 
 // The page's sends go to the real Worker code; change() can alter the answer.
-async function openForm(page, context, change = (x) => x) {
+async function relay(page, context, change = (x) => x) {
   await context.route(`${RELAY}/**`, async (route) => {
     const res = await ask(route.request().method(), "/feedback", route.request().postData() ?? undefined);
     const out = res.status === 200 && route.request().method() === "POST" ? JSON.stringify(change(await res.json())) : await res.text();
     await route.fulfill({ status: res.status, body: out, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" } });
   });
+}
+async function openForm(page, context, change) {
+  await relay(page, context, change);
   await page.goto(SITE + "admin.html");
   await page.locator(".rs-fb-btn").click();
   await page.getByLabel("Your comments").fill("The map stayed blank");
@@ -103,4 +106,41 @@ test("form fits the screen", async ({ page, context }, info) => {
   expect(r.w).toBe(0);
   expect(r.h).toBeLessThanOrEqual(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${info.project.name}.png` });
+});
+
+test.describe("Stuck? Ask Evan, before anything is set up", () => {
+  test.use({ who: "follower" });
+
+  test("a setup step: opens as Setup help and says which step", async ({ page, context }) => {
+    await relay(page, context);
+    await page.goto(SITE + "guide/worker.html");
+    await page.locator("button.ask").click();
+    const form = page.locator("dialog.rs-fb");
+    await expect(form.locator('[data-kind="help"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(form).toContainText("posted publicly on GitHub");
+    await expect(form).toContainText("How can I reach you with the answer?");
+    await page.getByLabel("Your comments").fill("I can't find the button");
+    await send(page);
+    await expect(msg(page)).toContainText("Sent, thank you");
+    expect(issues[0].title).toBe("Setup help: I can't find the button");
+    const h1 = (await page.locator("main h1").innerText()).replace(/\s+/g, " ").trim();
+    expect(issues[0].body).toContain(`- Where: ${h1}`);
+  });
+
+  test("a How to job: says which job", async ({ page, context }) => {
+    await relay(page, context);
+    await page.goto(SITE + "guide/how-to.html#password");
+    await page.locator("#password button.ask").click();
+    await page.getByLabel("Your comments").fill("Where is Deploy?");
+    await send(page);
+    await expect(msg(page)).toContainText("Sent, thank you");
+    expect(issues[0].body).toContain("- Where: Change your Base Camp password");
+  });
+
+  test("no guide page sends riders to an AI", async ({ page }) => {
+    for (const p of ["", "help.html", "device.html", "map.html", "worker.html", "connect.html", "check.html", "optional.html", "recorded-tracks.html", "private-map.html", "planner-google.html", "album.html", "one-tap.html", "how-to.html"]) {
+      await page.goto(`${SITE}guide/${p}`);
+      expect(await page.locator("body").innerHTML(), p).not.toMatch(/ask an ai|chatgpt|AI_HELPER/i);
+    }
+  });
 });
