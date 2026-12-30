@@ -46,7 +46,7 @@ test.describe("rider", () => {
     await expect(page.locator("#cards")).toContainText("Today at a glance");
     await swReady(page);
     const app = cacheName("sw-app.js", "CACHE");
-    await expect.poll(async () => (await cacheKeys(page, app)).some((u) => u.endsWith("/studio-home.js"))).toBe(true);
+    await expect.poll(async () => (await cacheKeys(page, app)).some((u) => /\/studio-home\.js(\?|$)/.test(u))).toBe(true);
 
     await network(false);
     await page.reload();

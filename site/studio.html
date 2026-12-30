@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex" />
 <title>Ride Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" media="print" onload="this.media='all'" />
 <style>
   :root { --bg: #0e1714; --card: #141c1f; --line: #263036; --tile: #1b252a; --text: #eef0ea; --muted: #9fb0a8; --soft: #b7c4be; --orange: #ff6a2b; --amber: #ffb347; --green: #3ccb6a; --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --cond: "Barlow Condensed", "Arial Narrow", sans-serif; color-scheme: dark; }
   [hidden] { display: none !important; }
@@ -33,6 +33,8 @@
   .net::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
   .net.off { padding: 4px 10px; border-radius: 999px; background: #2a2416; border: 1px solid #5a4a30; font-weight: 600; color: #ffd59a; margin-top: -4px; }
   .net.off::before { background: var(--muted); }
+  .net.wait::before { background: var(--amber); }
+  #studio-new { min-height: 44px; padding: 8px 14px; border: 1px solid #2f4f8a; border-radius: 10px; background: #16233a; color: #cfe0ff; font: 600 14px var(--font); text-align: left; cursor: pointer; }
   .card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: inherit; text-decoration: none; }
   a.card:hover, a.card:focus-visible { border-color: #3d5660; outline: none; }
   .card-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
@@ -138,9 +140,9 @@
   <p class="get-app" data-rs-install="rider" hidden>Use Ride Studio a lot? <a href="#">Download the Ride Studio app</a>: its own icon on your home screen, with tabs for Studio, Map, Album, Plan, Workshop and Go.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/@protomaps/basemaps@5.7.2/dist/basemaps.js"></script>
 <script src="js/units.js?v=202612191340"></script>
 <script src="js/geo.js?v=202612142344"></script>
 <script src="js/progress.js?v=202612291400"></script>
@@ -148,7 +150,7 @@
 <script src="js/social.js?v=202612310100"></script>
 <script src="js/thoughts.js?v=202612310300"></script>
 <script src="js/key-dates.js?v=202612311100"></script>
-<script src="js/studio-home.js?v=202612311100"></script>
+<script src="js/studio-home.js?v=202612311300"></script>
 <script src="js/app.js?v=202612310100"></script>
 <script src="js/qtip.js?v=202612311000"></script>
 <script src="js/feedback-button.js?v=202612302300"></script>
