@@ -83,6 +83,7 @@ export async function installRoutes(context, log) {
     if (host === "cdn.jsdelivr.net") return jsdelivr(route, url);
     // Base Camp's update check reads the kit's release version: answer with this checkout's.
     if (host === "raw.githubusercontent.com" && url.pathname.endsWith("/site/version.json")) return fromDisk(route, path.join(REPO, "site/version.json"));
+    if (host === "raw.githubusercontent.com" && url.pathname.endsWith("/site/changes.json")) return fromDisk(route, path.join(REPO, "site/changes.json"));
     if (host === "api.open-meteo.com") return jsonBody(route, openMeteo(url));
     if (host === "photon.komoot.io") return jsonBody(route, photon);
     if (host === "brouter.de") return jsonBody(route, brouter(url));
