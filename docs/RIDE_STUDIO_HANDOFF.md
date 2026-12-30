@@ -24,7 +24,7 @@ It exists twice:
 | Studio (bookmark) | …/bikepacking-tracker/site/studio.html | each rider's copy: …/site/studio.html |
 | Worker | `https://bikepacking-feed.benej435.workers.dev` (Worker `bikepacking-feed`, KV `bikepacking-rides` bound as `RIDES`) | each rider's own |
 | Branches | `main` (live) | `main` (work), `release` (what riders update to) |
-| Version | tracks the kit (`site/version.json`) | **1.3.14, Worker 4** (released 2026-12-30) |
+| Version | tracks the kit (`site/version.json`) | **1.4.15, Worker 5** (released 2026-12-30) |
 
 Known riders: Evan, and one friend who set up from the kit at 1.0.1 (will see
 the 1.1.2 update card in her Base Camp).

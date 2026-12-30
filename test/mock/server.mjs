@@ -5,6 +5,7 @@
 //
 // Test controls (not part of the real Worker):
 //   POST /__mock/reset   {env?, clock?}   empty KV + cache, fresh pings; env overrides the Worker settings, clock (ms) moves its clock
+//   POST /__mock/deploy  the worker.js now on disk, storage kept (like an update)
 //   PUT  /__mock/pings   [{t, lon, lat, ele?}]   positions Garmin/SPOT will report
 //   GET  /__mock/kv      everything in KV
 //   GET  /__mock/calls   outside calls the Worker made
@@ -65,6 +66,7 @@ async function control(req, res, path, body) {
     for (const k of Object.keys(env)) if (env[k] === null) delete env[k];
     return send(res, 200, { ok: true });
   }
+  if (path === "/__mock/deploy" && req.method === "POST") { worker = await fresh(); return send(res, 200, { ok: true }); }
   if (path === "/__mock/pings" && req.method === "PUT") { state.pings = JSON.parse(body); cache.clear(); return send(res, 200, { ok: true, count: state.pings.length }); }
   if (path === "/__mock/later" && req.method === "POST") { ahead += JSON.parse(body).seconds * 1000; return send(res, 200, { ok: true }); }
   if (path === "/__mock/kv") return send(res, 200, kv.dump());

@@ -18,7 +18,7 @@ const PAGES = [
   ["free-map-demo.html", "body"],
   ...(KIT ? [["setup.html", "body"]] : []), // kit only: redirects old setup links
 ];
-const GUIDE = ["index", "copy", "device", "map", "worker", "connect", "check", "first-ride", "optional", "recorded-tracks", "one-tap", "private-map", "planner-google", "everything", "updating", "change", "help"];
+const GUIDE = ["index", "copy", "device", "map", "worker", "connect", "check", "first-ride", "optional", "recorded-tracks", "one-tap", "private-map", "planner-google", "everything", "updating", "change", "help", ...(KIT ? ["by-hand"] : [])];
 
 for (const who of ["follower", "rider"]) {
   test.describe(who, () => {

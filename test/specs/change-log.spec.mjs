@@ -15,6 +15,8 @@ const release = (page, version, changes) => page.route(/raw\.githubusercontent\.
   const body = r.request().url().includes("version.json") ? version : changes;
   return body ? r.fulfill({ json: body, headers: CORS }) : r.fulfill({ status: 404, headers: CORS });
 });
+// The copy itself is at the newest version in changes.json (at a release, version.json is one ahead).
+const here = (page) => page.route(/github\.io\/.*\/site\/version\.json/, (r) => r.fulfill({ json: { version: old()[0].version, date: old()[0].date, notes: [] } }));
 const entry = (page, v) => page.locator("#log section").filter({ has: page.locator("h2", { hasText: v }) });
 
 test("no version is missing from changes.json", async ({ isMobile }) => {
@@ -27,6 +29,7 @@ test("no version is missing from changes.json", async ({ isMobile }) => {
 });
 
 test("every version, with a Worker update only where there was one", async ({ page }, info) => {
+  await here(page);
   await release(page, null, null); // a release from before the change log
   await page.goto(SITE + "change-log.html");
   await expect(page.locator("#log section")).toHaveCount(old().length);
@@ -38,6 +41,7 @@ test("every version, with a Worker update only where there was one", async ({ pa
 });
 
 test("a new release shows by itself, without what it carries over", async ({ page }) => {
+  await here(page);
   await release(page, next(), null);
   await page.goto(SITE + "change-log.html");
   const top = page.locator("#log section").first();
