@@ -180,9 +180,10 @@
           <li>In Cloudflare, open <a data-cf href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener"><b>your Worker</b></a> → <b>Settings</b> → <b>Runtime variables and secrets</b>. <button class="q" type="button" data-pop="p-vars" aria-label="More help: your Worker's settings">?</button></li>
           <li>Tap <b>Edit</b>, find <code>GITHUB_TOKEN</code>, and put the new key in its Value box.</li>
           <li>Tap <b>Deploy</b>.</li>
+          <li>Reload this page.</li>
         </ol>
         <div class="key-date" data-key="github"></div>
-        <p class="how-done"><b>It worked if:</b> <b class="look due">The reminder</b> in <a class="bc" href="../admin.html">Base Camp</a> is gone.</p>
+        <p class="how-done"><b>It worked if:</b> The date above is the new one, and any <b class="look due">reminder</b> in <a class="bc" href="../admin.html">Base Camp</a> is gone.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -196,10 +197,15 @@
           <li>Open <a data-gh="settings/secrets/actions" href="https://github.com/" target="_blank" rel="noopener"><b>your secrets</b></a> in your copy on GitHub. On a phone, scroll down. <button class="q" type="button" data-pop="p-copy" aria-label="More help: your copy on GitHub">?</button></li>
           <li>Tap the pencil beside <code>CLOUDFLARE_API_TOKEN</code>.</li>
           <li>Paste the new key into the box and save.</li>
+          <li>Now check the key. Open <a data-gh="actions/workflows/update-worker.yml" href="https://github.com/" target="_blank" rel="noopener"><b>Update Worker</b></a> on GitHub.</li>
+          <li>Tap <b>Run workflow</b>. A box opens. <button class="q" type="button" data-pop="p-check" aria-label="More help: where to tap">?</button></li>
+          <li>In the box, change <b>What to do</b> to <b>Only check, change nothing</b>.</li>
+          <li>Tap the green <b>Run workflow</b> at the bottom of the box.</li>
+          <li>Wait about a minute, then refresh the page.</li>
           <li>Optional: set the new end date below, and Ride Studio reminds you.</li>
         </ol>
         <div class="key-date" data-key="cloudflare"></div>
-        <p class="how-done"><b>It worked if:</b> You open <a data-gh="actions/workflows/update-worker.yml" href="https://github.com/" target="_blank" rel="noopener"><b>Update Worker</b></a>, run it with <b>What to do</b> set to <b>Only check, change nothing</b>, and get a green check mark.</p>
+        <p class="how-done"><b>It worked if:</b> The top line in the list, <b>Only check, change nothing</b>, has a green check mark.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -213,8 +219,9 @@
           <li>Tap <b>Edit</b>, find <code>ADMIN_PASSWORD</code>, and put your new password in its Value box.</li>
           <li>Tap <b>Deploy</b>.</li>
           <li>Open <a class="bc" href="../admin.html">Base Camp</a> → <b class="look text">Sign out</b> (at the bottom), then sign in with the new password.</li>
+          <li>Do the same on your other devices.</li>
         </ol>
-        <p class="how-done"><b>It worked if:</b> <a class="bc" href="../admin.html">Base Camp</a> opens with the new password. Do the same on your other devices.</p>
+        <p class="how-done"><b>It worked if:</b> <a class="bc" href="../admin.html">Base Camp</a> opens with the new password.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -321,8 +328,9 @@
           <li>Tap <b>+ Add Variable</b>. <b>Value</b> box: your MapShare name. <b>Variable name</b> box: paste this name. <span class="copyline"><code>MAPSHARE_ID</code><button class="copy" data-copy="MAPSHARE_ID">Copy</button></span><br>Already there? Tap <b>Edit</b> and change its value instead.</li>
           <li>Tap <b>Deploy</b>.</li>
           <li>Open <span class="preview-links"><b>settings.js</b></span> on GitHub. Put your MapShare name between the quotes after <code>mapshareId</code>. Then <b>Commit changes…</b> → <b>Commit changes</b>. <button class="q" type="button" data-pop="p-settings" aria-label="More help: settings.js">?</button></li>
+          <li>Open <a href="check.html"><b>Check my setup</b></a>, type your Base Camp password, and tap the blue button.</li>
         </ol>
-        <p class="how-done"><b>It worked if:</b> <a href="check.html"><b>Check my setup</b></a> says your MapShare answers.</p>
+        <p class="how-done"><b>It worked if:</b> It says your MapShare is <b>found</b>.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -340,8 +348,9 @@
           <li>If <code>MAPSHARE_ID</code> or <code>MAPSHARE_PASSWORD</code> is there, delete it. Then <b>Deploy</b>.</li>
           <li>Same Worker → <b>Settings</b> → <b>Trigger events</b> → <b>+ Add</b> → <b>Cron Triggers</b> → <b>Hourly</b> → <b>Add</b>. <button class="q" type="button" data-pop="p-cron" aria-label="More help: why every hour">?</button></li>
           <li>Open <span class="preview-links"><b>settings.js</b></span> on GitHub. Delete the name between the quotes after <code>mapshareId</code>, and leave the quotes. Then <b>Commit changes…</b> → <b>Commit changes</b>. <button class="q" type="button" data-pop="p-settings" aria-label="More help: settings.js">?</button></li>
+          <li>Open <a href="check.html"><b>Check my setup</b></a>, type your Base Camp password, and tap the blue button.</li>
         </ol>
-        <p class="how-done"><b>It worked if:</b> <a href="check.html"><b>Check my setup</b></a> says your SPOT answers.</p>
+        <p class="how-done"><b>It worked if:</b> It says <b>SPOT feed found</b>.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -410,8 +419,10 @@
           <li>Tick <b>Private</b>.</li>
           <li>Type the password for family and friends, then <span class="nb"><b class="look go">Save password</b>.</span></li>
           <li>Send them the password. Each person types it once. <button class="q" type="button" data-pop="p-private" aria-label="More help: MapShare and offline maps">?</button></li>
+          <li>Open your map in a private browser window.</li>
         </ol>
-        <p class="how-done"><b>It worked if:</b> Your map asks for the password in a private browser window. To make it public again, untick <b>Private</b>.</p>
+        <p class="how-done"><b>It worked if:</b> It asks for the password.</p>
+        <p>To make the map public again, untick <b>Private</b>.</p>
         <button class="ai" data-step="15">Ask an AI</button>
       </section>
     </article>
@@ -467,6 +478,7 @@
       <div id="p-noupdate" data-title="No Update button?"><ul><li><b class="look ok">✅ Up to date</b> means there's nothing to install.</li><li><b class="look">Couldn't check for an update</b>: check your signal and tap <span class="nb"><b class="look">Check again</b>.</span></li><li>It says to start it on GitHub: <a href="#update-by-hand">update by hand</a>, then <a href="#github-key">renew the GitHub key</a>.</li></ul></div>
       <div id="p-copy" data-title="Your repository on GitHub"><ol><li>Sign in to <a href="https://github.com" target="_blank" rel="noopener"><b>GitHub</b></a>.</li><li>Tap your picture, then <b>Your repositories</b>.</li><li>Tap <code>bikepacking-tracker</code>.</li></ol><p>If GitHub shows a 404 page, you're signed out or in the wrong account.</p></div>
       <div id="p-run" data-title="Starting it on GitHub"><ol><li>If GitHub asks you to enable workflows, say yes.</li><li>Tap <b>Run workflow</b>.<figure class="cf-shot"><img src="../img/github-run-update-worker.png" width="720" height="180" alt="The Update Worker page on GitHub, with the green Run workflow button circled in orange." loading="lazy"></figure></li><li>A box opens. Leave it on <b>main</b> and <b>Update the Worker</b>, and tap the <b>Run workflow</b> at the bottom of it.<figure class="cf-shot"><img src="../img/github-run-box-button.png" width="473" height="92" alt="The bottom of the box, with its green Run workflow button circled in orange." loading="lazy"></figure></li><li>Refresh the page until you see the green check mark.</li></ol><p><b>Red cross?</b> Tap it. It says what went wrong, and nothing was changed.</p></div>
+      <div id="p-check" data-title="Where to tap"><p>First the <b>Run workflow</b> at the top of the page:</p><figure class="cf-shot"><img src="../img/github-run-update-worker.png" width="720" height="180" alt="The Update Worker page on GitHub, with the green Run workflow button circled in orange." loading="lazy"></figure><p>Then the one at the bottom of the box, once <b>What to do</b> says <b>Only check, change nothing</b>:</p><figure class="cf-shot"><img src="../img/github-run-box-button.png" width="473" height="92" alt="The bottom of the box, with its green Run workflow button circled in orange." loading="lazy"></figure><p><b>Red cross?</b> Tap it. It says what's wrong with the key.</p></div>
       <div id="k-run" data-title="Starting it on GitHub"><ol><li>If GitHub asks you to enable workflows, say yes.</li><li>Tap <b>Run workflow</b>.<figure class="cf-shot"><img src="../img/github-run-update.png" width="720" height="180" alt="The Get Ride Studio updates page on GitHub, with the green Run workflow button circled in orange." loading="lazy"></figure></li><li>A box opens. Leave it on <b>main</b> and tap the <b>Run workflow</b> inside it.<figure class="cf-shot"><img src="../img/github-run-box.png" width="473" height="250" alt="The box, with its own green Run workflow button circled in orange." loading="lazy"></figure></li><li>Refresh the page until you see the green check mark.</li></ol><p><b>Red cross?</b> Tap it. It says what went wrong, and nothing was changed.</p></div>
       <div id="p-code" data-title="Copying the new code"><ol><li>The copy button is above the code, on the right: two small squares.</li><li>No button? <a class="bc" href="../admin.html">Base Camp</a> has a <b>Copy the new Worker code</b> button too, on its update card. It's the same code.</li></ol></div>
       <div id="p-paste" data-title="Pasting the code"><ol><li>Click once inside the code.</li><li>Select everything: <b>Ctrl+A</b>, or <b>⌘A</b> on a Mac.</li><li>Paste: <b>Ctrl+V</b>, or <b>⌘V</b>.</li><li>Click <b>Deploy</b>, top right.</li></ol><p>Your rides and settings aren't in this code, so they stay.</p></div>
@@ -501,7 +513,7 @@ mapshareId: "YourName",</pre><p>Change only <code>mapshareId</code>. It makes th
 <script src="../js/guide.js?v=202612310800"></script>
 <script src="../js/setup.js?v=202612310800"></script>
 <script src="../js/key-dates.js?v=202612311100"></script>
-<script src="../js/how-to.js?v=202612311100"></script>
+<script src="../js/how-to.js?v=202612311800"></script>
 <script src="../js/feedback.js?v=202612200946"></script>
 <script src="../js/app.js?v=202612311100"></script>
 <script src="../js/feedback-button.js?v=202612302300"></script>
