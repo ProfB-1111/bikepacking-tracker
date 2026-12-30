@@ -23,6 +23,8 @@ test("every job and link in the list exists, every ? opens its own text and fits
   await page.goto(URL_);
   const ids = await page.locator("#how-list a[href^='#']").evaluateAll((l) => l.map((a) => a.hash.slice(1)));
   expect(ids.sort()).toEqual((await page.locator(".how").evaluateAll((l) => l.map((a) => a.id))).sort());
+  const all = await page.locator("#how-list a").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
+  expect(new Set(all).size).toBe(all.length);
   const inside = await page.evaluate(() => [...document.querySelectorAll("main a[href^='#']")].map((a) => a.hash.slice(1)).filter((id) => id && !document.getElementById(id)));
   expect(inside).toEqual([]);
   for (const id of ids) {
