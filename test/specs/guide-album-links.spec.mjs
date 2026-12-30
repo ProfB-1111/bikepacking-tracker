@@ -1,13 +1,17 @@
 // Base Camp links to the photo album guide: Tools and settings, and the ? on Photo folder.
-import { test, expect, SITE } from "../lib/site.mjs";
+import { test, expect, SITE, REPO } from "../lib/site.mjs";
+import fs from "node:fs";
+import path from "node:path";
 import { seedRide } from "../lib/seed.mjs";
+// With the How to page, Tools and settings links there instead (how-to.spec.mjs).
+const HOW_TO = fs.existsSync(path.join(REPO, "site/guide/how-to.html"));
 test.use({ who: "rider" });
 test("Base Camp links to the photo album guide", async ({ page }, info) => {
   const ride = await seedRide();
   await page.goto(SITE + "admin.html");
   const tool = page.locator('.tool-list a[href="guide/album.html"]');
-  await expect(tool).toHaveCount(1);
-  await expect(tool).toContainText("Set up a photo album");
+  await expect(tool).toHaveCount(HOW_TO ? 0 : 1);
+  if (!HOW_TO) await expect(tool).toContainText("Set up a photo album");
   await page.goto(SITE + `admin.html#ride=${ride.id}`);
   const lbl = page.locator('label[for="f-photos"]');
   await expect(lbl).toBeVisible();

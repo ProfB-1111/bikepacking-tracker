@@ -180,11 +180,7 @@
     const when = info.tokenExpires ? new Date(info.tokenExpires).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
     const el = $("token-note");
     el.innerHTML = `<b>${dead ? "The GitHub token for “Build maps now” has stopped working" : `The GitHub token for “Build maps now” expires ${when} (in ${left} day${left === 1 ? "" : "s"})`}.</b>
-      ${dead ? "Until it's renewed, the planner's button sends you to GitHub instead (maps are still built once a day)." : "Renew it now and nothing changes for you:"}
-      <ol>
-        <li>On GitHub: <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a> → <b>Ride tracker map builds</b> → <b>Regenerate token</b> (pick a new expiration, up to a year) → copy it.</li>
-        <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>: your Worker → <b>Settings</b> → <b>Runtime variables and secrets</b> → <code>GITHUB_TOKEN</code> → <b>Edit</b> → paste → <b>Deploy</b>.</li>
-      </ol>`;
+      ${dead ? "Until it's renewed, the planner's button sends you to GitHub instead (maps are still built once a day)." : "Renew it now and nothing changes for you."} <a href="guide/how-to.html#github-key">How to renew it</a>.`;
     el.hidden = false;
   }
 
@@ -268,7 +264,7 @@
     if (turn !== wuTurn) return;
     if (run.status === "off" || run.tokenProblem) {
       wuWait = null;
-      return wuShow({ msg: run.tokenProblem ? "The GitHub token has stopped working, so start it on GitHub: tap <b>Run workflow</b>." : "To start it: open it on GitHub, then tap <b>Run workflow</b>." });
+      return wuShow({ msg: run.tokenProblem ? "The GitHub token has stopped working. <a href=\"guide/how-to.html#update-by-hand\">How to update by hand</a>, and <a href=\"guide/how-to.html#github-key\">how to renew the key</a>." : "To start it: open it on GitHub, then tap <b>Run workflow</b>." });
     }
     const starting = wuWait && (run.id || 0) === wuWait.after;
     if (starting || !["none", "completed"].includes(run.status)) {
@@ -300,7 +296,7 @@
       const { after } = await api("POST", "/admin/update-worker", { what });
       wuWait = { after, since: Date.now(), undo: what === "undo" };
     } catch (e) {
-      if (e.status !== 409) return wuShow({ msg: `❌ It didn't start: ${e.message.replace(/[<>&]/g, "").replace(/\.$/, "")}. You can start it on GitHub instead.`, again: true });
+      if (e.status !== 409) return wuShow({ msg: `❌ It didn't start: ${e.message.replace(/[<>&]/g, "").replace(/\.$/, "")}. <a href="guide/how-to.html#update-by-hand">How to update by hand</a>.`, again: true });
     }
     checkWorkerRun();
   }
