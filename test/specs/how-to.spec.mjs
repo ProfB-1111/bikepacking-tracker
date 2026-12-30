@@ -56,6 +56,8 @@ test.describe("Base Camp", () => {
     await page.goto(`${SITE}admin.html`);
     const first = page.locator(".tool-list").first().locator("a").first();
     await expect(first).toContainText("How to");
+    await expect(page.locator('[aria-label="Tools"] [data-mapshare-link]')).toHaveCount(0);
+    await expect(page.locator('[aria-label="Your accounts"] a')).toContainText(["Garmin MapShare", "Cloudflare", "GitHub", "Google Cloud"]);
     await first.click();
     await expect(page.locator("#how-list")).toBeVisible();
   });
