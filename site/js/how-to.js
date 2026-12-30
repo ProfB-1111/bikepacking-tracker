@@ -12,14 +12,31 @@
   const pop = $("how-pop"), body = $("how-pop-body"), store = $("how-pops");
   const title = document.title;
 
-  function show() {
+  // Each page keeps its place: the list whenever you come back to it, a job
+  // when you come back with the Back button. A job you tap opens at its top.
+  history.scrollRestoration = "manual";
+  const here = () => jobs.find((j) => j.id === location.hash.slice(1))?.id || "";
+  let places = {}, open = here(), tapped = false;
+  try { places = JSON.parse(sessionStorage.getItem("howto.places")) || {}; } catch (e) { /* private window */ }
+  const keep = () => { places[open] = scrollY; try { sessionStorage.setItem("howto.places", JSON.stringify(places)); } catch (e) { /* private window */ } };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a && a.hash !== location.hash) { keep(); tapped = true; }
+  }, true);
+  addEventListener("popstate", () => { if (!tapped) keep(); });
+  addEventListener("pagehide", keep);
+
+  function show(e) {
     if (pop.open) pop.close();
     const job = jobs.find((j) => j.id === location.hash.slice(1));
+    const back = e ? !job || !tapped : performance.getEntriesByType("navigation")[0]?.type !== "navigate"; // e: moved within the page
+    open = job?.id || "";
+    tapped = false;
     list.hidden = !!job;
     jobs.forEach((j) => (j.hidden = j !== job));
     keyDate(job?.querySelector(".key-date"));
     document.title = job ? `${job.querySelector("h1").textContent.trim()} · Ride Studio` : title;
-    scrollTo(0, 0);
+    scrollTo(0, back ? places[open] || 0 : 0);
   }
   // ---------- the ? pop-ups ----------
   // The explanation itself is moved in and out, so setup.js's links into the

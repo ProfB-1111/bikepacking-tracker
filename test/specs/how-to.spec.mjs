@@ -79,6 +79,8 @@ test.describe("Base Camp", () => {
 
 test("buttons in the steps look like Base Camp's, and are only pictures", async ({ page }) => {
   const css = (l, k) => l.evaluate((e, k) => getComputedStyle(e)[k], k);
+  await page.goto(`${URL_}#photos`);
+  await expect(page.locator('#photos .look[data-tab="album"] svg')).toHaveCount(1);
   await page.goto(`${URL_}#update`);
   const go = page.locator("#update .look.go");
   const blue = await css(go, "backgroundColor"), green = await css(page.locator("#update .look.ok"), "color");
@@ -88,4 +90,42 @@ test("buttons in the steps look like Base Camp's, and are only pictures", async 
   await page.goto(`${SITE}admin.html`);
   const real = await page.evaluate(() => { const b = document.querySelector("button.primary"), p = document.createElement("p"); p.className = "wu-state hint ok"; document.body.append(p); return [getComputedStyle(b).backgroundColor, getComputedStyle(p).color]; });
   expect([blue, green]).toEqual(real);
+});
+
+test("keeps your place: back to the list, a pop-up, the Guide menu, a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto(URL_);
+  const y = () => page.evaluate(() => Math.round(scrollY));
+  const to = async (n) => { await page.evaluate((v) => scrollTo(0, v), n); await page.waitForTimeout(100); return y(); };
+  const link = page.locator('#how-list a[href="#password"]');
+  await link.scrollIntoViewIfNeeded();
+  const list = await to(await y() + 60);
+  expect(list).toBeGreaterThan(100);
+  await link.click();
+  await expect.poll(y).toBe(0);
+  await to(200); // the job's own place isn't the list's
+  await page.goBack();
+  await expect.poll(y).toBe(list);
+  await link.click();
+  await expect.poll(y).toBe(0);
+  await page.locator("#password .g-crumb a").click();
+  await expect.poll(y).toBe(list);
+  await page.reload();
+  await expect.poll(y).toBe(list);
+  await link.click();
+  const q = page.locator("#password button.q").first();
+  await q.scrollIntoViewIfNeeded();
+  const job = await to(150);
+  await q.click();
+  await page.locator("#how-pop-x").click();
+  expect(await y()).toBe(job);
+  await page.goBack();
+  await page.goForward();
+  await expect.poll(y).toBe(job);
+  const menu = page.locator(".g-menu-btn, #g-menu-btn, .g-side summary, summary").filter({ hasText: "Guide menu" });
+  await menu.click();
+  await page.waitForTimeout(300);
+  await menu.click();
+  await page.waitForTimeout(300);
+  expect(await y()).toBe(job);
 });
