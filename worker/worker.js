@@ -39,6 +39,7 @@
  * Admin (Authorization: Bearer <ADMIN_PASSWORD>):
  *   GET    /admin/check
  *   GET    /admin/friends     friends' map links for the Map tab;  PUT /admin/friends  [{ name, url }]
+ *   GET    /admin/key-dates   when the rider's keys run out;  PUT /admin/key-dates  {key: "cloudflare"|"garmin", date: "2027-12-30" | ""}
  *   GET    /admin/workshop[?meta=1]   the Route workshop's saved files and POIs (or when/where they were saved)
  *   PUT    /admin/workshop?device=&files=&pois=   save them (replaces the saved copy)
  *   POST   /admin/build-maps                  start the "Offline map" GitHub workflow now (needs the optional
@@ -234,6 +235,20 @@ async function handleAdmin(request, env, url, p) {
       await env.RIDES.put("friends", JSON.stringify(clean));
       return json(clean);
     }
+  }
+  // When the rider's keys run out, for the reminders. Only the dates: the keys
+  // themselves never come here.
+  if (p[0] === "key-dates" && p.length === 1) {
+    const dates = JSON.parse((await env.RIDES.get("key-dates")) || "{}");
+    if (m === "PUT") {
+      const { key, date } = (await readJson(request)) || {};
+      if (!["cloudflare", "garmin"].includes(key)) throw httpError(400, "Unknown key");
+      const ok = /^20\d\d-\d\d-\d\d$/.test(date || "") && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
+      if (date !== "" && !ok) throw httpError(400, "That isn't a date");
+      if (date) dates[key] = date; else delete dates[key];
+      await env.RIDES.put("key-dates", JSON.stringify(dates));
+    } else if (m !== "GET") throw httpError(405, "GET or PUT");
+    return json(dates, 200, { "Cache-Control": "no-store" });
   }
   if (p[0] !== "rides") throw httpError(404, "Not found");
 

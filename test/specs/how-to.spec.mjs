@@ -76,3 +76,16 @@ test.describe("Base Camp", () => {
     await expect(page.getByRole("heading", { name: "Edit rides" })).toBeVisible();
   });
 });
+
+test("buttons in the steps look like Base Camp's, and are only pictures", async ({ page }) => {
+  const css = (l, k) => l.evaluate((e, k) => getComputedStyle(e)[k], k);
+  await page.goto(`${URL_}#update`);
+  const go = page.locator("#update .look.go");
+  const blue = await css(go, "backgroundColor"), green = await css(page.locator("#update .look.ok"), "color");
+  await go.click();
+  await expect(page.locator("#toast")).toHaveText("This one only shows what to look for.");
+  expect(page.url()).toContain("#update");
+  await page.goto(`${SITE}admin.html`);
+  const real = await page.evaluate(() => { const b = document.querySelector("button.primary"), p = document.createElement("p"); p.className = "wu-state hint ok"; document.body.append(p); return [getComputedStyle(b).backgroundColor, getComputedStyle(p).color]; });
+  expect([blue, green]).toEqual(real);
+});

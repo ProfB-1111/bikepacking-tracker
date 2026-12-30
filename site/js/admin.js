@@ -176,24 +176,24 @@
   });
 
 
-  // ---------- GitHub token for the planner's "Build maps now" ----------
-  // The Worker reports when its GITHUB_TOKEN secret expires (GitHub sends the
-  // date with every answer). 30 days before, and once it stops working, the
-  // ride list shows how to renew it. No token set up: nothing shown.
-  let tokenChecked = false;
-  async function checkMapToken() {
-    if (tokenChecked) return;
-    tokenChecked = true;
-    let info;
-    try { info = await api("GET", "/admin/build-maps", undefined, { repo: "ProfB-1111/bikepacking-tracker" }); } catch (e) { return; }
-    const left = info.tokenExpires ? Math.ceil((Date.parse(info.tokenExpires) - Date.now()) / 86400000) : null;
-    const dead = !!info.tokenProblem || (left != null && left <= 0);
-    if (!dead && (left == null || left > 30)) return;
-    const when = info.tokenExpires ? new Date(info.tokenExpires).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  // ---------- keys that run out soon (js/key-dates.js) ----------
+  // A note at the top 30 days before, and again 5 days before. GitHub's date
+  // comes from GitHub; the others are typed on How to. No dates: nothing shown.
+  let keysChecked = false;
+  async function checkKeys() {
+    if (keysChecked) return;
+    keysChecked = true;
+    const info = await KeyDates.load({ api: state.api, pw: state.pw, repo: "ProfB-1111/bikepacking-tracker" });
     const el = $("token-note");
-    el.innerHTML = `<b>${dead ? "The GitHub token for “Build maps now” has stopped working" : `The GitHub token for “Build maps now” expires ${when} (in ${left} day${left === 1 ? "" : "s"})`}.</b>
-      ${dead ? "Until it's renewed, the planner's button sends you to GitHub instead (maps are still built once a day)." : "Renew it now and nothing changes for you."} <a href="guide/how-to.html#github-key">How to renew it</a>.`;
-    el.hidden = false;
+    const draw = () => {
+      const items = KeyDates.due(info);
+      el.hidden = !items.length;
+      el.innerHTML = items.map((x, i) => `<div class="key-due"><b>${x.text}.</b>
+        ${x.key === "github" && x.left < 0 ? "Until it's renewed, updates and the planner's Build maps now start on GitHub instead." : x.canHide ? "Renew it any time before then." : ""}
+        <p><a href="${x.link}">How to renew it</a>${x.canHide ? `<button type="button" class="back" data-hide="${i}">Remind me 5 days before</button>` : ""}</p></div>`).join("");
+      el.querySelectorAll("[data-hide]").forEach((b) => b.addEventListener("click", () => { KeyDates.hide(items[b.dataset.hide]); draw(); }));
+    };
+    draw();
   }
 
   // ---------- Update (Tools and settings) ----------
@@ -212,6 +212,7 @@
     $("wu-state").textContent = line;
     $("wu-state").hidden = !line;
     $("wu-state").classList.toggle("ok", ok);
+    $("wu-state").classList.toggle("ready", line === "An update is ready");
     $("wu-msg").innerHTML = msg;
     $("wu-msg").hidden = !msg;
     $("wu-go").hidden = !go;
@@ -321,7 +322,7 @@
   // ---------- ride list ----------
   async function openList() {
     show("list");
-    checkMapToken();
+    checkKeys();
     checkWorkerRun();
     location.hash = "";
     try {
