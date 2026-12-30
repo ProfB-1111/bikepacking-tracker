@@ -109,6 +109,7 @@ test.describe("signed in", () => {
       const pop = row.locator(".qa-pop");
       await expect(pop).toBeVisible();
       await expect(pop).toContainText("30 and 5 days before");
+      await expect(pop).toContainText(row === cf ? "one-tap updates" : "Build maps now");
       // All of it shows: not cut off by the list or the screen.
       expect(await pop.evaluate((p) => { const r = p.getBoundingClientRect(); const at = (x, y) => p.contains(document.elementFromPoint(x, y)); p.scrollIntoView({ block: "center" }); const q = p.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && at(q.left + 4, q.top + 12) && at(q.right - 6, q.bottom - 12) && r.width > 100; })).toBe(true);
       await page.keyboard.press("Escape");
