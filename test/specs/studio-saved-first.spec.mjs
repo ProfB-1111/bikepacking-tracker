@@ -145,8 +145,25 @@ test("a newer Ride Studio: the saved page opens, says so, and a tap loads it", a
   await page.locator("#studio-new").click({ timeout: 20_000 });
   await expect(page.locator('script[src*="studio-home.js?v=999"]')).toHaveCount(1);
   await expect(net(page)).toContainText("Online");
-  await page.waitForTimeout(6000);
-  await expect(page.locator("#studio-new")).toHaveCount(0);
+  await expect(page.locator("#studio-new")).toHaveText("✅ Ride Studio is up to date");
+  await expect(page.locator("#studio-new")).toHaveCount(0, { timeout: 14_000 });
+  await page.reload();
+  await expect(net(page)).toContainText("Online");
+  await page.waitForTimeout(500);
+  await expect(page.locator("#studio-new")).toHaveCount(0); // said once
+});
+
+test("an update that didn't load says so; one not tapped is confirmed on the next open", async ({ page }) => {
+  await seedRide({ kind: "live" });
+  await openOnce(page);
+  // Tapped, but the same page came back.
+  await page.evaluate(() => sessionStorage.setItem("studio.update-tapped", "1"));
+  await page.reload();
+  await expect(page.locator("#studio-new")).toHaveText("The update couldn't load. Tap here to try again.");
+  // Another version ran here last time.
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.setItem("studio.files", "older"); });
+  await page.goto(STUDIO);
+  await expect(page.locator("#studio-new")).toHaveText("✅ Ride Studio is up to date");
 });
 
 test("a link to another ride never shows the saved one first", async ({ page }) => {
