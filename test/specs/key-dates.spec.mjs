@@ -14,7 +14,7 @@ const oldWorker = (page) => page.route(/\/admin\/key-dates/, (r) => r.request().
 const github = (page, when) => page.route(/\/admin\/build-maps/, (r) => r.request().method() === "OPTIONS" ? r.fallback() : r.fulfill({ json: when, headers: { "Access-Control-Allow-Origin": "*" } }));
 
 test("the Worker keeps dates only, and refuses anything else", async () => {
-  expect(await mock.admin("GET", "/admin/key-dates")).toEqual({});
+  await expect.poll(() => mock.admin("GET", "/admin/key-dates")).toEqual({});
   expect(await setDate("garmin", "2027-03-01")).toEqual({ garmin: "2027-03-01" });
   expect(await setDate("cloudflare", "2027-04-01")).toEqual({ garmin: "2027-03-01", cloudflare: "2027-04-01" });
   for (const [k, d] of [["garmin", "a-secret-key"], ["garmin", "2027-02-31"], ["password", "2027-02-01"], ["garmin", undefined]]) {
@@ -46,7 +46,7 @@ test.describe("signed in", () => {
     await box.getByRole("button", { name: "Change the date" }).click();
     await box.getByRole("button", { name: "Remove the reminder" }).click();
     await expect(box.locator("form")).toBeVisible();
-    expect(await mock.admin("GET", "/admin/key-dates")).toEqual({});
+    await expect.poll(() => mock.admin("GET", "/admin/key-dates")).toEqual({});
   });
 
   test("How to: GitHub's date comes from GitHub, with no box", async ({ page }) => {
@@ -94,6 +94,31 @@ test.describe("signed in", () => {
     await expect(page.locator("#token-note .key-due")).toHaveText([/Your Cloudflare key ran out on/, /Your GitHub key runs out in 10 days/]);
   });
 
+  test("Your accounts: the dates under Cloudflare and GitHub, with a ?", async ({ page }) => {
+    await github(page, { tokenExpires: "2027-12-15T00:00:00Z" });
+    await page.goto(`${SITE}admin.html`);
+    const cf = page.locator('.acct-key[data-key="cloudflare"]'), gh = page.locator('.acct-key[data-key="github"]');
+    await expect(cf.locator("a").first()).toHaveAttribute("href", "guide/how-to.html#cloudflare-key");
+    await expect(cf).toContainText("Add your key's end date");
+    await expect(gh).toContainText("Key runs out Dec 1");
+    await setDate("cloudflare", await inDays(page, 200));
+    await page.reload();
+    await expect(cf.locator(".acct-date")).toHaveText(/^Key runs out \w+ \d+, \d{4}$/);
+    for (const row of [cf, gh]) {
+      await row.locator(".qa-btn").click();
+      const pop = row.locator(".qa-pop");
+      await expect(pop).toBeVisible();
+      await expect(pop).toContainText("30 and 5 days before");
+      // All of it shows: not cut off by the list or the screen.
+      expect(await pop.evaluate((p) => { const r = p.getBoundingClientRect(); const at = (x, y) => p.contains(document.elementFromPoint(x, y)); p.scrollIntoView({ block: "center" }); const q = p.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && at(q.left + 4, q.top + 12) && at(q.right - 6, q.bottom - 12) && r.width > 100; })).toBe(true);
+      await page.keyboard.press("Escape");
+      await page.mouse.move(0, 0);
+    }
+    await cf.locator(".qa-btn").click();
+    await cf.locator(".qa-pop a").click();
+    await expect(page).toHaveURL(/how-to\.html#cloudflare-key$/);
+  });
+
   test("a Worker without key dates: pages as before, GitHub still reminds", async ({ page }) => {
     await seedRide();
     await oldWorker(page);
@@ -103,6 +128,8 @@ test.describe("signed in", () => {
     await github(page, { tokenExpires: new Date((await page.evaluate(() => Date.now())) + 10 * DAY).toISOString() });
     await page.goto(`${SITE}admin.html`);
     await expect(page.locator("#token-note .key-due")).toHaveText([/GitHub key runs out in 10 days/]);
+    await expect(page.locator('.acct-key[data-key="cloudflare"]')).toBeEmpty();
+    await expect(page.locator('.acct-key[data-key="github"] .acct-date')).toHaveClass(/soon/);
     await page.goto(`${SITE}studio.html`);
     await expect(page.locator("#needs a")).toHaveCount(1);
   });
