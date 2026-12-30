@@ -161,6 +161,17 @@
       net.offline = wasOff; // a weather hiccup alone doesn't make the page offline
     }
   }
+  // Tapping the weather opens that spot's full forecast on Yr (Open-Meteo has no
+  // page to read). Yr opens on a day by its place in the list: 0 is today there.
+  const yrLink = (p, days = 0) => `data-yr="https://www.yr.no/en/forecast/hourly-table/${p.lat.toFixed(3)},${p.lon.toFixed(3)}?i=${Math.min(8, Math.max(0, days))}"`;
+  const hasSignal = () => navigator.onLine && !net.offline;
+  // Only links while there's signal; without it a tap does what the card does.
+  function markYr() {
+    const on = hasSignal();
+    document.querySelectorAll("#cards [data-yr]").forEach((el) => {
+      if (on) { el.setAttribute("role", "link"); el.tabIndex = 0; el.title = "Full forecast on Yr"; } else ["role", "tabindex", "title"].forEach((n) => el.removeAttribute(n));
+    });
+  }
   const hourIdx = (w, key, hh) => (w?.hourly?.time || []).indexOf(`${key}T${String(hh).padStart(2, "0")}:00`);
 
   // ---------- drawings ----------
@@ -620,6 +631,7 @@
   function setNet() {
     const el = $("net");
     el.hidden = false;
+    markYr();
     const at = net.savedAt ? `${clock(net.savedAt, Intl.DateTimeFormat().resolvedOptions().timeZone)}${Date.now() - net.savedAt > 20 * 3600e3 ? ` ${new Date(net.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "";
     if (net.savedOnly) {
       el.className = "net wait";
@@ -808,11 +820,12 @@
       if (savedOnly && el.dataset.at >= wxSavedAt.t) return; // that one, or a newer one, is showing
       el.innerHTML = html;
       el.dataset.at = wxSavedAt.t || Date.now();
+      markYr();
     };
     const noWx = (id) => put(id, `<div class="wx-row"><span class="wx-ic">🌡️</span><div><b>No forecast saved</b><small>Needs signal; open Ride Studio with signal to keep one</small></div></div>`);
     if (ride.status === "live") {
       const here = weatherPlace();
-      const say = (icon, title, small) => put("wx-today", `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>`);
+      const say = (icon, title, small) => put("wx-today", `<div class="wx-row"${here ? ` ${yrLink(here)}` : ""}><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>`);
       if (here) {
         const w = (await weather([here], { current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min", forecast_days: "1" }, "wx-today", force, savedOnly))?.[0];
         if (w?.current) {
@@ -849,8 +862,9 @@
     const am = at(wa, 8), pm = at(wb, 15);
     const wtxt = (h) => (h.ws < 5 ? "calm" : `${from(h.wd)} ${wind(h.ws)}`);
     const where2 = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}`;
-    put(id, `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
-      + (am && pm ? `<div class="wx-ends"><div><span>Morning, ${where2(m0)}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div><span>Afternoon, ${where2(m1)}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : ""));
+    const yr = (p, w) => yrLink(p, keyDiff(key, Geo.dateKey(Date.now(), w.timezone || S.tz)));
+    put(id, `<div class="wx-row" ${yr(a, wa)}><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
+      + (am && pm ? `<div class="wx-ends"><div ${yr(a, wa)}><span>Morning, ${where2(m0)}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div ${yr(b, wb)}><span>Afternoon, ${where2(m1)}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : ""));
   }
 
   // ---------- your thoughts on the day (signed in on this phone) ----------
@@ -998,6 +1012,21 @@
   }
   // Capture phase: the circle sits inside a card that's a link.
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-wx")) { e.preventDefault(); e.stopPropagation(); refreshWeather(); } }, true);
+
+  // The rest of the weather box (not its circle or "?"): the full forecast on Yr, while there's signal.
+  // Inside a card that's a link too, so also in the capture phase.
+  const toYr = (e) => {
+    if ((e.type === "keydown" && e.key !== "Enter") || !e.target.closest || e.target.closest("#btn-wx, .qa-wrap") || !hasSignal()) return;
+    const el = e.target.closest("[data-yr]") || e.target.closest(".wx")?.querySelector("[data-yr]");
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.open(el.dataset.yr, "_blank", "noopener");
+  };
+  document.addEventListener("click", toYr, true);
+  document.addEventListener("keydown", toYr, true);
+  window.addEventListener("online", markYr);
+  window.addEventListener("offline", markYr);
 
   // ---------- today's square: rest day or riding day ----------
   let restDlg = null;
