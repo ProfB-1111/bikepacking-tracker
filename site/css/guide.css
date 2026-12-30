@@ -107,3 +107,11 @@ button.q:hover { background: var(--blue); color: #fff; }
 .key-row button.primary { margin: 0; }
 .key-row input { min-height: 44px; }
 .key-row button { min-height: 44px; }
+/* The Workshop jobs: a route once, and twice */
+.ws-once { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 460px; margin: 12px 0 16px; }
+.ws-once svg { display: block; width: 100%; height: auto; }
+.ws-once b { display: block; margin-top: 6px; font-size: 1.15rem; }
+.ws-once .yes { color: #2a8a4a; } .ws-once .no { color: #c8473a; }
+.ws-once small { display: block; color: var(--muted); line-height: 1.35; }
+@media (prefers-color-scheme: dark) { .ws-once .yes { color: #4caf6a; } .ws-once .no { color: #e0675a; } }
+.ws-signs > li { padding-left: 0; } .ws-signs > li::before { content: none; } /* a list to look things up in, not steps */

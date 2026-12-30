@@ -23,3 +23,8 @@
 .look.tab svg { width: 1.2em; height: 1.2em; margin-right: 5px; vertical-align: -0.25em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .nb { white-space: nowrap; } /* keeps the comma or full stop beside it */
 a.look:hover, a.look:focus-visible { filter: brightness(1.25); }
+/* The Workshop's buttons (css/routes.css) */
+.look.ws { background: #1e4fb4; border-color: #1e4fb4; color: #fff; }
+.look.ws-cut { border-color: var(--bc-bad); color: #ffb4ab; }
+.look.ws-poi { border-color: #ffd400; }
+.look.ws-save { background: #ffd400; border-color: #ffd400; color: #1a1a00; }

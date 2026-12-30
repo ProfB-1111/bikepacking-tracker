@@ -29,6 +29,29 @@
         <li><a href="#update-by-hand"><b>Update by hand</b><small>If the one tap didn't work</small></a></li>
         <li><a href="#undo"><b>Undo the last update</b><small>Go back to the version before it</small></a></li>
       </ul>
+      <h2 id="ws-list">Workshop: routes for the At a glance cards</h2>
+      <ul class="how-jobs">
+        <li><a href="#ws-ready"><b>Get a route ready for the At a glance cards</b><small>Start here. From a file to working cards</small></a></li>
+        <li><a href="#ws-wrong"><b>The At a glance cards look wrong</b><small>Too many miles, no climb, wrong start</small></a></li>
+        <li><a href="#ws-start"><b>Set where the ride starts</b><small>For a loop, or a route in several files</small></a></li>
+        <li><a href="#ws-change"><b>Change a route that's already on the map</b><small>Edits don't show until you send them again</small></a></li>
+      </ul>
+      <h2>Workshop: fix a route</h2>
+      <ul class="how-jobs">
+        <li><a href="#ws-overlap"><b>Remove a stretch that's in two files</b><small>So its miles count once</small></a></li>
+        <li><a href="#ws-cut"><b>Delete part of a route</b></a></li>
+        <li><a href="#ws-join"><b>Join files into one line</b></a></li>
+        <li><a href="#ws-split"><b>Split a route into days or pieces</b></a></li>
+        <li><a href="#ws-reverse"><b>Turn a route around</b></a></li>
+        <li><a href="#ws-ele"><b>Add elevation to a route</b></a></li>
+      </ul>
+      <h2>Workshop: more</h2>
+      <ul class="how-jobs">
+        <li><a href="#ws-alt"><b>Add an alternate route</b><small>A side option that doesn't count in the miles</small></a></li>
+        <li><a href="#ws-poi"><b>Add water, food and camp stops</b></a></li>
+        <li><a href="#ws-garmin"><b>Put a route on your Garmin</b></a></li>
+        <li><a href="#ws-device"><b>Move your Workshop to another device</b></a></li>
+      </ul>
       <h2>Photos and finished rides</h2>
       <ul class="how-jobs">
         <li><a href="#photos"><b>Change a ride's photo folder</b><small>Each ride has its own Google Drive folder</small></a></li>
@@ -105,6 +128,243 @@
           <li>Wait about a minute.</li>
         </ol>
         <p class="how-done"><b>It worked if:</b> It says <b>Undone</b>, with the time. Your rides and photos are untouched.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-ready" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Get a route ready for the At a glance cards</h1>
+      <section class="step">
+        <p><b>What the cards need:</b></p>
+        <ul>
+          <li>The whole ride, <b>once</b>. No stretch in two files.</li>
+          <li>Going the way you'll ride it.</li>
+          <li>Elevation in the file.</li>
+          <li>Sent to the map as a <b>main route</b>.</li>
+          <li>A <b>daily plan</b> for the ride.</li>
+        </ul>
+        <div class="ws-once"><div><svg viewBox="0 0 160 94" role="img" aria-label="The whole route, once"><rect width="160" height="94" rx="8" fill="#dfe6d8"/><path d="M14 74C34 40 52 70 72 48S108 58 146 20" fill="none" stroke="#1e4fb4" stroke-width="4"/><circle cx="14" cy="74" r="6" fill="#22b24c" stroke="#fff" stroke-width="2"/><path d="M146 20V4h12v8h-12" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/></svg><b class="yes">69 mi</b><small>The whole route, once</small></div><div><svg viewBox="0 0 160 94" role="img" aria-label="The whole route and its day files: counted twice"><rect width="160" height="94" rx="8" fill="#dfe6d8"/><path d="M14 74C34 40 52 70 72 48S108 58 146 20" fill="none" stroke="#1e4fb4" stroke-width="4"/><g transform="translate(3 7)" fill="none" stroke-width="4"><path d="M14 74C34 40 52 70 72 48" stroke="#e6194b"/><path d="M72 48S108 58 146 20" stroke="#ff9f00"/></g><circle cx="14" cy="74" r="6" fill="#22b24c" stroke="#fff" stroke-width="2"/><path d="M146 20V4h12v8h-12" fill="#fff" stroke="#1c1c1c" stroke-width="1.6"/></svg><b class="no">138 mi</b><small>The whole route and its day files: counted twice</small></div></div>
+        <ol class="how-steps">
+          <li>Open the <a href="../routes.html">Workshop</a>. Under <b>Ride</b>, pick the ride. <button class="q" type="button" data-pop="w-ride" aria-label="More help: no ride yet">?</button></li>
+          <li>Tap <b class="look ws">Add GPX / KML files</b> and pick your route: one file for the whole ride, or one file per day. Not both. <button class="q" type="button" data-pop="w-files" aria-label="More help: which files">?</button></li>
+          <li>Scroll down to <b>Overlaps</b>. If it lists anything, <a href="#ws-overlap">remove the repeated stretch</a>. <button class="q" type="button" data-pop="w-twice" aria-label="More help: a road you ride twice">?</button></li>
+          <li>Go back up and tap the file's name under <b>Files</b>. On the map, the green dot should be where you start and the flag where you finish. Wrong way round? Tap <span class="nb"><b class="look">Reverse direction</b>.</span> <button class="q" type="button" data-pop="w-dir" aria-label="More help: which way it goes">?</button></li>
+          <li>Look under the map. If it says <b>No elevation in this file</b>, tap <b class="look">Look up elevation</b> and wait until it's done. <button class="q" type="button" data-pop="w-ele" aria-label="More help: elevation">?</button></li>
+          <li>More than one file? Do steps 4 and 5 for each.</li>
+          <li>Under <b>Files</b>, check only the files that make up this route. <button class="q" type="button" data-pop="w-check" aria-label="More help: the check boxes">?</button></li>
+          <li>Under <b>Send to Public Map</b>, set <b>Send as</b> to <b>New main route</b>, then tap the blue <b class="look ws">Send</b> button. Sent this route before? <a href="#ws-change">Replace it</a> instead. <button class="q" type="button" data-pop="w-send" aria-label="More help: sending">?</button></li>
+          <li>At the top, tap <span class="nb"><b class="look">Edit this ride ›</b>,</span> fill in the <b>Daily plan</b>, and tap <span class="nb"><b class="look go">Save</b>.</span> <button class="q" type="button" data-pop="w-plan" aria-label="More help: the daily plan">?</button></li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> In <a href="../studio.html">Studio</a>, <b>Ride at a glance</b> shows about the same miles as your route, its climb, and how many days it takes.</p>
+        <p>Is the ride a loop, or in several files? <a href="#ws-start">Set where it starts</a> too.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-wrong" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>The At a glance cards look wrong</h1>
+      <section class="step">
+        <p>Find what you see, and do what it says.</p>
+        <ul class="how-steps ws-signs">
+          <li><b>Too many miles, often double.</b> Part of the route is there twice. In <a class="bc" href="../admin.html">Base Camp</a>, tap <span class="nb"><a class="look blue" href="../admin.html#rides">Edit rides</a>,</span> then the ride. Under <b>Main routes</b>, tap <b class="look ws-cut">Remove</b> on the extra one. <button class="q" type="button" data-pop="w-double" aria-label="More help: finding the extra one">?</button></li>
+          <li><b>Too few miles.</b> On the same page, check that every piece of the route has <b>Main route</b> and <b>Shown</b> checked.</li>
+          <li><b>Climb is 0, or much too low.</b> <a href="#ws-ele">Add elevation</a>.</li>
+          <li><b>Day 1 starts at the wrong end.</b> <a href="#ws-start">Set where the ride starts</a>.</li>
+          <li><b>There is no Day 1 or Tomorrow card.</b> On the same page, fill in the <b>Daily plan</b> and tap <span class="nb"><b class="look go">Save</b>.</span></li>
+          <li><b>It says this ride has no route yet.</b> <a href="#ws-ready">Send the route</a> as a main route.</li>
+          <li><b>You're riding, but the card doesn't move along the route.</b> You may be too far from the planned line. <a href="#ws-change">Send the route you're really riding</a>. <button class="q" type="button" data-pop="w-off" aria-label="More help: how far is too far">?</button></li>
+        </ul>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-start" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Set where the ride starts</h1>
+      <section class="step">
+        <p>For a loop, or a route in several files. Ride Studio puts the other files in order by itself.</p>
+        <ol class="how-steps">
+          <li>In <a class="bc" href="../admin.html">Base Camp</a>, tap <span class="nb"><a class="look blue" href="../admin.html#rides">Edit rides</a>,</span> then the ride.</li>
+          <li>Under <b>Routes</b>, open <b>Main routes</b>.</li>
+          <li>On the file you ride first, check <b>Use as the starting route</b>. <button class="q" type="button" data-pop="w-start" aria-label="More help: where to find it">?</button></li>
+          <li>Read the line that appears beside it. If you ride that file the other way, tap <span class="nb"><b class="look">⇄</b>.</span></li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> In <a href="../studio.html">Studio</a>, the little map on <b>Day 1 at a glance</b> begins where you do.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-overlap" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Remove a stretch that's in two files</h1>
+      <section class="step">
+        <p>Is one file completely inside the other, like day files inside the whole route? Just uncheck it. There's nothing to cut.</p>
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, check both files under <b>Files</b>. Shared stretches turn red on the map.</li>
+          <li>Scroll down to <b>Overlaps</b>. Each line says <b>this file runs over that file</b>. Tap <b class="look">Select</b> on the line that starts with the file you want to cut. <button class="q" type="button" data-pop="w-over" aria-label="More help: which line">?</button></li>
+          <li>Look at the map: the stretch between <b>A</b> and <b>B</b> is the part that goes.</li>
+          <li>Under <b>Edit</b>, tap <span class="nb"><b class="look ws-cut">Delete A–B</b>.</span> Changed your mind? Tap <span class="nb"><b class="look">Undo</b>.</span> <button class="q" type="button" data-pop="w-ab" aria-label="More help: the A–B buttons">?</button></li>
+          <li>Is it on the map already? <a href="#ws-change">Send it again</a>, or the map and the cards keep the old one.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> <b>Overlaps</b> says <b>None found.</b></p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-cut" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Delete part of a route</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap the file's name under <b>Files</b>.</li>
+          <li>On the map, tap the line where the part begins. That sets <b>A</b>. <button class="q" type="button" data-pop="w-tap" aria-label="More help: tapping the line">?</button></li>
+          <li>Tap the line where the part ends. That sets <b>B</b>.</li>
+          <li>Tap <span class="nb"><b class="look ws-cut">Delete A–B</b>.</span> <button class="q" type="button" data-pop="w-ab" aria-label="More help: the A–B buttons">?</button></li>
+          <li>Cutting off the start or the end? Set only <b>A</b>, then tap <b class="look ws-cut">Delete before A</b> or <span class="nb"><b class="look ws-cut">Delete after A</b>.</span></li>
+          <li>Is it on the map already? <a href="#ws-change">Send it again</a>, or the map and the cards keep the old one.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The part is gone from the map, and the file's miles are lower.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-join" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Join files into one line</h1>
+      <section class="step">
+        <p>You don't have to join files for the cards. A route in several files works too, as long as no stretch is there twice.</p>
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap the name of the file you ride first, under <b>Files</b>.</li>
+          <li>Scroll to <b>Merge another file into this one</b> and pick the file that comes next.</li>
+          <li>Leave <b>Join into one continuous line</b> checked, and tap <span class="nb"><b class="look">Add after the end</b>.</span> <button class="q" type="button" data-pop="w-merge" aria-label="More help: where to tap">?</button></li>
+          <li>Do the same for the rest, in riding order.</li>
+          <li>A file that says <b>2 parts</b> or more has gaps inside it. Close them with <span class="nb"><b class="look">Join parts into one line</b>.</span> <button class="q" type="button" data-pop="w-parts" aria-label="More help: parts">?</button></li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The first file shows the miles of all of them together. The others are unchecked, not deleted.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-split" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Split a route into days or pieces</h1>
+      <section class="step">
+        <p>The cards don't need this. They work out each day from your daily plan.</p>
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap the file's name under <b>Files</b>.</li>
+          <li>On the map, tap the line where you want to split it. That sets <b>A</b>. <button class="q" type="button" data-pop="w-tap" aria-label="More help: tapping the line">?</button></li>
+          <li>Tap <span class="nb"><b class="look">Split at A</b>.</span></li>
+          <li>More splits? Set <b>A</b> again and repeat.</li>
+          <li>Under <b>Parts</b>, tap <span class="nb"><b class="look">Make each part its own file</b>.</span></li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> <b>Files</b> lists each piece, with its own miles.</p>
+        <p>Sending the pieces to the map? <a href="#ws-wrong">Remove the whole route</a> there first, or the miles count twice.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-reverse" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Turn a route around</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap the file's name under <b>Files</b>.</li>
+          <li>Tap <span class="nb"><b class="look">Reverse direction</b>.</span> <button class="q" type="button" data-pop="w-dir" aria-label="More help: where to find it">?</button></li>
+          <li>Is it on the map already? <a href="#ws-change">Send it again</a>, or the map and the cards keep the old one.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The green dot is where you start, and the flag is where you finish.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-ele" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Add elevation to a route</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap the file's name under <b>Files</b>.</li>
+          <li>Under the map, tap <span class="nb"><b class="look">Look up elevation</b>.</span> No button? The file has elevation already. <button class="q" type="button" data-pop="w-ele" aria-label="More help: elevation">?</button></li>
+          <li>Keep the page open until the hills show. A long route takes about 3 minutes.</li>
+          <li>Is it on the map already? <a href="#ws-change">Send it again</a>, or the map and the cards keep the old one.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The hills show under the map, with the climb and descent above them.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-change" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Change a route that's already on the map</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, change the route. The map and the cards still have the old one.</li>
+          <li>Under <b>Files</b>, check only that file. <button class="q" type="button" data-pop="w-check" aria-label="More help: the check boxes">?</button></li>
+          <li>Under <b>Send to Public Map</b>, set <b>Send as</b> to <b>Replace:</b> and the old route's name. <button class="q" type="button" data-pop="w-rep" aria-label="More help: replacing a route">?</button></li>
+          <li>Tap the blue <b class="look ws">Replace</b> button.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> It says <b>Replaced</b>, with the route's name.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-alt" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Add an alternate route</h1>
+      <section class="step">
+        <p>For a side trip, a bypass or a rain option. The cards only count main routes.</p>
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, add the file, and check only that one under <b>Files</b>.</li>
+          <li>Under <b>Send to Public Map</b>, set <b>Send as</b> to <b>New alternate route</b>.</li>
+          <li>Tap the blue <b class="look ws">Send</b> button.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The map shows it in brown. The miles on the At a glance cards stay the same.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-poi" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Add water, food and camp stops</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, tap <span class="nb"><b class="look ws-poi">+ POI on map</b>,</span> then the spot on the map. <button class="q" type="button" data-pop="w-poi" aria-label="More help: other ways">?</button></li>
+          <li>Pick what it is, give it a name, and tap <span class="nb"><b class="look ws-save">Save</b>.</span></li>
+          <li>Under <b>Files</b>, check the route the stops belong to.</li>
+          <li>Under <b>Send to Public Map</b>, tap <span class="nb"><b class="look">Send POIs to the planner</b>.</span> The button also says how many.</li>
+          <li>Open the <a href="../plan/">planner</a> once while you have signal.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> Your stops show in the planner. Only you see them.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-garmin" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Put a route on your Garmin</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>In the <a href="../routes.html">Workshop</a>, check only the route under <b>Files</b>.</li>
+          <li>Under <b>Download</b>, pick <b>Track</b>. <button class="q" type="button" data-pop="w-fmt" aria-label="More help: Track, Route or POIs only">?</button></li>
+          <li>Tap the button with the file's name, ending in <b>as a track</b>.</li>
+          <li>On an Android phone, tap <span class="nb"><b class="look ws">Downloads folder</b>.</span> On an iPhone, it goes to the <b>Files</b> app, in <b>Downloads</b>.</li>
+          <li>Find the file there, share it, and pick <b>Garmin Explore</b>.</li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> The route shows in Garmin Explore, and on your Garmin after it syncs.</p>
+        <button class="ask" type="button">Stuck? Ask Evan</button>
+      </section>
+    </article>
+
+    <article class="how" id="ws-device" hidden>
+      <p class="g-crumb"><a href="#">‹ How to</a></p>
+      <h1>Move your Workshop to another device</h1>
+      <section class="step">
+        <ol class="how-steps">
+          <li>On the device that has your files, open the <a href="../routes.html">Workshop</a>. Under <b>Your other devices</b>, tap <span class="nb"><b class="look">Export</b>.</span></li>
+          <li>On the other device, open the <a href="../routes.html">Workshop</a> and tap <span class="nb"><b class="look">Import</b>.</span> <button class="q" type="button" data-pop="w-sync" aria-label="More help: what gets replaced">?</button></li>
+        </ol>
+        <p class="how-done"><b>It worked if:</b> Your files show under <b>Files</b> on the other device.</p>
         <button class="ask" type="button">Stuck? Ask Evan</button>
       </section>
     </article>
@@ -474,6 +734,26 @@
 
     <!-- What the ? buttons open. One copy each, shared by every job that needs it. -->
     <div id="how-pops" hidden>
+      <div id="w-ride" data-title="No ride yet?"><p>Tap <b class="look ws">+ New ride</b> beside the list and give it a name and a start date. Then come back to the Workshop.</p><p><b>It asks you to sign in?</b> Sign in to <a class="bc" href="../admin.html">Base Camp</a> on this device first.</p></div>
+      <div id="w-files" data-title="Which files?"><p>GPX or KML, from Ride with GPS, Garmin, Google My Maps or a friend.</p><figure class="cf-shot"><img src="../img/workshop-add.png" width="780" height="206" alt="The top of the Workshop, with Add GPX / KML files circled in orange." loading="lazy"></figure><ul><li>You don't have to cut the route into days. The cards do that with your daily plan.</li><li>The files stay on this device until you send them.</li></ul></div>
+      <div id="w-twice" data-title="A road you ride twice?"><p>If you really ride a road out and back, leave it. Both ways count, as they should.</p><p>Remove a stretch only when it is there twice but you ride it once.</p></div>
+      <div id="w-dir" data-title="Which way does it go?"><p>Green dot: start. Checkered flag: finish. The button is under <b>Edit</b>, once you tap the file's name.</p><figure class="cf-shot"><img src="../img/workshop-reverse.png" width="728" height="392" alt="The Edit box, with Reverse direction circled in orange." loading="lazy"></figure><p>The wrong way round, every climb counts as a descent.</p></div>
+      <div id="w-ele" data-title="Elevation"><figure class="cf-shot"><img src="../img/workshop-ele.png" width="780" height="178" alt="The strip under the map, with Look up elevation circled in orange." loading="lazy"></figure><ul><li>It takes up to about 3 minutes for a long route. Keep the page open.</li><li>Without elevation, the cards show 0 climb, and only the miles decide where a day ends.</li><li>Files from Google My Maps have no elevation.</li></ul></div>
+      <div id="w-check" data-title="The check boxes"><p>Sending and downloading use the files that are checked.</p><figure class="cf-shot"><img src="../img/workshop-files.png" width="772" height="320" alt="The Files list, with the check boxes on the right circled in orange." loading="lazy"></figure><p>In this picture, the whole route and one of its days are both checked. Sent like this, that day counts twice.</p></div>
+      <div id="w-send" data-title="Sending"><figure class="cf-shot"><img src="../img/workshop-send.png" width="760" height="200" alt="Send as, set to New main route, with the Send button circled in orange." loading="lazy"></figure><p>Everyone who follows this ride sees the route on the map.</p></div>
+      <div id="w-plan" data-title="The daily plan"><p>How far and how much climbing you want to do in a day. The cards end each day at the higher number, for miles or climbing, whichever comes first.</p><p>You can change it any time, also during the ride.</p></div>
+      <div id="w-double" data-title="Which one is extra?"><p>Often the whole route and its day files are both there. Keep one or the other.</p><p>The same route sent twice also counts twice. Next time, pick <b>Replace</b> instead of <b>New main route</b>.</p><p>Not sure? Uncheck <b>Shown</b> on one and look at the cards again. Nothing is deleted.</p></div>
+      <div id="w-off" data-title="How far is too far?"><p>More than about a third of a mile (500 m) from the planned line.</p><p>Your miles today still count. Only your place on the route, and what is left, stop moving. They catch up when you are back on the line.</p></div>
+      <div id="w-start" data-title="Where to find it"><figure class="cf-shot"><img src="../img/workshop-bc.png" width="764" height="670" alt="A route in Base Camp, with Use as the starting route circled in orange." loading="lazy"></figure><p>Each main route has its own check box. Check only one.</p></div>
+      <div id="w-over" data-title="Which line?"><figure class="cf-shot"><img src="../img/workshop-overlaps.png" width="760" height="252" alt="The Overlaps list, with the first Select button circled in orange." loading="lazy"></figure><p>Here, the first line cuts <b>Whole_route</b>. The second line cuts <b>Day_1</b>. Do only one of them.</p></div>
+      <div id="w-ab" data-title="The A–B buttons"><figure class="cf-shot"><img src="../img/workshop-ab.png" width="728" height="434" alt="The Edit box, with Delete A–B circled in orange." loading="lazy"></figure><ul><li><b>Delete A–B</b> takes out the part between them.</li><li><b>Keep only A–B</b> does the opposite.</li><li>A cut in the middle leaves a gap. The gap adds no miles.</li></ul></div>
+      <div id="w-tap" data-title="Tapping the line"><ul><li>Zoom in first, so you hit the right spot.</li><li>The square button on the map makes it full screen. The same buttons are there too.</li><li>Wrong spot? Tap <b>Clear A/B</b> and start again.</li></ul></div>
+      <div id="w-merge" data-title="Where to tap"><figure class="cf-shot"><img src="../img/workshop-merge.png" width="716" height="316" alt="Merge another file into this one, with Add after the end circled in orange." loading="lazy"></figure><p><b>A ferry or a shuttle between two files?</b> Don't join them. Joining draws a straight line across and counts it as miles.</p></div>
+      <div id="w-parts" data-title="Parts"><figure class="cf-shot"><img src="../img/workshop-parts.png" width="728" height="758" alt="The Parts list, with Join parts into one line circled in orange." loading="lazy"></figure><p>Gaps are closed with a straight line. Is one part a copy of another? Tap <b>Delete</b> on it first.</p></div>
+      <div id="w-rep" data-title="Replacing a route"><figure class="cf-shot"><img src="../img/workshop-replace.png" width="760" height="200" alt="Send as, set to Replace, circled in orange." loading="lazy"></figure><p>It works with one file at a time. The route keeps its name on the map, and stays the starting route if it was.</p></div>
+      <div id="w-poi" data-title="Other ways to add a stop"><ul><li>On a phone, press and hold the map. On a computer, right-click it.</li><li>To move a stop on a phone, press and hold its pin and tap <b>Move it</b>.</li></ul></div>
+      <div id="w-fmt" data-title="Track, Route or POIs only?"><ul><li><b>Track</b>: every turn, for your Garmin.</li><li><b>Route</b>: a lighter version, up to 200 points, for MapShare.</li><li><b>POIs only</b>: just your stops, without the line.</li></ul></div>
+      <div id="w-sync" data-title="What gets replaced"><p>Import replaces the Workshop files on that device. Export replaces your last export. Routes on the map don't change.</p></div>
       <div id="p-vars" data-title="Your Worker's settings"><ol><li>Open <a data-cf href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener"><b>your Worker</b></a> in Cloudflare. If you land on a list, tap <code>bikepacking-feed</code>.</li><li>Tap <b>Settings</b> in the top row.</li><li>Scroll to <b>Runtime variables and secrets</b>.</li></ol><figure class="cf-shot"><img src="../img/cloudflare-secret.png?v=2" width="900" height="511" alt="Cloudflare's form for adding a variable, with the Secret checkbox at the end of the Value box circled in orange." loading="lazy"><figcaption>Passwords and keys: tick <b>Secret</b></figcaption></figure><p>When you add something new, paste the value first and the name second. Copying the name replaces what you copied before.</p><p>A secret is hidden once it's saved, even from you. That's normal.</p></div>
       <div id="p-noupdate" data-title="No Update button?"><ul><li><b class="look ok">✅ Up to date</b> means there's nothing to install.</li><li><b class="look">Couldn't check for an update</b>: check your signal and tap <span class="nb"><b class="look">Check again</b>.</span></li><li>It says to start it on GitHub: <a href="#update-by-hand">update by hand</a>, then <a href="#github-key">renew the GitHub key</a>.</li></ul></div>
       <div id="p-copy" data-title="Your repository on GitHub"><ol><li>Sign in to <a href="https://github.com" target="_blank" rel="noopener"><b>GitHub</b></a>.</li><li>Tap your picture, then <b>Your repositories</b>.</li><li>Tap <code>bikepacking-tracker</code>.</li></ol><p>If GitHub shows a 404 page, you're signed out or in the wrong account.</p></div>
