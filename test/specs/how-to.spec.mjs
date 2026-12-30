@@ -1,11 +1,11 @@
-// The guide's How to page (kit): the list, one job at a time, the ? pop-ups,
+// The guide's How to page (kit and tracker: each has its own jobs): the list, one job at a time, the ? pop-ups,
 // and the links to it from Base Camp.
 import { test, expect, SITE, KIT } from "../lib/site.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { REPO } from "../lib/site.mjs";
-const HAS = KIT && fs.existsSync(path.join(REPO, "site/guide/how-to.html"));
-test.skip(!HAS, "needs a kit with the How to page");
+const HAS = fs.existsSync(path.join(REPO, "site/guide/how-to.html"));
+test.skip(!HAS, "needs the How to page");
 const URL_ = `${SITE}guide/how-to.html`;
 
 test("the list opens one job, and Back returns to it", async ({ page }) => {
@@ -46,8 +46,16 @@ test("links go to the rider's own copy and Worker; a job link in a pop-up works"
   await page.locator("#update button.q").click();
   await page.locator('#how-pop a[href="#update-by-hand"]').click();
   await expect(page.locator("#how-pop")).toBeHidden();
-  await expect(page.locator("#update-by-hand a[data-gh]").first()).toHaveAttribute("href", "https://github.com/testrider/ride-studio/actions/workflows/update.yml");
-  await expect(page.locator("#update-by-hand a[data-cf]")).toHaveAttribute("href", /services\/view\/ride-studio\/production$/);
+  await expect(page.locator("#update-by-hand a[data-gh]").first()).toHaveAttribute("href", `https://github.com/testrider/${KIT ? "ride-studio/actions/workflows/update.yml" : "bikepacking-tracker/actions/workflows/update-worker.yml"}`);
+  await page.goto(`${URL_}#password`);
+  await expect(page.locator("#password a[data-cf]")).toHaveAttribute("href", KIT ? /services\/view\/ride-studio\/production$/ : /services\/view\/bikepacking-feed\/production$/);
+});
+
+test("tracker: the kit's own jobs are a preview, with no links into GitHub or Cloudflare", async ({ page }) => {
+  test.skip(KIT);
+  await page.goto(`${URL_}#kit-update-by-hand`);
+  await expect(page.locator("#kit-update-by-hand .aside")).toContainText("Preview.");
+  await expect(page.locator('[id^="kit-"] a[data-gh], [id^="kit-"] a[data-cf]')).toHaveCount(0);
 });
 
 test.describe("Base Camp", () => {
@@ -56,7 +64,7 @@ test.describe("Base Camp", () => {
     await page.goto(`${SITE}admin.html`);
     const first = page.locator(".tool-list").first().locator("a").first();
     await expect(first).toContainText("How to");
-    await expect(page.locator('[aria-label="Tools"] [data-mapshare-link]')).toHaveCount(0);
+    await expect(page.locator('[aria-label="Tools"] a[href*="share.garmin.com"]')).toHaveCount(0);
     await expect(page.locator('[aria-label="Your accounts"] a')).toContainText(["Garmin MapShare", "Cloudflare", "GitHub", "Google Cloud"]);
     await first.click();
     await expect(page.locator("#how-list")).toBeVisible();
