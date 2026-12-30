@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Ride Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=202612310100" />
+<link rel="stylesheet" href="css/style.css?v=202612311800" />
+<link rel="stylesheet" href="css/weather-card.css?v=202612311800" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap" />
 <link rel="stylesheet" href="css/ride-glance.css?v=202612291200" />
@@ -46,7 +47,7 @@
             <span class="wx-title">Weather at the latest position</span>
             <button id="weather-close" class="wx-close" type="button" aria-label="Close weather">×</button>
           </div>
-          <div id="weather-card-body"></div>
+          <div id="weather-card-body" class="wx-card"></div>
         </div>
         <div class="map-buttons">
           <button id="btn-fit-route" class="btn" type="button">Whole route</button>
@@ -147,7 +148,8 @@
   <script src="js/favorites.js?v=202612310000"></script>
   <script src="js/messages.js?v=202612310400"></script>
   <script src="js/details.js?v=202612141238"></script>
-  <script src="js/weather.js?v=202612141238"></script>
+  <script src="js/weather-card.js?v=202612311800"></script>
+  <script src="js/weather.js?v=202612311800"></script>
   <script src="js/profile.js?v=202612291300"></script>
 
   <!-- Google Maps JS API (restricted key; billing on, daily quota capped) -->

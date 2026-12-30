@@ -137,13 +137,9 @@
   const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
 
   // ---------- weather (Open-Meteo, free, no key) ----------
-  const WMO = { 0: ["Clear", "☀️"], 1: ["Mostly clear", "🌤️"], 2: ["Partly cloudy", "⛅"], 3: ["Overcast", "☁️"], 45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"], 51: ["Light drizzle", "🌦️"], 53: ["Drizzle", "🌦️"], 55: ["Heavy drizzle", "🌧️"], 56: ["Freezing drizzle", "🌧️"], 57: ["Freezing drizzle", "🌧️"], 61: ["Light rain", "🌦️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"], 66: ["Freezing rain", "🌧️"], 67: ["Freezing rain", "🌧️"], 71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"], 77: ["Snow grains", "🌨️"], 80: ["Showers", "🌦️"], 81: ["Showers", "🌧️"], 82: ["Violent showers", "⛈️"], 85: ["Snow showers", "🌨️"], 86: ["Snow showers", "🌨️"], 95: ["Thunderstorm", "⛈️"], 96: ["Thunderstorm, hail", "⛈️"], 99: ["Thunderstorm, hail", "⛈️"] };
-  const wmo = (c) => WMO[c] || ["—", "🌡️"];
-  const tC = (c) => (U.metric ? `${Math.round(c)}°C` : `${Math.round((c * 9) / 5 + 32)}°F`);
-  const tDeg = (c) => (U.metric ? `${Math.round(c)}°` : `${Math.round((c * 9) / 5 + 32)}°`);
-  const wind = (kmh) => (U.metric ? `${Math.round(kmh)} km/h` : `${Math.round(kmh * 0.621371)} mph`);
-  const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-  const from = (d) => COMPASS[Math.round(((((d % 360) + 360) % 360) / 22.5)) % 16];
+  const WX = window.WeatherCard;
+  const wmo = (c) => { const x = WX.code(c); return [x.label, x.icon]; };
+  const { temp: tC, deg: tDeg, wind, from } = WX;
   const wxUrl = (pts, extra) => `https://api.open-meteo.com/v1/forecast?${new URLSearchParams({ latitude: pts.map((p) => p.lat.toFixed(3)).join(","), longitude: pts.map((p) => p.lon.toFixed(3)).join(","), timezone: "auto", ...extra })}`;
   // Kept on the phone per card (not per place), so offline still shows the
   // last forecast for that card wherever the phone is now.
@@ -161,9 +157,6 @@
       net.offline = wasOff; // a weather hiccup alone doesn't make the page offline
     }
   }
-  // Tapping the weather opens that spot's full forecast on Yr (Open-Meteo has no
-  // page to read). Yr opens on a day by its place in the list: 0 is today there.
-  const yrLink = (p, days = 0) => `data-tip="Full forecast on Yr" data-out="https://www.yr.no/en/forecast/hourly-table/${p.lat.toFixed(3)},${p.lon.toFixed(3)}?i=${Math.min(8, Math.max(0, days))}"`;
   // The official weather service of the country the spot is in, told from the
   // forecast's time zone. US and Canada open on the spot (warnings are on
   // that page), the others on their warnings page or front page. Anywhere else: the WMO's page of official warnings worldwide.
@@ -175,7 +168,7 @@
     AT: ["GeoSphere Austria", "https://www.geosphere.at/en"], CH: ["MeteoSwiss", "https://www.meteoswiss.admin.ch/"], IT: ["Meteo Aeronautica", "https://www.meteoam.it/"], ES: ["AEMET", "https://www.aemet.es/en/eltiempo/prediccion/avisos"],
     PT: ["IPMA", "https://www.ipma.pt/en/otempo/prev-sam/"], NL: ["KNMI", "https://www.knmi.nl/"], BE: ["RMI", "https://www.meteo.be/en/belgium"], DK: ["DMI", "https://www.dmi.dk/"], SE: ["SMHI", "https://www.smhi.se/en/weather/warnings-and-forecasts/warnings-and-advisories"], FI: ["FMI", "https://en.ilmatieteenlaitos.fi/"],
     IS: ["Icelandic Met Office", "https://en.vedur.is/"], CZ: ["CHMI", "https://www.chmi.cz/"], SI: ["ARSO", "https://meteo.arso.gov.si/met/en/"], HR: ["DHMZ", "https://meteo.hr/index_en.php"],
-    JP: ["JMA", "https://www.jma.go.jp/jma/indexe.html"], ZA: ["South African Weather Service", "https://www.weathersa.co.za/"], CL: ["Meteochile", "https://www.meteochile.gob.cl/"], AR: ["SMN", "https://www.smn.gob.ar/"], MX: ["SMN", "https://smn.conagua.gob.mx/es"], NO: ["Yr", "https://www.yr.no/en/weather-warnings"],
+    JP: ["JMA", "https://www.jma.go.jp/jma/indexe.html"], ZA: ["South African Weather Service", "https://www.weathersa.co.za/"], CL: ["Meteochile", "https://www.meteochile.gob.cl/"], AR: ["SMN", "https://www.smn.gob.ar/"], MX: ["SMN", "https://smn.conagua.gob.mx/es"], NO: ["MET Norway", "https://www.yr.no/en/weather-warnings"],
   };
   const ZONES = {
     NZ: "Pacific/Auckland Pacific/Chatham",
@@ -198,7 +191,7 @@
     return `<div class="wx-local" data-out="${esc(typeof url === "function" ? url(p) : url)}" data-tip="${LOCAL[c] ? "The official weather service here" : "Official weather warnings from around the world"}">For severe weather info: <b>${name}</b></div>`;
   }
   const hasSignal = () => navigator.onLine && !net.offline;
-  // Only links while there's signal; without it a tap does what the card does.
+  // Only links while there's signal; without it they're hidden.
   function markLinks() {
     const on = hasSignal();
     document.querySelectorAll("#cards [data-out]").forEach((el) => {
@@ -832,6 +825,30 @@
     return last ? { lon: last.geometry.coordinates[0], lat: last.geometry.coordinates[1], words: "where you last pinged" } : null;
   }
 
+  // The weather card, the same as the live map's, opened from a card's weather
+  // box. Drawn from the forecast the box shows, so it opens without signal too.
+  const wxCards = {}; // box id → { title, sub, draw(box, at), at }
+  let wxDlg = null;
+  function drawWx(id) {
+    const c = wxCards[id];
+    wxDlg.dataset.wx = id;
+    wxDlg.querySelector("h2").innerHTML = `${c.title}<small>${esc(c.sub)}</small>`;
+    c.draw(wxDlg.querySelector(".wx-card"), c.at);
+  }
+  function openWx(id) {
+    if (!wxDlg) {
+      wxDlg = document.createElement("dialog");
+      wxDlg.className = "wx-dlg";
+      wxDlg.setAttribute("aria-labelledby", "wx-h");
+      wxDlg.innerHTML = '<header><h2 id="wx-h"></h2><button type="button" class="x" aria-label="Close weather">×</button></header><div class="wx-card"></div>';
+      wxDlg.addEventListener("click", (e) => { if (e.target === wxDlg || e.target.closest(".x")) wxDlg.close(); });
+      document.body.appendChild(wxDlg);
+    }
+    drawWx(id);
+    if (!wxDlg.open) wxDlg.showModal();
+    wxDlg.scrollTop = 0;
+  }
+
   let wxTurn = 0; // only the newest load may write to the cards
   // force: try the network even when the page is showing saved data.
   // gpsError: why the refresh circle couldn't get the phone's position.
@@ -847,23 +864,30 @@
     if (!R) return;
     const plan = ride.dayPlan;
     const asOf = () => (wxSavedAt.t ? `Forecast as of ${clock(wxSavedAt.t, Intl.DateTimeFormat().resolvedOptions().timeZone)} (${savedOnly ? "updating" : "needs signal to update"})` : null);
-    const put = (id, html) => {
+    // card: what tapping the box opens, if the forecast has enough in it.
+    const put = (id, html, card = null) => {
       const el = $(id);
       if (!el || turn !== wxTurn || (savedOnly && !wxSavedAt.t)) return; // nothing saved: "Loading…" stays
       if (savedOnly && el.dataset.at >= wxSavedAt.t) return; // that one, or a newer one, is showing
+      const at = wxSavedAt.t || Date.now();
       el.innerHTML = html;
-      el.dataset.at = wxSavedAt.t || Date.now();
+      el.dataset.at = at;
+      if (card) wxCards[id] = { ...card, at }; else delete wxCards[id];
+      el.closest(".wx").classList.toggle("opens", !!card);
+      const row = card && el.querySelector(".wx-row");
+      if (row) { row.dataset.wx = id; row.setAttribute("role", "button"); row.tabIndex = 0; }
       markLinks();
+      if (wxDlg?.open && wxDlg.dataset.wx === id && card) drawWx(id);
     };
     const noWx = (id) => put(id, `<div class="wx-row"><span class="wx-ic">🌡️</span><div><b>No forecast saved</b><small>Needs signal; open Ride Studio with signal to keep one</small></div></div>`);
     if (ride.status === "live") {
       const here = weatherPlace();
-      const say = (icon, title, small, more = "") => put("wx-today", `<div class="wx-row"${here ? ` ${yrLink(here)}` : ""}><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>${more}`);
+      const say = (icon, title, small, more = "", card = null) => put("wx-today", `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>${more}`, card);
       if (here) {
-        const w = (await weather([here], { current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min", forecast_days: "1" }, "wx-today", force, savedOnly))?.[0];
+        const w = (await weather([here], WX.VARS.now, "wx-today", force, savedOnly))?.[0];
         if (w?.current) {
           const [label, icon] = wmo(w.current.weather_code);
-          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""), localLink(here, w));
+          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""), localLink(here, w), WX.canNow(w) && { title: "Today's weather", sub: here.words, draw: (box, at) => WX.now(box, w, { at, stopped: !!liveDay().over, from: Date.now() }) });
         } else say("🌡️", "No forecast saved", "Needs signal; tap the circle when you have some");
       } else say("🌡️", "No weather yet", gpsError || "Tap the circle for the weather where you are");
     }
@@ -881,7 +905,7 @@
     }
     const m1 = dayEnd(R, plan, m0).m;
     const a = pointAt(R, m0), b = pointAt(R, m1);
-    const ws = await weather([a, b], { hourly: "temperature_2m,wind_speed_10m,wind_direction_10m", daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max", forecast_days: "16" }, id, force, savedOnly);
+    const ws = await weather([a, b], { ...WX.VARS.day, forecast_days: "16" }, id, force, savedOnly);
     if (savedOnly && !(ws?.length === 2 && ws.every((w) => w.daily?.time?.includes(key)))) return;
     if (!ws || ws.length < 2) return noWx(id);
     const di = (w) => (w.daily?.time || []).indexOf(key);
@@ -895,9 +919,13 @@
     const am = at(wa, 8), pm = at(wb, 15);
     const wtxt = (h) => (h.ws < 5 ? "calm" : `${from(h.wd)} ${wind(h.ws)}`);
     const where2 = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}`;
-    const yr = (p, w) => yrLink(p, keyDiff(key, Geo.dateKey(Date.now(), w.timezone || S.tz)));
-    put(id, `<div class="wx-row" ${yr(a, wa)}><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
-      + (am && pm ? `<div class="wx-ends"><div ${yr(a, wa)}><span>Morning, ${where2(m0)}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div ${yr(b, wb)}><span>Afternoon, ${where2(m1)}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : "") + localLink(a, wa));
+    const morning = `Morning, ${where2(m0)}`, afternoon = `Afternoon, ${where2(m1)}`;
+    const card = am && pm && ws.every(WX.canDay) && {
+      title: id === "wx-day1" ? "Day 1's weather" : "Tomorrow's weather", sub: keyLabel(key),
+      draw: (box, at) => WX.day(box, key, [{ title: morning, forecast: wa, hours: 7 }, { title: afternoon, forecast: wb, hours: 13 }], { at }),
+    };
+    put(id, `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
+      + (am && pm ? `<div class="wx-ends"><div><span>${morning}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div><span>${afternoon}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : "") + localLink(a, wa), card);
   }
 
   // ---------- your thoughts on the day (signed in on this phone) ----------
@@ -1046,19 +1074,20 @@
   // Capture phase: the circle sits inside a card that's a link.
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-wx")) { e.preventDefault(); e.stopPropagation(); refreshWeather(); } }, true);
 
-  // The rest of the weather box (not its circle or "?"): the full forecast on Yr,
-  // or the local service on its own line, while there's signal.
-  // Inside a card that's a link too, so also in the capture phase.
-  const openOut = (e) => {
-    if ((e.type === "keydown" && e.key !== "Enter") || !e.target.closest || e.target.closest("#btn-wx, .qa-wrap") || !hasSignal()) return;
-    const el = e.target.closest("[data-out]") || e.target.closest(".wx")?.querySelector("[data-out]");
-    if (!el) return;
+  // The rest of the weather box (not its circle or "?"): the weather card, or the
+  // local service on its own line. Inside a card that's a link too, so also in
+  // the capture phase.
+  const tapWx = (e) => {
+    if ((e.type === "keydown" && e.key !== "Enter" && e.key !== " ") || !e.target.closest || e.target.closest("#btn-wx, .qa-wrap")) return;
+    const out = hasSignal() && e.target.closest("[data-out]");
+    const id = !out && e.target.closest(".wx")?.querySelector("[data-wx]")?.dataset.wx;
+    if (!out && !wxCards[id]) return;
     e.preventDefault();
     e.stopPropagation();
-    window.open(el.dataset.out, "_blank", "noopener");
+    if (out) window.open(out.dataset.out, "_blank", "noopener"); else openWx(id);
   };
-  document.addEventListener("click", openOut, true);
-  document.addEventListener("keydown", openOut, true);
+  document.addEventListener("click", tapWx, true);
+  document.addEventListener("keydown", tapWx, true);
   window.addEventListener("online", markLinks);
   window.addEventListener("offline", markLinks);
 

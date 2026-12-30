@@ -1,0 +1,118 @@
+// Studio home's weather boxes open the live map's weather card.
+import fs from "node:fs";
+import path from "node:path";
+import { test, expect, SITE, REPO, mock } from "../lib/site.mjs";
+import { openMeteo } from "../lib/fakes.mjs";
+import { seedRide } from "../lib/seed.mjs";
+
+test.skip(!fs.readFileSync(path.join(REPO, "site/js/studio-home.js"), "utf8").includes("WeatherCard"), "this copy's Studio has no weather card yet");
+test.use({ who: "rider", hour: 15 });
+const plan = { dist: [16000, 24000], climb: null, rest: 1, weekStart: null };
+const opened = (page) => page.evaluate(() => window.__opened);
+const dlg = (page) => page.locator(".wx-dlg");
+async function open(page, ride) {
+  if (ride) await mock.admin("PUT", `/admin/rides/${ride.id}`, { dayPlan: plan });
+  await page.addInitScript(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
+  await page.goto(SITE + "studio.html");
+  await expect(page.locator("#net")).toContainText("Online");
+}
+const shot = async (page, name) => { if (process.env.PIC) await dlg(page).screenshot({ path: `${process.env.PIC}-${name}-${test.info().project.name}.png` }); };
+
+test("Today: a tap opens the map's weather card; the circle and ? do their own job", async ({ page }) => {
+  await seedRide();
+  await open(page);
+  await expect(page.locator("#wx-today")).toContainText("50°F");
+  const url = page.url();
+  await page.locator("#wx-today .wx-ic").click();
+  await expect(dlg(page)).toBeVisible();
+  for (const t of ["Today's weather", "where you last pinged", "Partly cloudy · feels 50°F", "gusts 6 mph", "10% chance this hour", "High 57° · low 39°", "Sunset", "Updated", "Open-Meteo.com"]) await expect(dlg(page)).toContainText(t);
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(6);
+  await shot(page, "today");
+  await page.getByRole("button", { name: "Close weather" }).click();
+  await expect(dlg(page)).toBeHidden();
+  await page.locator("#wx-today .wx-row").press("Enter");
+  await expect(dlg(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dlg(page)).toBeHidden();
+  await page.locator("#wx-today .qa-btn").click();
+  await expect(page.locator("#wx-today .qa-pop")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator("#btn-wx").click();
+  await expect(page.locator("#btn-wx")).not.toHaveClass(/busy/);
+  await expect(dlg(page)).toBeHidden();
+  expect(page.url()).toBe(url);
+});
+
+test("Tomorrow: that day's hours at the start and the end of the day", async ({ page }) => {
+  await open(page, await seedRide());
+  const box = page.locator("#wx-tomorrow");
+  await expect(box).toContainText("Afternoon");
+  await box.getByText("Afternoon").click();
+  for (const t of ["Tomorrow's weather", "39°–57°F", "Feels like", "gusts 6 mph", "20% chance", "Sunrise", /Morning, mile \d+/, /Afternoon, mile \d+/]) await expect(dlg(page)).toContainText(t);
+  await expect(dlg(page).locator(".wx-h-time")).toHaveText(["7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM"]);
+  await shot(page, "tomorrow");
+  expect(await dlg(page).evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+});
+
+test("Day 1 of a planned ride: the start day", async ({ page }) => {
+  await open(page, await seedRide({ kind: "planned" }));
+  await expect(page.locator("#wx-day1")).toContainText("Afternoon");
+  await page.locator("#wx-day1").getByText("Morning").click();
+  await expect(dlg(page)).toContainText("Day 1's weather");
+});
+
+test("no signal: the card still opens, from the saved forecast", async ({ page, network }) => {
+  await open(page, await seedRide());
+  await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+  await page.waitForFunction(async () => (await navigator.serviceWorker.ready) && !!navigator.serviceWorker.controller);
+  await page.waitForTimeout(300); // the forecasts are saved
+  await network(false);
+  await page.reload();
+  await expect(page.locator("#net")).toContainText("Offline");
+  await expect(page.locator("#wx-today")).toContainText("Forecast as of");
+  await page.locator("#wx-today .wx-ic").click();
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(6);
+  await expect(dlg(page)).toContainText("Updated");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#wx-tomorrow")).toContainText("Forecast as of");
+  await page.locator("#wx-tomorrow .wx-ic").click();
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(12);
+});
+
+test("a forecast saved before the card existed: the box shows it, a tap does what the card does", async ({ page, context }) => {
+  await context.route(/api\.open-meteo\.com/, (route) => {
+    const w = openMeteo(new URL(route.request().url()));
+    for (const x of [w].flat()) { delete x.current?.apparent_temperature; delete x.hourly?.apparent_temperature; }
+    return route.fulfill({ json: w, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await open(page, await seedRide());
+  await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+  await expect(page.locator(".wx.opens")).toHaveCount(0);
+});
+
+for (const [tz, name, url] of [
+  ["Pacific/Auckland", "MetService", /^https:\/\/www\.metservice\.com\/warnings\/home$/],
+  ["America/New_York", "National Weather Service", /^https:\/\/forecast\.weather\.gov\/MapClick\.php\?lat=44\.\d{3}&lon=-72\.\d{3}$/],
+  ["America/Vancouver", "Environment Canada", /^https:\/\/weather\.gc\.ca\/en\/location\/index\.html\?coords=44\.\d{3}%2C-72\.\d{3}$/],
+  ["Asia/Dushanbe", "WMO world warnings", /^https:\/\/severeweather\.wmo\.int\/$/],
+  ["Europe/Oslo", "MET Norway", /^https:\/\/www\.yr\.no\/en\/weather-warnings$/],
+]) {
+  test(`local weather service: ${tz}`, async ({ page, context }) => {
+    await context.route(/api\.open-meteo\.com/, (route) => {
+      const w = openMeteo(new URL(route.request().url()));
+      for (const x of [w].flat()) x.timezone = tz;
+      return route.fulfill({ json: w, headers: { "Access-Control-Allow-Origin": "*" } });
+    });
+    await open(page, await seedRide());
+    await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+    const local = page.locator(".wx-local");
+    await expect(local).toHaveText([0, 1].map(() => `For severe weather info: ${name}`));
+    await local.first().click();
+    await local.last().click();
+    const got = await opened(page);
+    expect(got).toHaveLength(2);
+    for (const u of got) expect(u).toMatch(url);
+    await page.evaluate(() => { Object.defineProperty(navigator, "onLine", { get: () => false, configurable: true }); window.dispatchEvent(new Event("offline")); });
+    await expect(local.first()).toBeHidden();
+  });
+}
