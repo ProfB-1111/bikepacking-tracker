@@ -89,9 +89,9 @@ test.describe("kit: asks the Worker", () => {
     await page.locator("#check-album").click();
     await expect(page.locator("#album-result > li")).toContainText("Your album link works");
     expect(asked).toContain("/icloud-check/D1kv3gEHj7qTkadfIqK0eEyTICgCAEQARogEHHROjeYGLeeGSaPPBluw0iS9MyhkNRd7xF5lRk2dfM");
-    // A Worker from before 1.1.6 doesn't know these: say to do the Worker Update.
+    // A Worker from before 1.1.6 doesn't know these: say to do the update.
     await page.route("**/config", json(200, { workerVersion: 2 }));
     await page.locator("#check-album").click();
-    await expect(page.locator("#album-result > li")).toContainText("Worker Update");
+    await expect(page.locator("#album-result > li")).toContainText("latest update");
   });
 });

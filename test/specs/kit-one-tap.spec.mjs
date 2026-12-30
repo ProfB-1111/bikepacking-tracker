@@ -107,82 +107,127 @@ test.describe("Base Camp", () => {
     for (let i = 0; i < 3; i++) await mock.admin("GET", "/admin/update-worker?repo=t/t");
   };
 
-  test("not set up: the way to step 7, no buttons", async ({ page }) => {
-    await page.goto(SITE + "admin.html");
-    await expect(box(page).locator("#wu-msg a")).toHaveAttribute("href", "guide/one-tap.html");
-    await expect(box(page).locator("#wu-go")).toBeHidden();
-  });
+  const state = (page) => box(page).locator("#wu-state");
+  const note = (page) => page.locator("#update-note");
+  const shot = (page, el, name) => el.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
-  test("update, then undo", async ({ page, log }) => {
-    await ready();
+  // A newer kit release. have: what this copy already has of it ("site", or nothing).
+  // The Web part works; the Worker answers with the version it "runs" (live).
+  const release = async (page, { have = "", worker = 99 } = {}) => {
+    const mine = JSON.parse(fs.readFileSync(path.join(process.env.RS_REPO, "site/version.json"), "utf8"));
+    const next = { ...mine, version: "1.9.99", worker, notes: ["Something new"], workerNotes: ["Something for the Worker"] };
+    const now = { live: mine.worker, site: have === "site", posts: [], webAt: 0 };
+    await page.route(/raw\.githubusercontent\.com\/.*version\.json/, (r) => r.fulfill({ json: next, headers: CORS }));
+    await page.route(/github\.io\/.*\/site\/version\.json/, (r) => r.fulfill({ json: now.site ? next : mine }));
+    await page.route(/\/config(\?|$)/, async (r) => { const res = await r.fetch({ url: `${MOCK}/config` }); return r.fulfill({ json: { ...(await res.json()), workerVersion: now.live }, headers: CORS }); });
+    await page.route(/\/admin\/update(\?|$)/, (r) => {
+      if (r.request().method() === "POST") { now.posts.push("site"); now.site = true; now.webAt = Date.now(); return r.fulfill({ json: { ok: true }, headers: CORS }); }
+      return r.fulfill({ json: now.webAt ? { status: "completed", conclusion: "success", created: new Date(now.webAt).toISOString(), url: "https://github.com/t/t" } : { status: "none" }, headers: CORS });
+    });
+    page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/admin/update-worker")) { now.posts.push(r.postDataJSON().what); now.live = r.postDataJSON().what === "undo" ? mine.worker : worker; } });
+    return now;
+  };
+
+  test("nothing waiting: up to date, no button; the setup is offered", async ({ page, log }) => {
     await page.goto(SITE + "admin.html");
-    await expect(box(page)).toContainText("✅ Ready.");
-    await box(page).locator("#wu-go").click();
-    await expect(box(page)).toContainText("Updating the Worker…");
-    await expect(box(page)).toContainText("✅ Worker updated", { timeout: 20000 });
-    await box(page).screenshot({ path: test.info().outputPath("box.png") });
-    await box(page).locator("#wu-undo").click();
-    await box(page).locator("#wu-undo").click();
-    await expect(box(page)).toContainText("✅ Undone", { timeout: 20000 });
+    await expect(state(page)).toHaveText("✅ Up to date");
+    await expect(note(page)).toBeHidden();
+    for (const id of ["wu-see", "wu-again"]) await expect(page.locator(`#${id}`)).toBeHidden();
+    await expect(box(page).locator("#wu-msg a")).toHaveAttribute("href", "guide/one-tap.html");
+    await ready();
+    await page.reload();
+    await expect(state(page)).toHaveText("✅ Up to date");
+    await expect(box(page)).not.toContainText("set it up");
+    await shot(page, box(page), "up-to-date");
     await noSideScroll(page);
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
-  // A kit release with new Worker code, and this copy's Web Update working.
-  const release = async (page, mineWorker) => {
-    const mine = JSON.parse(fs.readFileSync(path.join(process.env.RS_REPO, "site/version.json"), "utf8"));
-    const next = { ...mine, version: "1.3.99", worker: 99, notes: ["Something new"], workerNotes: ["Something for the Worker"] };
-    await page.route(/raw\.githubusercontent\.com\/.*version\.json/, (r) => r.fulfill({ json: next, headers: CORS }));
-    if (mineWorker) await page.route(/\/site\/version\.json/, (r) => r.fulfill({ json: next }));
-    await page.route(/\/admin\/update(\?|$)/, (r) => r.fulfill({ json: r.request().method() === "POST" ? { ok: true } : { status: "completed", conclusion: "success", created: new Date().toISOString(), url: "https://github.com/t/t" }, headers: CORS }));
-  };
-  const starts = (page) => { const list = []; page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/admin/update-worker")) list.push(r.postDataJSON().what); }); return list; };
-
-  test("one tap does both", async ({ page }) => {
-    await ready(); await release(page);
-    const started = starts(page);
+  test("no signal: can't check, never up to date", async ({ page }) => {
+    await ready();
+    await page.route(/raw\.githubusercontent\.com/, (r) => r.abort());
     await page.goto(SITE + "admin.html");
-    await expect(page.locator("#update-note")).toContainText("with nothing to paste");
-    await page.locator("#btn-update-both").click();
-    await expect(page.locator("#update-msg")).toContainText("Now the Worker Update");
-    await expect(page.locator("#update-msg")).toContainText("Web and Worker Update done.", { timeout: 20000 });
-    expect(started).toEqual(["update"]);
-    await page.locator("#update-note").screenshot({ path: test.info().outputPath("both.png") });
+    await expect(state(page)).toHaveText("Couldn't check for an update");
+    await shot(page, box(page), "cant-tell");
+    await page.unroute(/raw\.githubusercontent\.com/);
+    await page.locator("#wu-again").click();
+    await expect(state(page)).toHaveText("✅ Up to date");
   });
 
-  test("Web Update alone leaves the Worker alone", async ({ page }) => {
-    await ready(); await release(page);
-    const started = starts(page);
+  test("one Update does both parts, then undo", async ({ page }) => {
+    await ready();
+    const now = await release(page);
     await page.goto(SITE + "admin.html");
+    await expect(note(page)).toContainText("Update available: version 1.9.99");
+    for (const t of ["Something new", "Something for the Worker", "about 3 minutes"]) await expect(note(page)).toContainText(t);
+    await expect(note(page).locator("button")).toHaveCount(1);
+    await expect(state(page)).toHaveText("An update is ready");
+    await page.locator("#wu-see").click();
+    await expect(page.locator("#btn-update")).toBeInViewport();
+    await shot(page, note(page), "available");
     await page.locator("#btn-update").click();
-    await expect(page.locator("#update-msg")).toContainText("Updated. GitHub is publishing");
-    expect(started).toEqual([]);
+    await expect(page.locator("#update-msg")).toContainText("the last part");
+    await expect(page.locator("#update-msg")).toContainText("✓ Updated.", { timeout: 20000 });
+    expect(now.posts).toEqual(["site", "update"]);
+    await page.locator("#btn-reload").click();
+    await expect(state(page)).toHaveText("✅ Up to date");
+    await expect(note(page)).toBeHidden();
+    await page.locator("#wu-back summary").click();
+    await expect(page.locator("#wu-back-web a").first()).toHaveAttribute("href", /undo-update\.yml$/);
+    await shot(page, box(page), "undo");
+    await page.locator("#wu-undo").click();
+    await page.locator("#wu-undo").click();
+    await expect(state(page)).toHaveText("An update is ready", { timeout: 30000 });
+    await expect(note(page)).toContainText("Update available");
+    await expect(page.locator("#wu-back-one")).toBeHidden();
+    await noSideScroll(page);
   });
 
-  test("a waiting Worker Update: one button, paste steps folded away", async ({ page }) => {
-    await ready(); await release(page, true);
-    await page.addInitScript(() => localStorage.setItem("rs.wantWorker", "99"));
+  test("an update of the pages alone: leaves the Worker alone, and its undo isn't offered", async ({ page }) => {
+    await ready();
+    const now = await release(page, { worker: 4 });
+    now.live = 4;
     await page.goto(SITE + "admin.html");
-    await expect(page.locator("#btn-worker-auto")).toBeVisible();
-    await expect(page.locator("#btn-copy-worker")).toBeHidden();
-    await page.locator("#update-note").screenshot({ path: test.info().outputPath("waiting.png") });
-    await page.route(/\/config/, (r) => r.fulfill({ json: { workerVersion: 99 }, headers: CORS }));
-    await page.locator("#btn-worker-auto").click();
-    await expect(page.locator("#auto-msg")).toContainText("Worker Update done", { timeout: 20000 });
+    await expect(note(page)).toContainText("about 2 minutes");
+    await expect(note(page)).not.toContainText("Something for the Worker");
+    await page.locator("#btn-update").click();
+    await expect(page.locator("#update-msg")).toContainText("✓ Updated.");
+    expect(now.posts).toEqual(["site"]);
+    await page.locator("#btn-reload").click();
+    await expect(state(page)).toHaveText("✅ Up to date");
+    await page.locator("#wu-back summary").click();
+    await expect(page.locator("#wu-back-one")).toBeHidden();
   });
 
-  // A rider from before step 7: whatever is missing, the card leads to the setup.
+  test("set up, only the Worker's part is waiting: Update", async ({ page }) => {
+    await ready();
+    await release(page, { have: "site" });
+    await page.goto(SITE + "admin.html");
+    await expect(note(page).locator("h3")).toHaveText("Update available");
+    await expect(page.locator("#btn-copy-worker")).toBeHidden();
+    await page.locator("#btn-worker-auto").click();
+    await expect(page.locator("#auto-msg")).toContainText("✓ Updated", { timeout: 20000 });
+    await expect(note(page)).toBeHidden({ timeout: 10000 });
+    await expect(state(page)).toHaveText("✅ Up to date");
+  });
+
+  // A rider from before step 7: whatever is missing, the update leads to the setup.
   for (const [name, answer] of [["an older Worker", null], ["no token", { status: "off" }], ["no file", { status: "missing" }]]) {
-    test(`${name}: a waiting Worker Update leads to the one-time setup`, async ({ page }) => {
-      await release(page, true);
+    test(`${name}: Update, then one more step, the one-time setup`, async ({ page }) => {
+      const now = await release(page);
       await page.route(/\/admin\/update-worker/, (r) => (answer ? r.fulfill({ json: answer, headers: CORS }) : notFound(r)));
       await page.goto(SITE + "admin.html");
-      await expect(page.locator("#update-note")).toContainText("one-time setup (about 15 minutes)");
-      await page.locator("#btn-worker-show").click();
+      await expect(note(page)).toContainText("one more step after it");
+      await page.locator("#btn-update").click();
+      await expect(page.locator("#update-msg")).toContainText("One more step after the reload");
+      expect(now.posts).toEqual(["site"]);
+      await page.locator("#btn-reload").click();
+      await expect(note(page)).toContainText("One more step to finish the update");
+      await expect(state(page)).toHaveText("An update is ready");
       await expect(page.locator("#btn-worker-auto")).toHaveCount(0);
       await expect(page.locator("#btn-copy-worker")).toBeHidden();
-      await page.locator("#update-note").screenshot({ path: test.info().outputPath("setup.png") });
-      await page.locator("#update-note summary").click(); // pasting is still possible
+      await shot(page, note(page), "one-more-step");
+      await note(page).locator("summary").click(); // pasting is still possible
       await expect(page.locator("#btn-copy-worker")).toBeVisible();
       await page.locator("#btn-setup-tap").click();
       await expect(page).toHaveURL(/guide\/one-tap\.html#update$/);
@@ -192,27 +237,46 @@ test.describe("Base Camp", () => {
       expect(await page.locator("#update summary").evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + 20, b.y + 8)); })).toBe(true); // not under the menu bar
       await page.screenshot({ path: test.info().outputPath("order.png") });
       for (const id of ["part-a", "part-b", "older-copy", "check"]) {
-        await page.locator(`#update a[href="#${id}"]`).click();
+        await page.locator(`#update a[href="#${id}"]`).first().click();
         await expect(page.locator(`#${id}`)).toBeInViewport();
       }
       await noSideScroll(page);
     });
   }
 
-  test("set up, but the last update failed: the paste steps", async ({ page }) => {
+  test("set up, but the last try failed: try again, or the paste steps", async ({ page }) => {
     await mock.reset({ GITHUB_TOKEN: "fails" });
     await mock.admin("POST", "/admin/update-worker", { what: "update", repo: "t/t" });
     for (let i = 0; i < 3; i++) await mock.admin("GET", "/admin/update-worker?repo=t/t");
-    await release(page, true);
-    await page.addInitScript(() => localStorage.setItem("rs.wantWorker", "99"));
+    await release(page, { have: "site" });
     await page.goto(SITE + "admin.html");
+    await expect(page.locator("#btn-worker-auto")).toHaveText("Try again");
     await expect(page.locator("#btn-copy-worker")).toBeVisible();
     await expect(page.locator("#btn-setup-tap")).toHaveCount(0);
+    await expect(box(page)).toContainText("❌ The last update didn't work");
   });
 
-  test("not set up: the update card says what comes after", async ({ page }) => {
-    await release(page);
-    await page.goto(SITE + "admin.html");
-    await expect(page.locator("#update-note")).toContainText("plus a one-time setup");
+  test("the strip on other pages: one word, one color", async ({ page }) => {
+    const now = await release(page);
+    const colors = [];
+    for (const site of [false, true]) {
+      now.site = site;
+      await page.goto(SITE + "studio.html");
+      await page.evaluate(() => sessionStorage.removeItem("rs.updateBadge"));
+      await page.reload();
+      const strip = page.locator(".rs-update-badge");
+      await expect(strip.locator(".rs-ub-open")).toHaveText(/^● Update available Open ›$/);
+      colors.push(await strip.evaluate((e) => getComputedStyle(e).backgroundColor));
+      await page.screenshot({ path: test.info().outputPath("strip.png") });
+    }
+    expect(colors[0]).toBe(colors[1]);
+  });
+
+  test("no Web or Worker Update for riders to tell apart", async ({ isMobile }) => {
+    test.skip(isMobile, "no page: once is enough");
+    const dir = path.join(process.env.RS_REPO, "site");
+    for (const f of fs.readdirSync(dir, { recursive: true }).filter((n) => /\.(html|js|json)$/.test(n))) {
+      expect(fs.readFileSync(path.join(dir, f), "utf8"), f).not.toMatch(/Web Update|Worker Update/);
+    }
   });
 });

@@ -55,7 +55,7 @@ test.describe("signed in", () => {
     const posts = starts(page);
     await page.route(/raw\.githubusercontent\.com\/.*version\.json/, (r) => r.fulfill({ json: { version: "1.9.99" }, headers: CORS }));
     await open(page, "good");
-    await expect(auto(page)).toContainText("Do the Web Update in Base Camp first");
+    await expect(auto(page)).toContainText("Tap Update in Base Camp first");
     expect(posts).toEqual([]);
   });
 
