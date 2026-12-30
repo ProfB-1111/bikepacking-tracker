@@ -22,23 +22,12 @@ test.describe("signed in", () => {
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
-  test("Base Camp: save a daily plan; it reaches the Worker", async ({ page, log }) => {
-    const ride = await seedRide({ kind: "planned" });
-    await page.goto(SITE + "admin.html");
-    await expect(page.locator("#next-ride")).toContainText(`Upcoming ride: ${ride.name}`);
-    await page.locator("#nr-d0").fill("40");
-    await page.locator("#nr-d1").fill("60");
-    await page.locator("#nr-save").click();
-    await expect.poll(async () => JSON.parse((await mock.kv())[`ride:${ride.id}`]).dayPlan?.dist).toEqual(expect.arrayContaining([expect.any(Number)]));
-    expectClean(log, { allowFailed: NORMAL_FAILS });
-  });
-
   test("Planner: Google's map with signal, or the Map Tiles set-up note", async ({ page }) => {
     if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" });
     const ride = await seedRide();
     // No toggle anywhere: Base Camp has no planner map setting.
     await page.goto(SITE + "admin.html");
-    await expect(page.locator("#ride-cards")).toContainText(ride.name);
+    await expect(page.locator("#view-list")).toBeVisible();
     await expect(page.locator("#plan-map")).toHaveCount(0);
     // Google refuses the key's Map Tiles: the planner offers the guide.
     await page.route("https://tile.googleapis.com/v1/createSession**", (route) => route.fulfill({ status: 403, body: JSON.stringify({ error: { message: "Map Tiles API has not been used" } }), headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }));

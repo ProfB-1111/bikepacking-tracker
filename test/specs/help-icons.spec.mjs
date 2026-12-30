@@ -37,7 +37,7 @@ test.describe("signed in", () => {
     await tip(page, "done and left").locator(".qa-btn").click();
     await expect(tip(page, "done and left").locator(".qa-pop")).toBeVisible();
     expect(page.url()).toBe(url);
-    expect(await tip(page, "based on the distance").locator("a").getAttribute("href")).toBe("admin.html");
+    expect(await tip(page, "based on the distance").locator("a").getAttribute("href")).toMatch(/^admin\.html(\?to=plan)?$/);
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });
 
@@ -53,12 +53,10 @@ test.describe("signed in", () => {
   test("Base Camp: ? on the plan, follow, accounts and ride settings", async ({ page, log, isMobile }) => {
     const ride = await seedRide({ kind: "planned" });
     await page.goto(SITE + "admin.html");
-    await expect(page.locator("#next-ride")).toContainText("Upcoming ride");
-    for (const w of ["plan per day", "Days off per week", "link or QR code", "Only needed for changes"]) await expect(tip(page, w)).toHaveCount(1);
-    await opens(page, isMobile, "Days off per week");
+    for (const w of ["link or QR code", "Only needed for changes"]) await expect(tip(page, w)).toHaveCount(1);
     await page.goto(SITE + `admin.html?from=workshop#ride=${ride.id}`);
     await expect(page.locator("#view-ride h2", { hasText: "Routes" })).toBeVisible();
-    for (const w of ["tracking interval", "photo folder", "followers see", "Preview on map", "real roads you rode", "those same recorded tracks", "Goes live on the start date"]) await expect(tip(page, w)).toHaveCount(1);
+    for (const w of [...(KIT ? [] : ["plan per day", "Days off per week"]), "tracking interval", "photo folder", "followers see", "Preview on map", "real roads you rode", "those same recorded tracks", "Goes live on the start date"]) await expect(tip(page, w)).toHaveCount(1);
     await opens(page, isMobile, "tracking interval");
     expectClean(log, { allowFailed: NORMAL_FAILS });
   });

@@ -9,7 +9,7 @@
  * start and end; Ride at a glance opens the live map.
  *
  * The daily plan (distance and climbing per day, rest days per week) is set on
- * Base Camp. Each day ends at the top distance or the top climbing, whichever
+ * the ride (Base Camp → Edit rides). Each day ends at the top distance or the top climbing, whichever
  * comes first. Riding past it gets a cheer; the cards don't move until the
  * day's riding is over (tracking turned off, or the day's recorded ride has
  * arrived). Then Today ends where the rider stopped and Tomorrow starts there.
@@ -28,6 +28,8 @@
   const DATA = "studio-data-v1";
   const WAIT_MS = 4000;
   const MI = 1609.344;
+  // Inside cards that are links themselves, so a span; the tap is caught below.
+  const SET_PLAN = '<span class="to-plan" role="link" tabindex="0">Set a daily plan</span>';
   const ls = {
     get(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* full or blocked */ } },
@@ -531,11 +533,11 @@
     if (rest) {
       t += `<div class="note"><b>Rest day.</b>${more ? " Tomorrow starts from here." : ""} Your map shows it too. If you ride more than ${fmtD(window.Progress.RIDING_DAY_M, true)}, today counts as a riding day again.</div>`;
     } else if (over) {
-      t += `<div class="note">Done for today, stopped at ${clock(over.t, S.tz)}.${more && next === now ? " Tomorrow starts from here." : ""}${end ? "" : " Set a daily plan in Base Camp to see where tomorrow ends, and a finish date."}</div>`;
+      t += `<div class="note">Done for today, stopped at ${clock(over.t, S.tz)}.${more && next === now ? " Tomorrow starts from here." : ""}${end ? "" : ` ${SET_PLAN} to see where tomorrow ends, and a finish date.`}</div>`;
     } else if (end) {
       const left = end.m - now;
       t += `<div class="note">${planText(plan)}${left > 300 ? ` About ${fmtD(left)} left in today's plan.` : ""}</div>`;
-    } else t += `<div class="note">Set a daily plan in Base Camp to see where today and tomorrow end, and a finish date.</div>`;
+    } else t += `<div class="note">${SET_PLAN} to see where today and tomorrow end, and a finish date.</div>`;
     out.push(t + "</a>");
 
     // ----- Tomorrow at a glance -----
@@ -790,6 +792,16 @@
     }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
   }
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-gps")) { e.preventDefault(); e.stopPropagation(); phoneGps(true); } }, true);
+
+  // "Set a daily plan": straight to it, in the ride's settings.
+  const toPlan = (e) => {
+    if (!e.target.closest?.(".to-plan") || (e.type === "keydown" && e.key !== "Enter")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    location.href = `admin.html?to=plan${S.ride ? `#ride=${encodeURIComponent(S.ride.id)}` : ""}`;
+  };
+  document.addEventListener("click", toPlan, true);
+  document.addEventListener("keydown", toPlan, true);
 
   // ---------- the weather card's refresh circle ----------
   let wxBusy = false;

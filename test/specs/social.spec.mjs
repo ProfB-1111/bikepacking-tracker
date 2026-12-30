@@ -727,7 +727,7 @@ test.describe("with the Worker from before", () => {
     test("Base Camp as it was", async ({ page, log }) => {
       const ride = await seedRide();
       await page.goto(`${SITE}admin.html`);
-      await expect(page.locator("#next-ride")).toBeVisible();
+      await expect(page.locator("#next-ride, #btn-edit-rides")).toBeVisible();
       await expect(page.locator("#social-home")).toBeEmpty();
       await page.goto(`${SITE}admin.html?from=workshop#ride=${ride.id}`);
       await expect(page.locator("#ride-title")).toHaveText(ride.name);
