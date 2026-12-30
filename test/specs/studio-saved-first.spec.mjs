@@ -175,3 +175,19 @@ test("a link to another ride never shows the saved one first", async ({ page }) 
   await expect(page.locator("#ride-name")).toHaveText("Second ride");
   expect(await page.evaluate(() => [...window.__names])).not.toContain("First ride");
 });
+
+test("little maps: squares the map files don't have are filled from the bigger one around them; one readable credit", async ({ page, context, log }) => {
+  await seedRide({ kind: "live" });
+  const deep = tinyMap(); deep[101] = 4; // says it goes to zoom 4, but holds only the whole world
+  await context.route(/\/tiles\/.*\.pmtiles/, (route) => {
+    if (log.offline || log.weak) return route.fallback();
+    const m = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range || "bytes=0-99999");
+    return route.fulfill({ status: 206, body: deep.subarray(+m[1], +m[2] + 1), headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Range", "Access-Control-Expose-Headers": "ETag", ETag: '"deep"' } });
+  });
+  await openOnce(page);
+  await expect(page.locator(".minimap.has-map").first()).toBeVisible({ timeout: 20_000 });
+  const map = await page.evaluate(() => { const m = window.__studioMaps.list[0], s = m.getStyle(); return { below: Object.keys(s.sources).filter((k) => k.startsWith("below")), limits: !!m.getSource("protomaps").tileBounds }; });
+  expect(map).toEqual({ below: ["below0"], limits: false });
+  await expect(page.locator(".minimap.has-map .mm-credit").first()).toHaveText("© OpenStreetMap · Protomaps");
+  await expect(page.locator(".minimap .maplibregl-ctrl-attrib")).toHaveCount(0);
+});
