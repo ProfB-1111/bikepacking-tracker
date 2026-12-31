@@ -90,6 +90,45 @@ test("the hours scroll sideways in Studio and on the live map", async ({ page })
   await bandScrolls(page, page.locator("#weather-card .wx-hours"));
 });
 
+// Made-up wind, repeating every three hours: from the NE, from the S, none.
+test("each hour shows the wind: an arrow the way it blows and the speed; a forecast saved without it still opens", async ({ page, context }) => {
+  let has = true;
+  await context.route(/api\.open-meteo\.com/, (route) => {
+    const w = openMeteo(new URL(route.request().url()));
+    for (const x of [w].flat()) {
+      const h = x.hourly;
+      if (!h) continue;
+      if (has) h.time.forEach((t, i) => { const k = i % 3; h.wind_speed_10m[i] = [32, 16, 0.3][k]; h.wind_direction_10m[i] = [45, 180, 90][k]; });
+      else { delete h.wind_speed_10m; delete h.wind_direction_10m; }
+    }
+    return route.fulfill({ json: w, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await open(page, await seedRide());
+  await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+  await page.locator("#wx-tomorrow .wx-ic").click();
+  const winds = (box) => box.locator(".wx-h-wind").evaluateAll((l) => l.map((w) => [w.title, w.querySelector("svg")?.style.transform || ""]));
+  // 5, 6 and 7 AM
+  expect((await winds(dlg(page))).slice(0, 3)).toEqual([["No wind", ""], ["Wind 20 mph from NE", "rotate(225deg)"], ["Wind 10 mph from S", "rotate(0deg)"]]);
+  expect(await winds(dlg(page))).toHaveLength(19);
+  await shot(page, "wind-tomorrow");
+  await page.keyboard.press("Escape");
+  await page.locator("#wx-today .wx-ic").click();
+  expect(await winds(dlg(page))).toHaveLength(24);
+  await shot(page, "wind-today");
+  await page.goto(SITE + "index.html");
+  await page.locator("#weather-pill").click();
+  await expect(page.locator("#weather-card .wx-h-wind")).toHaveCount(24);
+  if (process.env.PIC) await page.locator("#weather-card").screenshot({ path: `${process.env.PIC}-wind-map-${test.info().project.name}.png` });
+  has = false;
+  await page.goto(SITE + "studio.html");
+  await expect(page.locator("#net")).toContainText("Online");
+  await expect(page.locator("#wx-today")).toContainText("50°F");
+  await page.waitForTimeout(500);
+  await page.locator("#wx-today .wx-ic").click();
+  await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
+  await expect(dlg(page).locator(".wx-h-wind")).toHaveCount(0);
+});
+
 test("Day 1 of a planned ride: the start day", async ({ page }) => {
   await open(page, await seedRide({ kind: "planned" }));
   await expect(page.locator("#wx-day1")).toContainText("Afternoon");
