@@ -43,7 +43,8 @@ const spills = (page) => card(page).evaluate((c) => [...c.querySelectorAll(".bod
 test("followers see the card, in the map's day colours, with nothing of the rider's own", async ({ page }, info) => {
   await ride();
   await page.goto(SITE);
-  await expect(card(page)).toContainText("Ride at a glance");
+  await expect(card(page)).toContainText("Ride stats");
+  await expect(card(page)).not.toContainText("Ride at a glance");
   await expect(card(page)).toContainText("Highest point");
   await expect(card(page)).toContainText(/Day 6 of about \d+/);
   await expect(card(page)).toContainText("Finish around");
