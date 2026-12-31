@@ -117,3 +117,44 @@ test("the friend's map and album open", async ({ page, log }) => {
   await expect(f.locator("#status-line")).toContainText(/Riding|Done|update/);
   expect(log.errors).toEqual([]);
 });
+
+test("Feedback: there for a rider looking in from Friends' rides, not on the same page opened by its link", async ({ page, context, log }, info) => {
+  test.skip(!fs.readFileSync(path.join(COPY, "site/js/feedback-button.js"), "utf8").includes("framed"), "the friend's copy doesn't have it");
+  let sent = null;
+  await context.route("https://ride-studio-feedback.benej435.workers.dev/**", (r) => { if (r.request().method() === "POST") sent = r.request().postDataJSON(); return r.fulfill({ json: { number: 1, url: "https://github.com/ProfB-1111/ride-studio/issues/1" }, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } }); });
+  const f = await openFriend(page);
+  await expect(f.locator("aside.sidebar > .rs-fb-foot")).toHaveCount(1);
+  if (process.env.SHOTS) { await f.locator(".rs-fb-btn").scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/map-${info.project.name}.png` }); }
+  await page.locator('.fm-bar [data-k="album"]').click();
+  await expect(f.locator("#count")).toHaveText("3 / 3");
+  // The button takes nothing from the photo: same size with it and without it.
+  const heights = await f.locator("#stage").evaluate((el) => {
+    const h = () => Math.round(el.getBoundingClientRect().height), foot = document.querySelector(".rs-fb-foot"), html = document.documentElement;
+    const withIt = h();
+    foot.style.display = "none"; html.classList.remove("rs-fb-on");
+    const without = h();
+    foot.style.display = ""; html.classList.add("rs-fb-on");
+    return { withIt, without };
+  });
+  expect(heights.withIt).toBeGreaterThanOrEqual(heights.without);
+  if (process.env.SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/album0-${info.project.name}.png` }); await f.locator(".rs-fb-btn").scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/album-${info.project.name}.png` }); }
+  await f.locator(".rs-fb-btn").click();
+  await f.locator("dialog.rs-fb textarea").fill("Photos look tiny");
+  await f.locator("[data-shot]").click();
+  await expect(f.locator("dialog.rs-fb .msg")).toContainText("Maps can come out blank", { timeout: 20000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/form-${info.project.name}.png` });
+  await f.locator("[data-send]").click();
+  await expect(f.locator("dialog.rs-fb .msg")).toContainText("Sent, thank you");
+  expect(sent).toMatchObject({ kind: "bug", text: "Photos look tiny", page: "Photo album" });
+  expect(sent.details.Where).toContain("Friends' rides");
+  expect(sent.image).toMatch(/^data:image\/jpeg/);
+
+  // The public link, for everyone else.
+  const pub = await context.newPage();
+  for (const p of ["", "album.html", "rides.html"]) {
+    await pub.goto(`${HOME}/ride-studio/site/${p}`);
+    await pub.waitForTimeout(1000);
+    await expect(pub.locator(".rs-fb-foot")).toHaveCount(0);
+  }
+  expect(log.errors).toEqual([]);
+});
