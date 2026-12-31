@@ -5,6 +5,8 @@
  * css/weather-card.css; the box drawn into needs the class "wx-card".
  *
  *   WeatherCard.now(box, forecast, {at, stopped, from})   right now, the next 24 hours
+ *       and with title, later: {title, forecast}   the later hours at another place
+ *   WeatherCard.ahead(forecast, later forecast, ms)   the rest of the day in short, for Studio's box
  *   WeatherCard.day(box, key, [{title, forecast, ride, show}], {at})   one day, at one or more places
  *
  * ride, show: [first, last] hour, 0–23: the hours the summary is about, and the
@@ -66,6 +68,7 @@
     rain: d.hourly.precipitation_probability[i0 + k],
     wind: d.hourly.wind_speed_10m?.[i0 + k], // not in forecasts saved before the band showed wind
     dir: d.hourly.wind_direction_10m?.[i0 + k],
+    sky: d.hourly.weather_code[i0 + k],
     ...code(d.hourly.weather_code[i0 + k], d.hourly.is_day[i0 + k]),
   }));
   // An arrow the way the wind blows, and its speed.
@@ -114,30 +117,65 @@
     return f;
   }
 
-  function now(box, d, { at, stopped = false, from: start = 0 }) {
+  const localHour = (ms, tz) => Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(ms));
+  const hourAt = (d, ms) => d.hourly.time.findIndex((t) => toMs(d, t) >= ms - 30 * 60 * 1000);
+  // The hour the place changes from "now" to "later on": 1 PM, as on
+  // tomorrow's card, and from noon on three hours ahead.
+  const turnAt = (hourMs, tz) => { const h = localHour(hourMs, tz); return hourMs + (h < 12 ? 13 - h : 3) * 3600e3; };
+
+  // From the hour at ms: { hour, later: {name, …}, sky, rain, lo, hi }, or null
+  // when the forecast doesn't reach that far.
+  function ahead(d, d2, ms) {
+    const tz = d.timezone, i0 = hourAt(d, ms);
+    const day = d.daily.time.indexOf(Geo.dateKey(ms, tz)), day2 = d2.daily.time.indexOf(Geo.dateKey(ms, tz));
+    if (i0 < 0 || day < 0 || day2 < 0) return null;
+    const hourMs = toMs(d, d.hourly.time[i0]), turn = turnAt(hourMs, tz), h = localHour(hourMs, tz);
+    const thenMs = h < 12 ? hourMs + (15 - h) * 3600e3 : turn, i2 = hourAt(d2, thenMs), j = hourAt(d2, turn);
+    if (i2 < 0 || j < 0 || !d.hourly.wind_speed_10m || !d2.hourly.wind_speed_10m) return null;
+    const midnight = hourMs + (24 - h) * 3600e3;
+    const rest = [...hoursOf(d, i0, (turn - hourMs) / 3600e3), ...hoursOf(d2, j, Math.max(1, (midnight - turn) / 3600e3))];
+    const th = localHour(thenMs, tz);
+    return {
+      hour: hoursOf(d, i0, 1)[0],
+      later: { ...hoursOf(d2, i2, 1)[0], name: th >= 12 && th < 17 ? "Afternoon" : th >= 17 && th < 21 ? "Evening" : "Tonight" },
+      sky: Math.max(...rest.map((x) => x.sky)),
+      rain: Math.max(...rest.map((x) => x.rain ?? 0)),
+      lo: Math.min(d.daily.temperature_2m_min[day], d2.daily.temperature_2m_min[day2]),
+      hi: Math.max(d.daily.temperature_2m_max[day], d2.daily.temperature_2m_max[day2]),
+    };
+  }
+
+  function now(box, d, { at, stopped = false, from: start = 0, title = "", later = null }) {
     const tz = d.timezone, c = d.current, h = d.hourly;
     const seen = code(c.weather_code, c.is_day);
     // From the current hour on; from the forecast's own hour if it doesn't reach that far.
-    const hourAt = (ms) => h.time.findIndex((t) => toMs(d, t) >= ms - 30 * 60 * 1000);
-    let nowMs = Math.max(start, toMs(d, c.time)), i0 = hourAt(nowMs);
-    if (i0 < 0 || i0 + 6 > h.time.length) { nowMs = toMs(d, c.time); i0 = Math.max(0, hourAt(nowMs)); }
+    let nowMs = Math.max(start, toMs(d, c.time)), i0 = hourAt(d, nowMs);
+    if (i0 < 0 || i0 + 6 > h.time.length) { nowMs = toMs(d, c.time); i0 = Math.max(0, hourAt(d, nowMs)); }
     const next = hoursOf(d, i0, 24);
     const day = Math.max(0, d.daily.time.indexOf(Geo.dateKey(nowMs, tz)));
+    // Where the day ends, for tonight and the later hours.
+    const e = later?.forecast || d, eh = e.hourly;
+    const turn = turnAt(next[0].ms, tz), j = later ? hourAt(e, turn) : -1;
+    const lows = [d, e].map((x) => x.daily.temperature_2m_min[day] ?? Infinity), highs = [d, e].map((x) => x.daily.temperature_2m_max[day] ?? -Infinity);
 
     // tonight: from now until 8 am tomorrow (local)
     const tomorrow = d.daily.time[day + 1];
     const until = tomorrow ? toMs(d, `${tomorrow}T08:00`) : Infinity;
-    const tonight = h.time.map((t, k) => ({ ms: toMs(d, t), temp: h.temperature_2m[k] })).filter((x) => x.ms >= nowMs && x.ms <= until);
-    const localHour = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(nowMs));
+    const tonight = eh.time.map((t, k) => ({ ms: toMs(e, t), temp: eh.temperature_2m[k] })).filter((x) => x.ms >= nowMs && x.ms <= until);
 
     const rows = [
       ["Wind", `${wind(c.wind_speed_10m)} from ${from(c.wind_direction_10m)}, gusts ${wind(c.wind_gusts_10m)}`],
       ["Rain", c.precipitation > 0 ? `Raining now (${metric() ? `${c.precipitation} mm` : `${(c.precipitation / 25.4).toFixed(2)} in`} last hour)` : `${next[0]?.rain ?? 0}% chance this hour`],
-      ["Today", `High ${deg(d.daily.temperature_2m_max[day])} · low ${deg(d.daily.temperature_2m_min[day])}`],
+      ["Today", `High ${deg(Math.max(...highs))} · low ${deg(Math.min(...lows))}`],
     ];
-    if (tonight.length && (stopped || localHour >= 16)) rows.push(["Tonight", `Low ${temp(Math.min(...tonight.map((x) => x.temp)))}`]);
+    if (tonight.length && (stopped || localHour(nowMs, tz) >= 16)) rows.push(["Tonight", `Low ${temp(Math.min(...tonight.map((x) => x.temp)))}`]);
     rows.push(["Sunset", `${Geo.clock(toMs(d, d.daily.sunset[day]), tz)} · sunrise ${Geo.clock(toMs(d, d.daily.sunrise[tomorrow ? day + 1 : day]), tz)}`]);
-    fill(box, [head(seen.icon, temp(c.temperature_2m), `${seen.label} · feels ${temp(c.apparent_temperature)}`), table(rows), strip(next, tz, "The next 24 hours"), foot(at, tz)]);
+    const n = (turn - next[0].ms) / 3600e3;
+    const bands = j < 0 ? [strip(next, tz, "The next 24 hours")] : [
+      el("div", "wx-place", title), strip(next.slice(0, n), tz, title),
+      el("div", "wx-place", later.title), strip(hoursOf(e, j, 24 - n), tz, later.title),
+    ];
+    fill(box, [head(seen.icon, temp(c.temperature_2m), `${seen.label} · feels ${temp(c.apparent_temperature)}`), table(rows), ...bands, foot(at, tz)]);
   }
 
   function day(box, key, places, { at }) {
@@ -168,7 +206,7 @@
 
   const HOURLY = "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_direction_10m";
   window.WeatherCard = {
-    code, temp, deg, wind, from, now, day,
+    code, temp, deg, wind, from, now, ahead, day,
     VARS: {
       now: {
         current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,is_day",

@@ -889,6 +889,10 @@
     wxDlg.scrollTop = 0;
   }
 
+  const where2 = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}`;
+  // The two halves under the summary: [words, {temp, wind, dir}] each.
+  const wxEnds = (...ends) => `<div class="wx-ends">${ends.map(([t, h]) => `<div><span>${t}</span><b>${tC(h.temp)}, ${h.wind < 5 ? "calm" : `${from(h.dir)} ${wind(h.wind)}`}</b></div>`).join("")}</div>`;
+
   let wxTurn = 0; // only the newest load may write to the cards
   // force: try the network even when the page is showing saved data.
   // gpsError: why the refresh circle couldn't get the phone's position.
@@ -924,10 +928,31 @@
       const here = weatherPlace();
       const say = (icon, title, small, more = "", card = null) => put("wx-today", `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${title}</b><small>${small}</small></div></div>${more}`, card);
       if (here) {
-        const w = (await weather([here], WX.VARS.now, "wx-today", force, savedOnly))?.[0];
-        if (w?.current) {
+        // As on tomorrow's card the place moves along the route: now where the
+        // rider is, later on where today's plan ends (there already, or no plan:
+        // the same place).
+        const day = liveDay();
+        const goes = !!day.end && !day.over && !day.rest && day.end.m - day.now > 2000;
+        const ws = (await weather(goes ? [here, pointAt(R, day.end.m)] : [here], WX.VARS.now, "wx-today", force, savedOnly)) || [];
+        // A forecast saved on the way: once there, the one for the nearest place.
+        const off = (w) => Math.hypot(w.latitude - here.lat, (w.longitude - here.lon) * Math.cos((here.lat * Math.PI) / 180));
+        const w = goes || ws.length < 2 ? ws[0] : ws.reduce((x, y) => (off(y) < off(x) ? y : x));
+        const moves = goes && ws.length > 1;
+        const parts = w?.current && WX.canNow(w) && WX.canNow(moves ? ws[1] : w) && WX.ahead(w, moves ? ws[1] : w, Date.now());
+        if (parts) {
+          const { hour, later, sky, rain, lo, hi } = parts;
+          const [label, icon] = wmo(sky);
+          const words = here.words === "where you last pinged" ? (S.pos != null ? where2(day.now) : here.words) : here.words;
+          const first = `Now, ${words}`, then = `${later.name}, ${moves ? where2(day.end.m) : words}`;
+          const h = wxSavedAt.t ? hour : { temp: w.current.temperature_2m, wind: w.current.wind_speed_10m, dir: w.current.wind_direction_10m };
+          say(icon, `${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}`, `${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}${gpsError ? `. ${gpsError}` : ""}`,
+            wxEnds([first, h], [then, later]) + localLink(here, w),
+            { title: "Today's weather", sub: here.words, draw: (box, at) => WX.now(box, w, { at, stopped: !!day.over, from: Date.now(), title: first, later: moves ? { title: then, forecast: ws[1] } : null }) });
+        } else if (w?.current) {
+          // Saved by an earlier Ride Studio, or too old for the hours ahead: only the weather then.
           const [label, icon] = wmo(w.current.weather_code);
-          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, (asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`) + (gpsError ? `. ${gpsError}` : ""), localLink(here, w), WX.canNow(w) && { title: "Today's weather", sub: here.words, draw: (box, at) => WX.now(box, w, { at, stopped: !!liveDay().over, from: Date.now() }) });
+          say(icon, `${tC(w.current.temperature_2m)} · ${label.toLowerCase()}`, asOf() || `Wind ${wind(w.current.wind_speed_10m)} from the ${from(w.current.wind_direction_10m)}, ${here.words}`, localLink(here, w),
+            WX.canNow(w) && { title: "Today's weather", sub: here.words, draw: (box, at) => WX.now(box, w, { at, stopped: !!day.over, from: Date.now() }) });
         } else say("🌡️", "No forecast saved", "Needs signal; tap the circle when you have some");
       } else say("🌡️", "No weather yet", gpsError || "Tap the circle for the weather where you are");
     }
@@ -955,17 +980,15 @@
     const code = Math.max(wa.daily.weather_code[ia], wb.daily.weather_code[ib]);
     const rain = Math.max(wa.daily.precipitation_probability_max?.[ia] ?? 0, wb.daily.precipitation_probability_max?.[ib] ?? 0);
     const [label, icon] = wmo(code);
-    const at = (w, hh) => { const i = hourIdx(w, key, hh); return i < 0 ? null : { t: w.hourly.temperature_2m[i], ws: w.hourly.wind_speed_10m[i], wd: w.hourly.wind_direction_10m[i] }; };
+    const at = (w, hh) => { const i = hourIdx(w, key, hh); return i < 0 ? null : { temp: w.hourly.temperature_2m[i], wind: w.hourly.wind_speed_10m[i], dir: w.hourly.wind_direction_10m[i] }; };
     const am = at(wa, 8), pm = at(wb, 15);
-    const wtxt = (h) => (h.ws < 5 ? "calm" : `${from(h.wd)} ${wind(h.ws)}`);
-    const where2 = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${numD(m)}`;
     const morning = `Morning, ${where2(m0)}`, afternoon = `Afternoon, ${where2(m1)}`;
     const card = am && pm && ws.every(WX.canDay) && {
       title: id === "wx-day1" ? "Day 1's weather" : "Tomorrow's weather", sub: keyLabel(key),
       draw: (box, at) => WX.day(box, key, [{ title: morning, forecast: wa, ride: [7, 12], show: [5, 12] }, { title: afternoon, forecast: wb, ride: [13, 18], show: [13, 23] }], { at }),
     };
     put(id, `<div class="wx-row"><span class="wx-ic">${icon}</span><div><b>${tDeg(lo)}–${tC(hi)} · ${label.toLowerCase()}</b><small>${rain}% chance of rain${asOf() ? ` · ${asOf()}` : ""}</small></div></div>`
-      + (am && pm ? `<div class="wx-ends"><div><span>${morning}</span><b>${tC(am.t)}, ${wtxt(am)}</b></div><div><span>${afternoon}</span><b>${tC(pm.t)}, ${wtxt(pm)}</b></div></div>` : "") + localLink(a, wa), card);
+      + (am && pm ? wxEnds([morning, am], [afternoon, pm]) : "") + localLink(a, wa), card);
   }
 
   // ---------- your thoughts on the day (signed in on this phone) ----------

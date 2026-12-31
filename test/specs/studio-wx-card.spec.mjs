@@ -71,15 +71,15 @@ test("the hours scroll sideways in Studio and on the live map", async ({ page })
   await open(page, await seedRide());
   await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
   await page.locator("#wx-today .wx-ic").click();
-  await bandScrolls(page, dlg(page).locator(".wx-hours"));
+  await bandScrolls(page, dlg(page).locator(".wx-hours").last());
   await shot(page, "scrolled");
   // New data while it's open: the band stays there. Opened again: back at the start.
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("tracker:units-changed")));
   await page.waitForTimeout(500);
-  expect(await dlg(page).locator(".wx-hours").evaluate((b) => b.scrollLeft)).toBeGreaterThan(100);
+  expect(await dlg(page).locator(".wx-hours").last().evaluate((b) => b.scrollLeft)).toBeGreaterThan(100);
   await page.keyboard.press("Escape");
   await page.locator("#wx-today .wx-ic").click();
-  expect(await dlg(page).locator(".wx-hours").evaluate((b) => b.scrollLeft)).toBe(0);
+  expect(await dlg(page).locator(".wx-hours").last().evaluate((b) => b.scrollLeft)).toBe(0);
   await page.keyboard.press("Escape");
   await page.locator("#wx-tomorrow .wx-ic").click();
   await bandScrolls(page, dlg(page).locator(".wx-hours").last());
@@ -191,3 +191,76 @@ for (const [tz, name, url] of [
     await expect(local.first()).toBeHidden();
   });
 }
+
+// Today, in the forecast's own (Vermont) time: 40° where the rider is, 60° where the day ends.
+test.describe("Today moves along the route", () => {
+  const local = (context, hh, edit = () => {}) => context.route(/api\.open-meteo\.com/, (route) => {
+    const w = [openMeteo(new URL(route.request().url()))].flat();
+    w.forEach((x, k) => {
+      x.timezone = "America/New_York";
+      x.utc_offset_seconds = -18000;
+      if (x.current) x.current.time = `${x.daily.time[0]}T${hh}:00`;
+      if (x.hourly) x.hourly.temperature_2m = x.hourly.time.map(() => (k ? 15.6 : 4.4));
+    });
+    edit(w);
+    return route.fulfill({ json: w.length > 1 ? w : w[0], headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  const times = (page, i) => dlg(page).locator(".wx-hours").nth(i).locator(".wx-h-time").allTextContents();
+  const temps = (page, i) => dlg(page).locator(".wx-hours").nth(i).locator(".wx-h-temp").allTextContents();
+
+  test.describe("in the morning", () => {
+    test.use({ hour: 9 });
+    test("now where the rider is, the afternoon where today's plan ends; the hours change place at 1 PM", async ({ page, context }) => {
+      await local(context, "09", (w) => { if (w[1]?.current) w[1].hourly.precipitation_probability[17] = 80; });
+      const ride = await seedRide();
+      const asks = [];
+      page.on("request", (r) => { const u = new URL(r.url()); if (u.host === "api.open-meteo.com" && u.searchParams.has("current")) asks.push(u.searchParams.get("latitude").split(",")); });
+      await open(page, ride);
+      const box = page.locator("#wx-today");
+      await expect(box).toContainText("39°–57°F · partly cloudy");
+      await expect(box).toContainText("80% chance of rain");
+      await expect(box.locator(".wx-ends > div")).toHaveText([/^Now, mile \d+50°F, W 6 mph$/, /^Afternoon, mile \d+60°F, W 6 mph$/]);
+      const mile = await box.locator(".wx-ends span").evaluateAll((l) => l.map((x) => Number(/\d+/.exec(x.textContent)[0])));
+      expect(mile[1]).toBeGreaterThan(mile[0]);
+      expect(asks.at(-1)).toHaveLength(2);
+      expect(Number(asks.at(-1)[0])).toBeCloseTo(ride.line[17][1], 2);
+      if (process.env.PIC) await page.locator("#cards > .card").first().screenshot({ path: `${process.env.PIC}-box-${test.info().project.name}.png` });
+      await box.locator(".wx-ic").click();
+      await expect(dlg(page).locator(".wx-place")).toHaveText([/^Now, mile/, /^Afternoon, mile/]);
+      expect(await times(page, 0)).toEqual(["9 AM", "10 AM", "11 AM", "12 PM"]);
+      expect((await times(page, 1)).slice(0, 2)).toEqual(["1 PM", "2 PM"]);
+      expect(await times(page, 1)).toHaveLength(20);
+      expect([...new Set(await temps(page, 0))]).toEqual(["40°"]);
+      expect([...new Set(await temps(page, 1))]).toEqual(["60°"]);
+      await shot(page, "moves");
+    });
+    test("no daily plan: the same look, one place", async ({ page, context }) => {
+      await local(context, "09");
+      await seedRide();
+      await open(page);
+      const box = page.locator("#wx-today");
+      await expect(box.locator(".wx-ends > div")).toHaveText([/^Now, mile \d+50°F/, /^Afternoon, mile \d+40°F/]);
+      await box.locator(".wx-ic").click();
+      await expect(dlg(page).locator(".wx-hours")).toHaveCount(1);
+      await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
+    });
+  });
+
+  test("in the afternoon: the evening where the day ends, three hours on; then with no signal", async ({ page, context, network }) => {
+    await local(context, "15");
+    await open(page, await seedRide());
+    const box = page.locator("#wx-today");
+    await expect(box.locator(".wx-ends > div")).toHaveText([/^Now, mile \d+50°F/, /^Evening, mile \d+60°F/]);
+    await box.locator(".wx-ic").click();
+    expect(await times(page, 0)).toEqual(["3 PM", "4 PM", "5 PM"]);
+    expect((await times(page, 1))[0]).toBe("6 PM");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(async () => (await navigator.serviceWorker.ready) && !!navigator.serviceWorker.controller);
+    await page.waitForTimeout(300);
+    await network(false);
+    await page.reload();
+    await expect(page.locator("#net")).toContainText("Offline");
+    await expect(box).toContainText("Forecast as of");
+    await expect(box.locator(".wx-ends > div")).toHaveText([/^Now, .*40°F/, /^Evening, mile \d+60°F/]);
+  });
+});

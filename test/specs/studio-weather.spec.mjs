@@ -25,7 +25,7 @@ test.describe("location allowed", () => {
     expect(asked).toEqual([]);
     const url = page.url();
     await page.locator("#btn-wx").click();
-    await expect(page.locator("#wx-today small")).toContainText("W, where you are");
+    await expect(page.locator("#wx-today")).toContainText("Now, where you are");
     await expect(page.locator("#wx-today")).toContainText("50°F");
     await expect(page.locator("#btn-wx")).not.toHaveClass(/busy/);
     expect(asked).toEqual(["44.510,-72.910"]);
@@ -39,10 +39,10 @@ test.describe("location allowed", () => {
     await seedRide({ kind: "live" });
     const asked = asks(page);
     await open(page);
-    await expect(page.locator("#wx-today")).toContainText("where you last pinged");
+    await expect(page.locator("#wx-today")).toContainText("Now, mile");
     const ridden = await page.locator(".stats").first().innerText();
     await page.locator("#btn-wx").click();
-    await expect(page.locator("#wx-today small")).toContainText("W, where you are");
+    await expect(page.locator("#wx-today")).toContainText("Now, where you are");
     expect(asked.at(-1)).toBe("44.510,-72.910");
     expect(await page.locator(".stats").first().innerText()).toBe(ridden);
     expect(await page.evaluate(() => window.__studio.phone)).toBeNull();
@@ -52,14 +52,14 @@ test.describe("location allowed", () => {
     await seedRide({ kind: "live", pings: false });
     await open(page);
     await page.locator("#btn-wx").click();
-    await expect(page.locator("#wx-today small")).toContainText("W, where you are");
+    await expect(page.locator("#wx-today")).toContainText("Now, where you are");
     await network(false);
     await page.locator("#btn-wx").click();
     await expect(page.locator("#wx-today")).toContainText("Forecast as of");
     await expect(page.locator("#wx-today")).toContainText("50°F");
     await network(true);
     await page.locator("#btn-wx").click();
-    await expect(page.locator("#wx-today small")).toContainText("W, where you are");
+    await expect(page.locator("#wx-today")).toContainText("Now, where you are");
   });
 });
 
@@ -77,7 +77,7 @@ test("location refused with pings: still refreshes the last ping's weather", asy
   await seedRide({ kind: "live" });
   const asked = asks(page);
   await open(page);
-  await expect(page.locator("#wx-today")).toContainText("where you last pinged");
+  await expect(page.locator("#wx-today")).toContainText("Now, mile");
   const n = asked.length;
   await page.locator("#btn-wx").click();
   await expect(page.locator("#wx-today")).toContainText("allow location");
