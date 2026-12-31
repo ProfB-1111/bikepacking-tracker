@@ -64,8 +64,20 @@
     ms: toMs(d, t),
     temp: d.hourly.temperature_2m[i0 + k],
     rain: d.hourly.precipitation_probability[i0 + k],
+    wind: d.hourly.wind_speed_10m?.[i0 + k], // not in forecasts saved before the band showed wind
+    dir: d.hourly.wind_direction_10m?.[i0 + k],
     ...code(d.hourly.weather_code[i0 + k], d.hourly.is_day[i0 + k]),
   }));
+  // An arrow the way the wind blows, and its speed.
+  function windCell(x) {
+    const w = el("span", "wx-h-wind");
+    const calm = parseInt(wind(x.wind), 10) === 0;
+    if (!calm) w.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true" style="transform: rotate(${Math.round(x.dir + 180) % 360}deg)"><path d="M8 14V3M3.8 7.2 8 3l4.2 4.2"/></svg>`;
+    w.append(el("span", null, wind(x.wind)));
+    if (!calm) w.append(el("span", "wx-sr", ` from ${from(x.dir)}`));
+    w.title = calm ? "No wind" : `Wind ${wind(x.wind)} from ${from(x.dir)}`;
+    return w;
+  }
   function strip(hours, tz, label) {
     const s = el("div", "wx-hours");
     s.tabIndex = 0; // arrow keys scroll it
@@ -79,6 +91,7 @@
         el("span", "wx-h-temp", deg(x.temp)),
         el("span", "wx-h-rain", x.rain ? `${x.rain}%` : ""),
       );
+      if (x.wind != null && x.dir != null) cell.append(windCell(x));
       s.append(cell);
     });
     return s;
@@ -153,7 +166,7 @@
     fill(box, [...parts, foot(at, first.d.timezone)]);
   }
 
-  const HOURLY = "temperature_2m,precipitation_probability,weather_code,is_day";
+  const HOURLY = "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_direction_10m";
   window.WeatherCard = {
     code, temp, deg, wind, from, now, day,
     VARS: {
@@ -164,7 +177,7 @@
         forecast_days: "3",
       },
       day: {
-        hourly: `${HOURLY},apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m`,
+        hourly: `${HOURLY},apparent_temperature,wind_gusts_10m`,
         daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset",
       },
     },
