@@ -9,4 +9,6 @@ Evan's tracker keeps a preview copy of the guide and share page (site/guide/, ge
 
 ## Waiting to go to the kit
 
-Nothing: everything up to tracker PR 117 went out in 1.4.15.
+Everything up to tracker PR 117 went out in 1.4.15. Since then:
+
+- Live map: the card under the map is called "Ride stats", for rides under way, upcoming and finished (issue 55). Studio's card keeps "Ride at a glance". Files: `site/js/ride-glance.js`, its `?v=` tag in `site/index.html` and `site/studio.html`, `site/sw-app.js` cache name. The share page's picture of it (`get/shots/see-days.jpg`) shows the old name: retake it with the next kit update.
