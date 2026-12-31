@@ -303,6 +303,7 @@ test("map: stepping past a picked day's last photo picks the next day, also afte
   await ride();
   await page.goto(SITE);
   await expect(page.locator("#photo-note")).toContainText("5 photos");
+  await page.waitForTimeout(700); // the test map drops a move asked for while it is still gliding
   await square(page, 4).click();
   await page.locator(".photo-item").nth(3).click();
   await expect(popup(page)).toContainText("4 / 4");
