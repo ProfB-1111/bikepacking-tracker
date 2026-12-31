@@ -69,6 +69,16 @@ for (const who of ["follower", "rider"]) {
       expect(await page.evaluate(() => localStorage.getItem("album.split"))).toBeNull();
     });
 
+    test("phone: on a short screen the photo is large before anything is dragged", async ({ page, context }, info) => {
+      test.skip(info.project.name !== "phone", "phone only");
+      for (const [width, height] of [[393, 660], [375, 553]]) { // iPhones in Safari, with its bars
+        await page.setViewportSize({ width, height });
+        await openAlbum(page, context);
+        await expect.poll(async () => (await size(page, "#stage")).h).toBeGreaterThanOrEqual(width * 0.7 - 13);
+        expect((await size(page, "#asplit")).bottom).toBeLessThanOrEqual(height);
+      }
+    });
+
     test("computer: drag sideways; arrow keys on the bar don't step the photos", async ({ page, context }, info) => {
       test.skip(info.project.name !== "desktop", "computer only");
       await openAlbum(page, context);

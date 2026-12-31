@@ -158,3 +158,22 @@ test("Feedback: there for a rider looking in from Friends' rides, not on the sam
   }
   expect(log.errors).toEqual([]);
 });
+
+// iPhone sizes, with the notch and home bar: the photo used to be left with no height at all.
+for (const [phone, width, height, top, bottom] of [["SE", 375, 667, 20, 0], ["13 mini", 375, 812, 50, 34], ["15", 393, 852, 59, 34], ["16 Pro Max", 440, 956, 62, 34]]) {
+  test(`a friend's album on an iPhone ${phone}: a large photo`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone" || !fs.readFileSync(path.join(COPY, "site/js/album-page.js"), "utf8").includes("framed"), "phone only, and the friend's copy needs the fix");
+    await page.setViewportSize({ width, height });
+    await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom, left: 0, right: 0 } });
+    const f = await openFriend(page);
+    await expect(f.locator("#ride-name")).toHaveText("Sam's Loop");
+    await page.locator('.fm-seg [data-k="album"]').click();
+    await expect(f.locator("#count")).toHaveText("3 / 3");
+    await expect.poll(async () => (await f.locator("#stage img").boundingBox())?.width || 0).toBeGreaterThan(width * 0.85);
+    // All of it, its buttons and the drag bar inside the frame; nothing on top of each other.
+    const [img, nav, split, frame] = await Promise.all([f.locator("#stage img"), f.locator(".nav"), f.locator("#asplit"), page.locator(".fm-view iframe")].map((l) => l.boundingBox()));
+    expect(img.y + img.height).toBeLessThanOrEqual(nav.y + 1);
+    expect(nav.y + nav.height).toBeLessThanOrEqual(split.y + 1);
+    expect(split.y + split.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+  });
+}
