@@ -23,6 +23,7 @@ ${shim}
   // Places search (Go somewhere): always finds "Testville". GUESS: only the fields go.js reads.
   var Place = { searchByText: function(){ return Promise.resolve({ places: [{ displayName: "Testville", formattedAddress: "Nowhere", location: new g.LatLng(42.45, -71.05) }] }); } };
   g.importLibrary = function(name){ return Promise.resolve(name === "places" ? { Place: Place } : g); };
+  g.Map.prototype.moveCamera = function(o){ this.l.stop(); this.l.setView([o.center.lat, o.center.lng], o.zoom, { animate: false }); };
   g.__standin = true;
   ${cb ? `if (typeof window[${JSON.stringify(cb)}] === "function") setTimeout(function(){ window[${JSON.stringify(cb)}](); });` : ""}
 })();
