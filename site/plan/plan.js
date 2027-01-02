@@ -20,7 +20,8 @@
   const DATA_CACHE = "plan-data-v1";
   const FIRST_MS = 12000;     // nothing saved: how long to wait for the network
   const BEHIND_MS = 30000;    // updating behind the saved copy: no one is waiting
-  const TAP_PX = 44;          // a map tap this close to the route picks a point
+  const TAP_PX = 22;          // a map tap this close to the route picks a point
+  const PIN_PX = 24;          // a tap this close to a POI's middle opens it instead
   const GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf";
   const SPRITE = "https://protomaps.github.io/basemaps-assets/sprites/v4/light";
   const PREF_KEY = "ridePlanner.v1";
@@ -491,6 +492,16 @@
       return { idx, sn, px: Math.hypot(px.x - e.point.x, px.y - e.point.y) };
     };
     const cur = S.routes[S.routeIdx] ? near(S.routeIdx) : null;
+    // A near miss on a POI beside the route opens the POI; A and B stay put.
+    let pin = null;
+    S.noteMarkers.forEach((mk) => {
+      const p = S.map.project(mk.getLngLat()), px = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+      if (px <= PIN_PX && (!pin || px < pin.px)) pin = { mk, px };
+    });
+    if (pin && (!cur || pin.px - 11 <= cur.px)) { // 11: the pin's own radius
+      if (!pin.mk.getPopup().isOpen()) pin.mk.togglePopup();
+      return;
+    }
     if (cur && cur.px <= TAP_PX) return placePoint(cur.sn.m);
     let best = null;
     S.routes.forEach((r, idx) => {
@@ -508,6 +519,31 @@
     else if (S.b == null) S.b = m;
     else if (Math.abs(m - S.a) < Math.abs(m - S.b)) S.a = m;
     else S.b = m;
+    update();
+  }
+
+  // Undo / redo for A, B and C, and for the route they're on. Every change ends
+  // in update(), which notes it here; a drag counts once, when let go.
+  const past = { list: [], i: -1 };
+  function remember(fresh) {
+    if (S.dragging || S.sliding) return;
+    const now = { route: S.routeIdx, a: S.a, b: S.b, c: S.c };
+    if (fresh) { past.list = [now]; past.i = 0; } // a ride was opened
+    else if (JSON.stringify(now) !== JSON.stringify(past.list[past.i])) {
+      past.list = [...past.list.slice(0, past.i + 1), now].slice(-50);
+      past.i = past.list.length - 1;
+    }
+    $("btn-undo").disabled = past.i < 1;
+    $("btn-redo").disabled = past.i >= past.list.length - 1;
+  }
+  function stepBack(by) {
+    const to = past.list[past.i + by];
+    if (!to || S.dragging || S.sliding) return;
+    past.i += by;
+    const other = to.route !== S.routeIdx;
+    if (other) { S.routeIdx = to.route; S.view = null; }
+    Object.assign(S, { a: to.a, b: to.b, c: to.c });
+    if (other) renderRouteList();
     update();
   }
 
@@ -837,6 +873,7 @@
     $("btn-split").setAttribute("aria-pressed", String(!!(r && S.c != null)));
     drawProfile();
     window.PlanFind?.draw();
+    remember();
     if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b, c: S.c } });
   }
 
@@ -999,6 +1036,7 @@
       start.moved = true;
       if (start.grab) {
         // Slide that point; the others stay put.
+        S.sliding = true;
         S[start.grab] = S.profileX(e.clientX);
         update();
       } else {
@@ -1025,6 +1063,7 @@
     const end = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
+      if (S.sliding) { S.sliding = false; remember(); }
       if (pinch) {
         if (pts.size === 0) { pinch = null; mapFromView(); }
         return;
@@ -1062,7 +1101,9 @@
 
   // ---------- my location (GPS works without signal) ----------
 
-  function locate(setA) {
+  // set: "a" or "c" puts that point where the rider is; without it, only shows them.
+  function locate(set) {
+    if (set === "c" && (S.a == null || S.b == null)) return toast("Set A and B first");
     if (!navigator.geolocation) return toast("Location isn't available on this device");
     toast("Finding your location…", 8000);
     navigator.geolocation.getCurrentPosition(
@@ -1078,7 +1119,14 @@
         const r = S.routes[S.routeIdx];
         const sn = r && snap(r, lon, lat);
         S.me = sn ? { m: sn.m, route: S.routeIdx, d: sn.d } : null;
-        if (setA && sn) {
+        if (set === "c" && sn && S.a != null && S.b != null) {
+          const ends = [Math.min(S.a, S.b), Math.max(S.a, S.b)];
+          const on = snap(r, lon, lat, ends); // the pass between A and B, where the route comes by twice
+          if (!on || on.d > sn.d + 200) { drawProfile(); return toast("You're not between A and B, so C stays as it was"); }
+          S.c = Math.max(ends[0], Math.min(ends[1], on.m));
+          update();
+          toast(on.d > 1000 ? `You're ${fmtDist(on.d)} from the route; C is at the nearest point on it` : "C set to your location");
+        } else if (set === "a" && sn) {
           S.a = sn.m;
           update();
           toast(sn.d > 1000 ? `You're ${fmtDist(sn.d)} from the route; A is at the nearest point on it` : "A set to your location");
@@ -1456,6 +1504,7 @@
     }
     renderRouteList();
     update();
+    remember(true);
     if (again) viewFromMap();
     else fitSelection();
     setBasemap();
@@ -1554,6 +1603,8 @@
     if (i === S.routeIdx) { [S.a, S.b] = [flip(S.b), flip(S.a)]; S.c = flip(S.c); S.view = S.view ? [r.totalM - S.view[1], r.totalM - S.view[0]] : null; }
     const saved = S.byRoute?.[i];
     if (saved) S.byRoute[i] = { a: flip(saved.b), b: flip(saved.a), c: flip(saved.c) };
+    // Earlier steps on this route: same ground, counted from the new start.
+    past.list = past.list.map((p) => (p.route === i ? { route: i, a: flip(p.b), b: flip(p.a), c: flip(p.c) } : p));
     const dirs = { ...reversedSet() };
     if (S.routes[i].flipped) dirs[dirKey(r)] = true;
     else delete dirs[dirKey(r)];
@@ -1618,8 +1669,9 @@
     window.PlanFind?.init({ map: () => S.map, route: () => S.routes[S.routeIdx], google: () => G.shown && navigator.onLine, key: () => (G.setup ? "" : GOOGLE_KEY), snap, fmtDist, toast });
     initSplit();
     profileGestures();
-    $("btn-a-here").addEventListener("click", () => locate(true));
-    $("btn-locate").addEventListener("click", () => locate(false));
+    $("btn-a-here").addEventListener("click", () => locate("a"));
+    $("btn-c-here").addEventListener("click", () => locate("c"));
+    $("btn-locate").addEventListener("click", () => locate());
     // Full-screen map (the page's own, so it works on every phone); Esc or
     // the button again returns.
     const setFull = (on) => {
@@ -1630,6 +1682,8 @@
     };
     $("btn-full").addEventListener("click", () => setFull(!document.body.classList.contains("map-full")));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("map-full")) setFull(false); });
+    $("btn-undo").addEventListener("click", () => stepBack(-1));
+    $("btn-redo").addEventListener("click", () => stepBack(1));
     $("btn-swap").addEventListener("click", () => { [S.a, S.b] = [S.b, S.a]; update(); });
     $("btn-clear").addEventListener("click", () => { S.a = S.b = S.c = null; update(); });
     $("btn-split").addEventListener("click", () => {
@@ -1639,7 +1693,6 @@
       update();
     });
     $("btn-fit").addEventListener("click", fitSelection);
-    $("btn-whole").addEventListener("click", () => { S.view = S.fitted = null; S.holdMap = Date.now(); drawProfile(); fitPoints(S.routes[S.routeIdx]?.pts || [], true); });
     document.addEventListener("tracker:units-changed", () => { S.scale?.setUnit(Units.metric ? "metric" : "imperial"); renderRouteList(); update(); });
     // Tap the badge: switch between online and "offline view" (only saved maps).
     $("net").addEventListener("click", () => {

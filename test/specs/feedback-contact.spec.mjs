@@ -144,3 +144,17 @@ test.describe("Stuck? Ask Evan, before anything is set up", () => {
     }
   });
 });
+
+test("switching the kind keeps the text box selected, so the keyboard stays", async ({ page, isMobile }) => {
+  await page.goto(`${SITE}studio.html`);
+  await page.locator(".rs-fb-btn").click();
+  const box = page.locator("dialog.rs-fb textarea"), kind = (k) => page.locator(`dialog.rs-fb [data-kind="${k}"]`);
+  const tap = (l) => (isMobile ? l.tap() : l.click());
+  await tap(box);
+  await page.keyboard.type("The map ");
+  await page.evaluate(() => { window.__blurs = 0; document.querySelector("dialog.rs-fb textarea").addEventListener("blur", () => { window.__blurs++; }); });
+  for (const k of ["idea", "bug"]) { await tap(kind(k)); await expect(kind(k)).toHaveAttribute("aria-pressed", "true"); await expect(box).toBeFocused(); }
+  await page.keyboard.type("is slow");
+  await expect(box).toHaveValue("The map is slow");
+  expect(await page.evaluate(() => window.__blurs)).toBe(0);
+});

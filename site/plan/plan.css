@@ -64,6 +64,18 @@ body.map-full .map-btn .i-open { display: none; }
 body.map-full .map-btn .i-close { display: inline; }
 body.map-full { overflow: hidden; }
 body.map-full .top-fixed { position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 30; }
+/* Undo / redo for A and B: under the other map buttons, looking like the zoom
+   pair; beside them when the map is too short for one column. */
+.map-wrap { container: planmap / size; }
+.ab-undo { position: absolute; top: 160px; right: 10px; z-index: 2; display: flex; flex-direction: column; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.1); touch-action: manipulation; }
+.map-btn.find[hidden] ~ .ab-undo { top: 122px; }
+.ab-undo button { width: 29px; height: 29px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: #333; cursor: pointer; }
+.ab-undo button + button { border-top: 1px solid #ddd; }
+.ab-undo button:disabled { color: #b5b5b5; cursor: default; }
+@container planmap (max-height: 299px) {
+  .ab-undo, .map-btn.find[hidden] ~ .ab-undo { top: 84px; right: 49px; flex-direction: row; }
+  .ab-undo button + button { border-top: 0; border-left: 1px solid #ddd; }
+}
 .fab { position: absolute; right: 10px; bottom: 30px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 20px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 
 .sheet { padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: var(--bg); }
