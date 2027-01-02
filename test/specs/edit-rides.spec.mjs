@@ -98,7 +98,7 @@ test("Studio's 'Set a daily plan' opens the plan of that ride", async ({ page })
   await expect(page).toHaveURL(new RegExp(`admin\\.html\\?to=plan#ride=${ride.id}$`));
   await expect(page.locator("#day-plan")).toBeInViewport();
   // From a "?": no ride named, so the one being ridden.
-  await page.goto(SITE + "links.html");
+  await page.goto(SITE + "rides.html");
   await page.goto(SITE + "admin.html?to=plan");
   await expect(page.locator("#ride-title")).toHaveText(ride.name);
   await expect(page.locator("#day-plan")).toBeInViewport();

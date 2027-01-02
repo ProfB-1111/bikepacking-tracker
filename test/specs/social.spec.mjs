@@ -10,6 +10,7 @@ import { drivePhotos, FOLDER } from "../lib/photos.mjs";
 // without them, and run again as soon as it has them.
 const site = (f) => fs.readFileSync(path.join(REPO, "site", f), "utf8");
 const NO_PHONE_FIVE = KIT && !site("index.html").includes("msgs-more");
+const NO_OWN = KIT && !site("js/social.js").includes("removeMessage");
 const NO_WINDOW = KIT && !site("js/admin-social.js").includes("so-window");
 
 // The kit's riders type their name in Base Camp; the tracker's is in its Worker.
@@ -221,6 +222,139 @@ test("phone: the newest five, a picked day's, and all of them full screen", asyn
   await expect(card.locator(".msg-day")).toHaveCount(1);
   await expect(card.locator(".msg")).toHaveCount(5);
   expect(log.errors).toEqual([]);
+});
+
+test.describe("your own messages", () => {
+  test.skip(NO_OWN, "not in the kit yet");
+
+  test("the Worker: only the browser that wrote it may change it", async ({ isMobile }) => {
+    test.skip(isMobile, "no page: once is enough");
+    const ride = await seedRide(), id = (r) => r.message.id;
+    const mine = async (n, text) => post(ride, "messages", { device: dev(n), name: `Rider ${n}`, text });
+    const a = await mine(1, "First"), b = await mine(2, "Second");
+    expect(a.yours).toBe(true);
+    const change = (m, body) => post(ride, `messages/${id(m)}`, body);
+    const texts = async () => (await social(ride)).messages.map((m) => m.text).sort();
+    for (const body of [{ device: dev(2), text: "Mine now" }, { device: dev(2), remove: true }]) expect((await change(a, body)).status).toBe(403);
+    for (const body of [{ text: "x" }, { device: dev(1), text: "" }, { device: dev(1), text: "www.spam.example" }, { device: dev(1), text: "x".repeat(301) }]) expect((await change(a, body)).status).toBe(400);
+    expect((await post(ride, "messages/000000000abcdef", { device: dev(1), text: "x" })).status).toBe(404);
+    expect((await post(ride, "votes/000000000abcdef", { device: dev(1), photos: [] })).status).toBe(405);
+    expect(await texts()).toEqual(["First", "Second"]);
+
+    // Right away, also where the list of records still has the old one; same place, same name.
+    await mock.lag(true);
+    expect((await change(a, { device: dev(1), text: "First, better" })).status).toBe(200);
+    expect((await change(b, { device: dev(2), remove: true })).status).toBe(200);
+    const look = async () => {
+      const { messages } = await social(ride);
+      expect(messages).toEqual([{ id: id(a), t: a.message.t, name: "Rider 1", text: "First, better", edited: true }]);
+    };
+    await look();
+    await mock.later(120); // counted again
+    await look();
+    await mock.lag(false);
+    await mock.later(600);
+    await post(ride, "kudos", { device: dev(9), day: today() });
+    await look();
+    await mock.later(600);
+    await look();
+
+    // What was taken away is out of storage, and stays away.
+    const stored = async () => JSON.stringify([await mock.kv(), await mock.meta()]);
+    expect(await stored()).toContain("First, better");
+    expect(await stored()).not.toContain("Second");
+    expect((await change(b, { device: dev(2), text: "Back" })).status).toBe(404);
+    // Nothing that tells who wrote it, in storage or outside.
+    expect(await stored()).not.toContain(dev(1));
+    // One the rider took away can't be brought back by its writer.
+    await mock.admin("DELETE", `/admin/rides/${ride.id}/messages/${id(a)}`);
+    expect((await change(a, { device: dev(1), text: "Again" })).status).toBe(404);
+    expect(await texts()).toEqual([]);
+
+    // The rider's own; not someone else's, nor without the password.
+    const r = await mock.admin("POST", `/admin/rides/${ride.id}/messages`, { text: "Thanks" });
+    await mock.admin("PUT", `/admin/rides/${ride.id}/messages/${id(r)}`, { text: "Thanks all" });
+    expect((await change(r, { device: dev(1), text: "Hacked" })).status).toBe(404);
+    expect((await social(ride)).messages).toMatchObject([{ text: "Thanks all", rider: true, edited: true }]);
+    const c = await mine(3, "Third");
+    await expect(mock.admin("PUT", `/admin/rides/${ride.id}/messages/${id(c)}`, { text: "Words in their mouth" })).rejects.toThrow("404");
+  });
+
+  test("live map: Edit and Delete on yours only, kept after a reload", async ({ page, log }, info) => {
+    const ride = await seedRide();
+    await say(ride, "Aunt Jo", "Dry socks tonight");
+    await page.goto(SITE);
+    await openMessages(page, info);
+    const card = page.locator("#messages"), own = card.locator(".msg", { hasText: "Sam" });
+    await page.locator("#msgs-name").fill("Sam");
+    await page.locator("#msgs-text").fill("Go go og");
+    await page.locator("#msgs-send").click();
+    await expect(own).toBeVisible();
+    await expect(card.getByRole("button", { name: "Edit", exact: true })).toHaveCount(1);
+    await page.reload();
+    await openMessages(page, info);
+    await own.getByRole("button", { name: "Edit" }).click();
+    const box = own.getByRole("textbox");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("Go go og");
+    // Someone else's comes in meanwhile: what you're typing stays.
+    await box.fill("Go go go!");
+    await say(ride, "Kim", "Hello from Kim");
+    await page.evaluate(() => RideSocial.load());
+    await expect(box).toHaveValue("Go go go!");
+    await expect(box).toBeFocused();
+    await noSideways(page);
+    await box.press("Enter");
+    await expect(own.locator("p")).toHaveText("Go go go!");
+    await expect(own).toContainText("edited");
+    await expect(card).toContainText("Hello from Kim");
+    expect((await social(ride)).messages.find((m) => m.name === "Sam").text).toBe("Go go go!");
+    // Refused: the words stay, with why.
+    await own.getByRole("button", { name: "Edit" }).click();
+    await box.fill("see www.example.com");
+    await own.getByRole("button", { name: "Save" }).click();
+    await expect(own).toContainText("links");
+    await own.getByRole("button", { name: "Cancel" }).click();
+    await expect(own.locator("p")).toHaveText("Go go go!");
+    // On the phone's full screen as well.
+    if (info.project.name !== "desktop") {
+      await page.locator("#msgs-more").click();
+      await expect(page.locator("#msgs-all").getByRole("button", { name: "Edit", exact: true })).toHaveCount(1);
+      await page.locator("#msgs-all").getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page.locator("#msgs-all").getByRole("textbox")).toBeFocused();
+      await page.locator("#msgs-all-close").click();
+      await own.getByRole("button", { name: "Cancel" }).click();
+    }
+    await own.getByRole("button", { name: "Delete" }).click();
+    expect((await social(ride)).messages).toHaveLength(3);
+    await own.getByRole("button", { name: "Tap again to delete" }).click();
+    await expect(own).toHaveCount(0);
+    expect((await social(ride)).messages.map((m) => m.name).sort()).toEqual(["Aunt Jo", "Kim"]);
+    await page.reload();
+    await openMessages(page, info);
+    await expect(card.locator(".msg")).toHaveCount(2);
+    log.errors.splice(0, log.errors.length, ...log.errors.filter((e) => !/status of 400/.test(e)));
+    expect(log.errors).toEqual([]);
+  });
+
+  test.describe("signed in", () => {
+    test.use({ who: "rider" });
+    test("the rider, signed in: their own messages, not the thoughts or other people's", async ({ page }, info) => {
+      const ride = await seedRide();
+      await say(ride, "Aunt Jo", "Dry socks tonight");
+      await mock.admin("PUT", `/admin/rides/${ride.id}/thoughts`, { day: today(), text: "Rainy" });
+      await mock.admin("POST", `/admin/rides/${ride.id}/messages`, { text: "Thanks" });
+      await page.goto(SITE);
+      await openMessages(page, info);
+      const edit = page.locator("#messages").getByRole("button", { name: "Edit", exact: true });
+      await expect(edit).toHaveCount(1);
+      await edit.click();
+      await page.locator("#messages .msg").getByRole("textbox").fill("Thanks all");
+      await page.locator("#messages .msg").getByRole("button", { name: "Save" }).click();
+      await expect(page.locator("#messages .msg", { hasText: "Thanks all" })).toBeVisible();
+      expect((await social(ride)).messages.map((m) => m.text)).toContain("Thanks all");
+    });
+  });
 });
 
 test("live map: kudos once a day, kept after a reload", async ({ page }, info) => {

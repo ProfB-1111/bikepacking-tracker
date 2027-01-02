@@ -29,7 +29,10 @@ export class MemoryKV {
     this.map.set(key, { value, expires, metadata: opt.metadata ?? null });
   }
   async delete(key) { this.map.delete(key); }
-  async list({ prefix = "", limit = 1000, cursor } = {}) {
+  lag(on) { this.old = null; if (on) { const old = new MemoryKV(); this.map.forEach((e, k) => old.map.set(k, { ...e })); this.old = old; } }
+  async list(opt = {}) {
+    if (this.old) return this.old.list(opt);
+    const { prefix = "", limit = 1000, cursor } = opt;
     const keys = [...this.map.keys()].filter((k) => k.startsWith(prefix) && this.#live(k)).sort();
     const start = cursor ? Number(cursor) : 0;
     const page = keys.slice(start, start + limit);
@@ -37,7 +40,8 @@ export class MemoryKV {
     return { keys: page.map((name) => ({ name, metadata: this.map.get(name).metadata ?? undefined })), list_complete: done, cursor: done ? undefined : String(start + limit) };
   }
   dump() { return Object.fromEntries([...this.map].filter(([k]) => this.#live(k)).map(([k, e]) => [k, e.value])); }
-  clear() { this.map.clear(); }
+  meta() { return Object.fromEntries([...this.map].filter(([k]) => this.#live(k)).map(([k, e]) => [k, e.metadata])); }
+  clear() { this.map.clear(); this.old = null; }
 }
 
 // caches.default: an in-memory Cache honouring Cache-Control max-age.

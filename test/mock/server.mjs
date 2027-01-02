@@ -7,7 +7,9 @@
 //   POST /__mock/reset   {env?, clock?}   empty KV + cache, fresh pings; env overrides the Worker settings, clock (ms) moves its clock
 //   POST /__mock/deploy  the worker.js now on disk, storage kept (like an update)
 //   PUT  /__mock/pings   [{t, lon, lat, ele?}]   positions Garmin/SPOT will report
+//   POST /__mock/lag     {on}   list() keeps answering as it was now, as Cloudflare can for a minute
 //   GET  /__mock/kv      everything in KV
+//   GET  /__mock/meta    the metadata of everything in KV
 //   GET  /__mock/calls   outside calls the Worker made
 //   POST /__mock/cron    run the Worker's scheduled() handler
 import http from "node:http";
@@ -68,8 +70,10 @@ async function control(req, res, path, body) {
   }
   if (path === "/__mock/deploy" && req.method === "POST") { worker = await fresh(); return send(res, 200, { ok: true }); }
   if (path === "/__mock/pings" && req.method === "PUT") { state.pings = JSON.parse(body); cache.clear(); return send(res, 200, { ok: true, count: state.pings.length }); }
+  if (path === "/__mock/lag" && req.method === "POST") { kv.lag(JSON.parse(body).on); return send(res, 200, { ok: true }); }
   if (path === "/__mock/later" && req.method === "POST") { ahead += JSON.parse(body).seconds * 1000; return send(res, 200, { ok: true }); }
   if (path === "/__mock/kv") return send(res, 200, kv.dump());
+  if (path === "/__mock/meta") return send(res, 200, kv.meta());
   if (path === "/__mock/calls") return send(res, 200, state.calls);
   if (path === "/__mock/cron" && req.method === "POST") {
     const c = ctx();
