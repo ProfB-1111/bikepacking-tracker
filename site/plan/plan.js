@@ -210,6 +210,10 @@
     $("map-google-setup").hidden = !G.setup;
     window.PlanFind?.button();
   }
+  const askSession = (more, signal) => fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(GOOGLE_KEY)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ mapType: "roadmap", language: navigator.language || "en-US", region: "US", scale: "scaleFactor2x", highDpi: true, ...more }),
+  });
   const saveGoogleSession = (c) => { try { c ? localStorage.setItem("plan.gsession", JSON.stringify(c)) : localStorage.removeItem("plan.gsession"); } catch (e) { /* fine */ } };
   // A session for Google's map, once Google has really answered: the phone can
   // say "online" with a signal too weak to load anything.
@@ -228,10 +232,7 @@
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
     try {
-      const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(GOOGLE_KEY)}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-        body: JSON.stringify({ mapType: "roadmap", language: navigator.language || "en-US", region: "US", scale: "scaleFactor2x", highDpi: true }),
-      });
+      const res = await askSession({}, ctl.signal);
       const j = await res.json().catch((e) => { if (res.ok) throw e; return {}; });
       // Google answered no: the key's Map Tiles API isn't set up (the planner page says so).
       if (!res.ok || !j.session) throw Object.assign(new Error(j.error?.message || `Google said ${res.status}`), { setup: true });
@@ -252,6 +253,61 @@
       sources: { google: { type: "raster", tiles: [`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${session}&key=${GOOGLE_KEY}`], tileSize: 256, maxzoom: 22 } },
       layers: [{ id: "google", type: "raster", source: "google" }],
     };
+  }
+  // Place names above the route: Google's names are part of its map pictures,
+  // so the line covers them. This lays the names alone over the line. Every
+  // picture counts towards the key's free monthly use, so only the squares a
+  // route runs through are asked for. Without it the map is as before.
+  // (BLANK: one see-through pixel.)
+  const BLANK = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
+  async function showNames(session) {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("plan.gnames") || "null"); } catch (e) { /* none saved */ }
+    if (!c || c.key !== GOOGLE_KEY || Number(c.expiry) * 1000 < Date.now() + 3600e3) {
+      try {
+        const res = await askSession({ layerTypes: ["layerRoadmap"], overlay: true, styles: [{ elementType: "geometry", stylers: [{ visibility: "off" }] }] });
+        const j = await res.json();
+        if (!res.ok || !j.session) return;
+        c = { key: GOOGLE_KEY, session: j.session, expiry: j.expiry };
+        try { localStorage.setItem("plan.gnames", JSON.stringify(c)); } catch (e) { /* fine */ }
+      } catch (e) { return; }
+    }
+    if (!G.shown || G.session !== session) return; // the map has changed meanwhile
+    G.names = c.session;
+    addNames();
+  }
+  function addNames() {
+    const m = S.map;
+    if (!G.shown || !G.names || !m.getSource("routes")) return; // style.load calls again
+    if (m.getLayer("google-names")) m.removeLayer("google-names");
+    if (m.getSource("google-names")) m.removeSource("google-names");
+    G.namesNo = (G.namesNo || 0) + 1; // new addresses: another ride's squares
+    G.namesFor = S.routes;
+    G.lines = S.routes.flatMap((r) => r.lines.map((l) => l.coords.map(([lon, lat]) => {
+      const s = Math.sin((lat * Math.PI) / 180);
+      return [(lon + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
+    })));
+    m.addSource("google-names", { type: "raster", tiles: [`gnames://${G.namesNo}/{z}/{x}/{y}`], tileSize: 256, maxzoom: 22 });
+    m.addLayer({ id: "google-names", type: "raster", source: "google-names" });
+  }
+  // Does a route run through this square (or right along its edge)?
+  function routeInTile(z, x, y) {
+    const n = 2 ** z, pad = 0.05;
+    const [x0, x1, y0, y1] = [(x - pad) / n, (x + 1 + pad) / n, (y - pad) / n, (y + 1 + pad) / n];
+    return (G.lines || []).some((l) => l.some((b, i) => {
+      const a = l[i - 1] || b;
+      return Math.max(a[0], b[0]) >= x0 && Math.min(a[0], b[0]) <= x1 && Math.max(a[1], b[1]) >= y0 && Math.min(a[1], b[1]) <= y1;
+    }));
+  }
+  async function namesProtocol(params, ctl) {
+    const [z, x, y] = params.url.split("/").slice(-3).map(Number);
+    if (!routeInTile(z, x, y)) return { data: BLANK.slice().buffer };
+    const res = await fetch(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${G.names}&key=${GOOGLE_KEY}`, { signal: ctl.signal });
+    if (!res.ok) {
+      if (res.status < 500) try { localStorage.removeItem("plan.gnames"); } catch (e) { /* fine */ } // ask for a new session next time
+      throw new Error(`Google said ${res.status}`);
+    }
+    return { data: await res.arrayBuffer() };
   }
   // Google's logo and its data credits (they change with the view).
   function googleAttribution(on) {
@@ -292,6 +348,7 @@
 
   function initMap() {
     maplibregl.addProtocol("ridemap", rideMapProtocol);
+    maplibregl.addProtocol("gnames", namesProtocol);
     S.map = new maplibregl.Map({ container: "map", style: baseStyle(null), center: [-120.5, 44], zoom: 6, attributionControl: { compact: true } });
     S.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     S.scale = new maplibregl.ScaleControl({ unit: Units.metric ? "metric" : "imperial" });
@@ -313,17 +370,20 @@
     S.map.on("style.load", addOverlays);
   }
 
-  // Our layers sit on top of whichever basemap style is loaded.
+  // Our layers sit on top of whichever basemap style is loaded, but under its
+  // place names.
   function addOverlays() {
     const m = S.map;
     if (m.getSource("routes")) return;
+    const names = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
     m.addSource("routes", { type: "geojson", data: routesGeoJson() });
     m.addSource("sel", { type: "geojson", data: selGeoJson() });
-    m.addLayer({ id: "routes-casing", type: "line", source: "routes", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": ["case", ["get", "active"], 7, 5], "line-opacity": ["case", ["get", "active"], 0.9, 0.5] } });
-    m.addLayer({ id: "routes-alt", type: "line", source: "routes", filter: ["==", ["get", "role"], "alt"], layout: { "line-join": "round" }, paint: { "line-color": Geo.ROUTE_COLORS.alt, "line-width": ["case", ["get", "active"], 4, 3], "line-opacity": ["case", ["get", "active"], 1, 0.6] } });
-    m.addLayer({ id: "routes-main", type: "line", source: "routes", filter: ["!=", ["get", "role"], "alt"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#1e4fb4", "line-width": ["case", ["get", "active"], 4.5, 3], "line-opacity": ["case", ["get", "active"], 1, 0.55] } });
-    m.addLayer({ id: "sel-casing", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } });
-    m.addLayer({ id: "sel", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff6a00", "line-width": 6 } });
+    m.addLayer({ id: "routes-casing", type: "line", source: "routes", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": ["case", ["get", "active"], 7, 5], "line-opacity": ["case", ["get", "active"], 0.9, 0.5] } }, names);
+    m.addLayer({ id: "routes-alt", type: "line", source: "routes", filter: ["==", ["get", "role"], "alt"], layout: { "line-join": "round" }, paint: { "line-color": Geo.ROUTE_COLORS.alt, "line-width": ["case", ["get", "active"], 4, 3], "line-opacity": ["case", ["get", "active"], 1, 0.6] } }, names);
+    m.addLayer({ id: "routes-main", type: "line", source: "routes", filter: ["!=", ["get", "role"], "alt"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#1e4fb4", "line-width": ["case", ["get", "active"], 4.5, 3], "line-opacity": ["case", ["get", "active"], 1, 0.55] } }, names);
+    m.addLayer({ id: "sel-casing", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } }, names);
+    m.addLayer({ id: "sel", type: "line", source: "sel", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff6a00", "line-width": 6 } }, names);
+    addNames();
   }
 
   const routeKeyOf = (r) => `${r.role}:${r.name}`;
@@ -350,6 +410,7 @@
   function refreshMapData() {
     S.map.getSource("routes")?.setData(routesGeoJson());
     S.map.getSource("sel")?.setData(selGeoJson());
+    if (G.namesFor && G.namesFor !== S.routes) addNames(); // another ride
   }
 
   // The map under the routes. Maps saved on the phone show at once; with
@@ -377,6 +438,7 @@
           S.map.setStyle(googleStyle(session), { diff: false });
           G.shown = true;
           googleAttribution(true);
+          showNames(session);
           return;
         }
       } catch (e) {

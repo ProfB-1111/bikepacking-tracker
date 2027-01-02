@@ -491,6 +491,7 @@ async function initMap() {
     gestureHandling: "greedy", // one-finger panning on phones
   });
   window.tracker.map = map;
+  MapNames.above(map);
   watchForTouch();
   setStatus("Loading ride…");
 
