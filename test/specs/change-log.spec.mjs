@@ -10,7 +10,9 @@ test.skip(!fs.existsSync(path.join(REPO, "site/changes.json")), "this copy has n
 const read = (f) => JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
 const CORS = { "Access-Control-Allow-Origin": "*" };
 const old = () => read("site/changes.json");
-const next = (more) => ({ version: "1.3.15", date: "2027-01-02", worker: 4, notes: ["Brand new.", old()[0].notes[0]], workerNotes: ["Reworded."], ...more });
+// The release after the newest in the list: web only, or with a Worker update.
+const after = (worker) => { const [a, w, l] = old()[0].version.split(".").map(Number); return [a, w + worker, l + 1].join("."); };
+const next = (more) => ({ version: after(0), date: "2027-01-02", worker: 4, notes: ["Brand new.", old()[0].notes[0]], workerNotes: ["Reworded."], ...more });
 const release = (page, version, changes) => page.route(/raw\.githubusercontent\.com\/.*\/release\/site\//, (r) => {
   const body = r.request().url().includes("version.json") ? version : changes;
   return body ? r.fulfill({ json: body, headers: CORS }) : r.fulfill({ status: 404, headers: CORS });
@@ -45,10 +47,10 @@ test("a new release shows by itself, without what it carries over", async ({ pag
   await release(page, next(), null);
   await page.goto(SITE + "change-log.html");
   const top = page.locator("#log section").first();
-  await expect(top.locator("h2")).toContainText("1.3.15");
+  await expect(top.locator("h2")).toContainText(after(0));
   await expect(top.locator("li")).toHaveText(["Brand new."]);
   await expect(top.locator("h3")).toHaveText(["Web update"]);
-  await release(page, next({ version: "1.4.15", worker: 5, workerNotes: ["From the Worker."] }), null);
+  await release(page, next({ version: after(1), worker: 5, workerNotes: ["From the Worker."] }), null);
   await page.reload();
   await expect(top.locator("h3")).toHaveText(["Web update", "Worker update"]);
   await expect(top.locator("li")).toHaveText(["Brand new.", "From the Worker."]);
@@ -68,7 +70,7 @@ test("keep-notes.mjs keeps a version once", async ({ isMobile }) => {
   fs.writeFileSync(path.join(dir, "site/version.json"), JSON.stringify(next()));
   for (let i = 0; i < 2; i++) execFileSync("node", [path.join(REPO, "scripts/keep-notes.mjs")], { cwd: dir });
   expect(log()).toHaveLength(old().length + 1);
-  expect(log()[0]).toEqual({ version: "1.3.15", date: "2027-01-02", notes: ["Brand new."] });
+  expect(log()[0]).toEqual({ version: after(0), date: "2027-01-02", notes: ["Brand new."] });
 });
 
 test.describe("signed in", () => {
