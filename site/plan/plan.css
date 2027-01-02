@@ -212,6 +212,7 @@ button:disabled { opacity: 0.5; }
 /* Google search (find.js): a button under the full-screen one; its bar and
    result card at the top, clear of Google's credits at the bottom. */
 .map-btn.find { top: 122px; }
+.map-btn.find[hidden] { display: none; }
 .map-btn.find[aria-pressed="true"] { background: var(--main); color: #fff; }
 .find-box { position: absolute; top: 8px; left: 8px; right: 50px; z-index: 4; max-width: 440px; display: grid; gap: 6px; touch-action: manipulation; }
 .find-box[hidden], .find-card[hidden], .find-msg[hidden] { display: none; }

@@ -12,7 +12,7 @@
  *   - Its names, addresses and positions may not be kept. Nothing found here
  *     is saved, and A and B only ever come from the rider's own tap.
  *
- * plan.js calls init() once, draw() whenever the route or units change, and
+ * plan.js calls init() once, button() when the key may have changed, draw() whenever the route or units change, and
  * mapChanged() when the map under the routes changes.
  */
 window.PlanFind = (function () {
@@ -21,10 +21,11 @@ window.PlanFind = (function () {
   const FAR_M = 500000; // past the map's edge: not what the rider meant
   const $ = (id) => document.getElementById(id);
   const F = { list: [], pins: [], at: -1, req: 0 };
-  let io = null; // plan.js: { map(), route(), google(), key, snap, fmtDist, toast }
+  let io = null; // plan.js: { map(), route(), google(), key(), snap, fmtDist, toast }
 
   function init(use) {
     io = use;
+    button();
     $("btn-find").addEventListener("click", () => ($("find").hidden ? open() : close()));
     $("find-close").addEventListener("click", close);
     $("find-bar").addEventListener("submit", (e) => { e.preventDefault(); search(); });
@@ -32,6 +33,9 @@ window.PlanFind = (function () {
     $("find-next").addEventListener("click", () => pick(F.at + 1));
     $("find").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
   }
+
+  // No Google key that works with the planner's map: nothing to search on.
+  function button() { if (io) $("btn-find").hidden = !io.key(); }
 
   function open() {
     if (!io.google()) {
@@ -89,7 +93,7 @@ window.PlanFind = (function () {
         method: "POST", signal: ctl.signal,
         referrerPolicy: "no-referrer-when-downgrade", // the full address, for the key's website restriction
         // Name, address and place only: more fields cost more (see Go somewhere).
-        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": io.key, "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location" },
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": io.key(), "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location" },
         body: JSON.stringify(body),
       });
       const j = await res.json().catch(() => ({}));
@@ -163,5 +167,5 @@ window.PlanFind = (function () {
     $("find-prev").disabled = $("find-next").disabled = F.list.length < 2;
   }
 
-  return { init, draw, close, mapChanged };
+  return { init, button, draw, close, mapChanged };
 })();

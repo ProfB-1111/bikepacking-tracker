@@ -1,12 +1,15 @@
 // Workshop: Google search on the map, marking a result as a POI, and sending
 // one POI to the planner from its own card.
-import { test, expect, SITE } from "../lib/site.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { test, expect, SITE, REPO, KIT, mock } from "../lib/site.mjs";
 import { seedRide, routeLine } from "../lib/seed.mjs";
 
 test.use({ who: "rider" });
-test.beforeEach(() => test.skip(!!process.env.RS_REPO, "not in the kit yet"));
+test.skip(!fs.readFileSync(path.join(REPO, "site/routes.html"), "utf8").includes("find-bar"), "this copy's Workshop has no search yet");
 
 async function open(page) {
+  if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" }); // a rider with a Google key
   await seedRide();
   await page.goto(SITE + "routes.html");
   await expect(page.locator("#ride-ui")).toBeVisible();
