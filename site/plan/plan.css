@@ -194,7 +194,9 @@ button:disabled { opacity: 0.5; }
 .wx-btn[hidden] { display: none; }
 .wx-btn i { font: 20px/1.1 var(--font); }
 .wx-btn b { font: 600 12px/1.2 var(--font); }
-.wx-btn b:empty { display: none; }
+.wx-btn b:empty, .wx-btn small:empty { display: none; }
+.wx-btn:has(small:not(:empty)) { width: 56px; }
+.wx-btn small { font: 10px/1.2 var(--font); color: var(--muted); }
 .wx-dlg { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .wx-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
 .wx-dlg header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0 4px; background: var(--panel); }

@@ -93,18 +93,44 @@ test("a phone far from the route isn't on the ride", async ({ page, context }) =
   await expect(dlg(page)).toContainText("where you last pinged");
 });
 
-test("no daily plan, or done for today: one place", async ({ page }) => {
+const off = (ride) => [...ride.pings, { ...ride.pings.at(-1), t: new Date(Date.now() - 60e3).toISOString().replace(/\.\d+Z/, "Z"), event: "Tracking turned off from device." }];
+
+test("no daily plan: one place, also when done for today", async ({ page }) => {
   const ride = await open(page, {}, null);
   await btn(page).click();
   await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
   expect(await titles(page)).toEqual([]);
-  await mock.admin("PUT", `/admin/rides/${ride.id}`, { dayPlan: plan });
-  await mock.pings([...ride.pings, { ...ride.pings.at(-1), t: new Date(Date.now() - 60e3).toISOString().replace(/\.\d+Z/, "Z"), event: "Tracking turned off from device." }]);
+  await mock.pings(off(ride));
   await page.goto(SITE + `plan/?ride=${ride.id}`);
   await page.waitForTimeout(1500);
   await btn(page).click();
+  await expect(dlg(page)).toContainText("Today's weather");
   await expect(dlg(page).locator(".wx-hour")).toHaveCount(24);
   expect(await titles(page)).toEqual([]);
+});
+
+test("done for today: tomorrow's weather, the same card as Studio's Tomorrow at a glance", async ({ page, network }) => {
+  const ride = await open(page);
+  await expect(btn(page)).toContainText("50°");
+  await expect(btn(page)).not.toContainText("Tomorrow");
+  await mock.pings(off(ride));
+  await page.goto(SITE + `plan/?ride=${ride.id}`);
+  await expect(btn(page)).toHaveText("⛅57°Tomorrow");
+  if (process.env.PIC) { await page.waitForTimeout(1000); await page.screenshot({ path: `${process.env.PIC}-done-${test.info().project.name}.png` }); }
+  await btn(page).click();
+  await expect(dlg(page)).toContainText("Tomorrow's weather");
+  const words = (l) => l.evaluate((d) => [d.querySelector("h2").textContent, d.querySelector(".wx-card").textContent.replace(/Updated.*?·/, "")]);
+  const here = await words(dlg(page));
+  if (process.env.PIC) await page.screenshot({ path: `${process.env.PIC}-tomorrow-${test.info().project.name}.png` });
+  await page.waitForFunction(async () => (await navigator.serviceWorker.ready) && !!navigator.serviceWorker.controller);
+  await network(false);
+  await page.reload();
+  await expect(btn(page)).toHaveText("⛅57°Tomorrow");
+  await network(true);
+  await page.goto(SITE + "studio.html");
+  await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
+  await page.locator("#wx-tomorrow .wx-ic").click();
+  expect(here).toEqual(await words(dlg(page)));
 });
 
 test("no signal: the saved forecast still opens", async ({ page, network }) => {

@@ -9,6 +9,9 @@
  *   now         the phone's own position while the planner is open, else the
  *               last ping. The phone is asked every few minutes; its permission
  *               is only asked for by a tap on the button.
+ *   done        once the day's riding is over (tracking turned off, or the
+ *               day's recorded ride arrived) it is tomorrow's weather instead,
+ *               the card Studio's "Tomorrow at a glance" opens
  *   day's end   from where today started and the daily plan, so it stays put
  *               while the rider moves (js/ride-glance.js, as in Studio).
  *
@@ -28,27 +31,30 @@ window.PlanWeather = (function () {
   const G = window.RideGlance(S);
   let io = null;                  // plan.js: { api, savedJson, fetchText, store }
   let wx = null;                  // { at, todayKey, here: {lat, lon, m, words}, end: {m} | null, list: [forecast, …] }
+  let wt = null;                  // tomorrow's: { at, key, a: {lat, lon, m}, b, list }
   let spot = null, gpsError = "", askedAt = 0, turn = 0, checking = null, dlg = null, asked = false;
 
   const apart = (a, b) => Math.hypot((a.lon - b.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 110540);
   const mile = (m) => `${U.distUnit() === "mi" ? "mile" : "km"} ${G.numD(m)}`;
   const mine = (id) => S.ride?.id === id;
   const wxKey = (id) => `${io.api}/rides/${id}/plan-weather`; // only a name in the cache
+  const tomorrowKey = (id) => `${wxKey(id)}-tomorrow`;
   const live = (r) => !r.archived && !!r.startUtc && Date.parse(r.startUtc) <= Date.now();
 
   // ---------- the ride ----------
   async function show(ride, mains, use) {
     io = use;
     const again = mine(ride.id), me = ++turn;
-    if (!again) { wx = null; S.track = S.trail = S.ride = null; dlg?.close(); }
+    if (!again) { wx = wt = null; S.track = S.trail = S.ride = null; dlg?.close(); }
     if (!live(ride) || !mains.length) { S.ride = null; dlg?.close(); $("btn-wx").hidden = true; return; }
     Object.assign(S, { ride: { ...ride, status: "live" }, mains });
     // What's saved, first.
-    const [track, trail, last] = await Promise.all([io.savedJson(trackUrl()), io.savedJson(trailKey()), again ? wx : io.savedJson(wxKey(ride.id))].map((p) => Promise.resolve(p).catch(() => null)));
+    const [track, trail, last, next] = await Promise.all([io.savedJson(trackUrl()), io.savedJson(trailKey()), again ? wx : io.savedJson(wxKey(ride.id)), again ? wt : io.savedJson(tomorrowKey(ride.id))].map((p) => Promise.resolve(p).catch(() => null)));
     if (me !== turn) return;
     S.track = S.track || track;
     S.trail = trail || S.trail;
     wx = wx || last;
+    wt = wt || next;
     compute();
     draw();
     check(true);
@@ -83,7 +89,8 @@ window.PlanWeather = (function () {
   }
 
   // ---------- where ----------
-  // Now and the day's end: { here: {lat, lon, m, words}, end: {m, lat, lon} | null, over }, or null.
+  // Now and the day's end: { here: {lat, lon, m, words}, end: {m, lat, lon} | null, over,
+  // tomorrow: {key, a, b} once the day is over, with a plan and route left }, or null.
   function places() {
     const { R, last } = S;
     if (!R) return null;
@@ -106,7 +113,9 @@ window.PlanWeather = (function () {
       : last ? { lon: last.geometry.coordinates[0], lat: last.geometry.coordinates[1], m: S.pos, words: "where you last pinged" } : null;
     if (!here) return null;
     const goes = day.end && !day.over && !day.rest && day.end.m - (here.m ?? day.now) > 2000;
-    return { here, end: goes ? G.pointAt(R, day.end.m) : null, over: !!day.over };
+    const more = day.over && day.next != null && day.next < R.totalM - 200;
+    const tomorrow = more ? { key: G.keyAdd(S.todayKey, 1), a: G.pointAt(R, day.next), b: G.pointAt(R, G.dayEnd(R, S.ride.dayPlan, day.next).m) } : null;
+    return { here, end: goes ? G.pointAt(R, day.end.m) : null, over: !!day.over, tomorrow };
   }
 
   // Asks the phone; quietly, unless a tap asked for it.
@@ -154,29 +163,40 @@ window.PlanWeather = (function () {
     forecast();
   }
 
+  async function ask(pts, vars) {
+    const q = new URLSearchParams({ latitude: pts.map((p) => p.lat.toFixed(3)).join(","), longitude: pts.map((p) => p.lon.toFixed(3)).join(","), timezone: "auto", ...vars });
+    return [JSON.parse(await io.fetchText(`https://api.open-meteo.com/v1/forecast?${q}`, 20000))].flat();
+  }
   let asking = false;
   async function forecast() {
     const at = places(), id = S.ride?.id;
-    if (!at || asking || !navigator.onLine || !stale(at)) return;
+    if (!at || asking || !navigator.onLine || !(at.tomorrow ? staleTomorrow(at.tomorrow) : stale(at))) return;
     asking = true;
     try {
-      const pts = at.end ? [at.here, at.end] : [at.here];
-      const q = new URLSearchParams({ latitude: pts.map((p) => p.lat.toFixed(3)).join(","), longitude: pts.map((p) => p.lon.toFixed(3)).join(","), timezone: "auto", ...WX.VARS.now });
-      const got = JSON.parse(await io.fetchText(`https://api.open-meteo.com/v1/forecast?${q}`, 20000));
+      const t = at.tomorrow;
+      const list = await ask(t ? [t.a, t.b] : at.end ? [at.here, at.end] : [at.here], t ? { ...WX.VARS.day, forecast_days: "3" } : WX.VARS.now);
       if (!mine(id)) return;
-      wx = { at: Date.now(), todayKey: S.todayKey, here: at.here, end: at.end && { m: at.end.m, lat: at.end.lat, lon: at.end.lon }, list: [got].flat() };
-      io.store(wxKey(id), JSON.stringify(wx)).catch(() => {});
+      const spotOf = (p) => ({ m: p.m, lat: p.lat, lon: p.lon });
+      if (t) wt = { at: Date.now(), key: t.key, a: spotOf(t.a), b: spotOf(t.b), list };
+      else wx = { at: Date.now(), todayKey: S.todayKey, here: at.here, end: at.end && spotOf(at.end), list };
+      io.store(t ? tomorrowKey(id) : wxKey(id), JSON.stringify(t ? wt : wx)).catch(() => {});
       draw();
     } catch (e) { /* the last one stays */ } finally { asking = false; }
     if (S.ride && !mine(id)) forecast();
   }
   const sameEnd = (at) => !!at.end === !!wx.end && (!at.end || Math.abs(at.end.m - wx.end.m) < 1000);
   const stale = (at) => !wx || Date.now() - wx.at > OLD_MS || apart(wx.here, at.here) > MOVED_M || !sameEnd(at);
+  const fits = (t) => !!wt && wt.key === t.key && Math.abs(wt.a.m - t.a.m) < 1000 && Math.abs(wt.b.m - t.b.m) < 1000;
+  const staleTomorrow = (t) => !fits(t) || Date.now() - wt.at > OLD_MS;
 
   // ---------- on the page ----------
   // What to draw: the forecast for now, and the later one where the day ends.
   function view() {
-    const at = places();
+    const at = places(), t = at?.tomorrow;
+    if (t && fits(t) && wt.list.length === 2 && wt.list.every((d) => WX.canDay(d) && d.daily.time.includes(t.key))) {
+      const daily = (k) => wt.list.map((d) => d.daily[k][d.daily.time.indexOf(t.key)]);
+      return { at, t, w: wt.list[0], words: G.keyLabel(t.key), tz: wt.list[0].timezone, icon: WX.code(Math.max(...daily("weather_code"))).icon, temp: Math.max(...daily("temperature_2m_max")) };
+    }
     if (!at || !wx || !WX.canNow(wx.list[0])) return { at };
     let w = wx.list[0], m = at.here.m, words = at.here.words;
     const then = at.end && wx.end && sameEnd(at) ? wx.list[1] : null;
@@ -202,22 +222,31 @@ window.PlanWeather = (function () {
     b.hidden = false;
     b.querySelector("i").textContent = v.w ? v.icon : "🌡️";
     b.querySelector("b").textContent = v.w ? WX.deg(v.temp) : "";
-    b.setAttribute("aria-label", v.w ? `Weather now: ${WX.temp(v.temp)}. Show today's weather` : "Today's weather");
+    b.querySelector("small").textContent = v.t ? "Tomorrow" : "";
+    b.title = v.t ? "Tomorrow's weather" : "Today's weather";
+    b.setAttribute("aria-label", v.t ? `Weather tomorrow: high ${WX.temp(v.temp)}. Show tomorrow's weather` : v.w ? `Weather now: ${WX.temp(v.temp)}. Show today's weather` : "Today's weather");
     if (dlg?.open) fill(v);
   }
   function fill(v) {
     const box = dlg.querySelector(".wx-card"), out = dlg.querySelector(".wx-local");
+    dlg.querySelector("h2 span").textContent = v.t ? "Tomorrow's weather" : "Today's weather";
     dlg.querySelector("small").textContent = v.w ? v.words : "";
     const note = dlg.querySelector(".wx-note");
     note.textContent = gpsError;
-    note.hidden = !gpsError;
+    note.hidden = !gpsError || !!v.t;
     out.hidden = !v.w || !navigator.onLine;
     if (!v.w) {
       box.textContent = !navigator.onLine ? "No forecast saved yet. It needs signal." : v.at ? "Getting the forecast…" : "Finding where you are…";
       return;
     }
-    WX.now(box, v.w, { at: wx.at, stopped: v.at.over, from: Date.now(), title: v.title, later: v.later });
-    const o = WX.local(v.at.here, v.tz);
+    if (v.t) {
+      // The same hours as Studio's "Tomorrow at a glance" (studio-home.js).
+      WX.day(box, v.t.key, [
+        { title: `Morning, ${mile(v.t.a.m)}`, forecast: wt.list[0], ride: [7, 12], show: [5, 12] },
+        { title: `Afternoon, ${mile(v.t.b.m)}`, forecast: wt.list[1], ride: [13, 18], show: [13, 23] },
+      ], { at: wt.at });
+    } else WX.now(box, v.w, { at: wx.at, stopped: v.at.over, from: Date.now(), title: v.title, later: v.later });
+    const o = WX.local(v.t ? v.t.a : v.at.here, v.tz);
     Object.assign(out, { href: o.url, title: o.tip });
     out.querySelector("b").textContent = o.name;
   }
@@ -226,7 +255,7 @@ window.PlanWeather = (function () {
       dlg = document.createElement("dialog");
       dlg.className = "wx-dlg";
       dlg.setAttribute("aria-labelledby", "wx-h");
-      dlg.innerHTML = '<header><h2 id="wx-h">Today\'s weather<small></small></h2><button type="button" class="x" aria-label="Close weather">×</button></header>'
+      dlg.innerHTML = '<header><h2 id="wx-h"><span>Today\'s weather</span><small></small></h2><button type="button" class="x" aria-label="Close weather">×</button></header>'
         + '<p class="wx-note" hidden></p><div class="wx-card"></div><a class="wx-local" target="_blank" rel="noopener" hidden>For severe weather info: <b></b></a>';
       dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest(".x")) dlg.close(); });
       document.body.appendChild(dlg);
@@ -234,8 +263,9 @@ window.PlanWeather = (function () {
     dlg.showModal();
     dlg.scrollTop = 0;
     dlg.querySelectorAll(".wx-hours").forEach((s) => (s.scrollLeft = 0));
-    fill(view());
-    check(true, true);
+    const v = view();
+    fill(v);
+    check(true, !v.t); // tomorrow's doesn't need to know where the phone is
   }
 
   $("btn-wx").addEventListener("click", open);
