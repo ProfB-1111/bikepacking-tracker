@@ -101,6 +101,8 @@ export async function installRoutes(context, log) {
       if (url.pathname.startsWith("/v1/2dtiles/")) return route.fulfill({ body: PNG, headers: { "Content-Type": "image/png", "Access-Control-Allow-Origin": "*" } });
       if (url.pathname === "/tile/v1/viewport") return jsonBody(route, { copyright: "Map data ©2026 Google" });
     }
+    // The planner's Google search (Places). Specs that use it answer for themselves.
+    if (host === "places.googleapis.com") return jsonBody(route, { places: [] });
     if (host === "maps.gstatic.com") return route.fulfill({ body: PNG, headers: { "Content-Type": "image/png" } });
     if (host === "fonts.googleapis.com" || host === "fonts.gstatic.com") return route.fulfill({ body: "", headers: { "Content-Type": "text/css" } });
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();

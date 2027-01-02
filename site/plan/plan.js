@@ -429,6 +429,7 @@
     S.shown = archives;
     G.shown = false;
     googleAttribution(false);
+    window.PlanFind?.mapChanged();
     S.styleNo = (S.styleNo || 0) + 1;
     S.map.setStyle(baseStyle(archives.length ? `ridemap://g${S.styleNo}` : null), { diff: false }); // full reload, so our layers are re-added on style.load
   }
@@ -481,7 +482,7 @@
   // Tap on the chosen route: set A / B. Tap on another route line (main or
   // alternate): switch to that route. The chosen route wins when both are close.
   function onMapClick(e) {
-    if (e.originalEvent?.target?.closest?.(".note-pin")) return; // a note's pin: just its pop-up
+    if (e.originalEvent?.target?.closest?.(".note-pin, .find-pin")) return; // a note's or a search result's pin
     const near = (idx) => {
       const sn = snap(S.routes[idx], e.lngLat.lng, e.lngLat.lat);
       if (!sn) return null;
@@ -834,6 +835,7 @@
     }
     $("btn-split").setAttribute("aria-pressed", String(!!(r && S.c != null)));
     drawProfile();
+    window.PlanFind?.draw();
     if (S.ride && r) prefs({ [`sel:${S.ride.id}`]: { route: routeKeyOf(r), a: S.a, b: S.b, c: S.c } });
   }
 
@@ -1396,7 +1398,7 @@
   function showRide(ride, ok, again) {
     const id = ride.id;
     S.ride = ride;
-    if (!again) { S.metaBy = {}; S.metaTried = false; }
+    if (!again) { S.metaBy = {}; S.metaTried = false; window.PlanFind?.close(); }
     loadNotes(id);
     const mains = ok.filter((x) => x.meta.role !== "alt");
     S.routes = [];
@@ -1612,6 +1614,7 @@
       if (cfg.feedProxy) S.api = cfg.feedProxy.replace(/\/$/, "");
     } catch (e) { /* use the fallback */ }
     initMap();
+    window.PlanFind?.init({ map: () => S.map, route: () => S.routes[S.routeIdx], google: () => G.shown && navigator.onLine, key: GOOGLE_KEY, snap, fmtDist, toast });
     initSplit();
     profileGestures();
     $("btn-a-here").addEventListener("click", () => locate(true));
