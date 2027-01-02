@@ -117,8 +117,10 @@ export const mock = {
   async pings(list) { await call("PUT", "/__mock/pings", list); },
   // The Worker's clock forward, e.g. to when it counts votes again.
   async later(seconds) { await call("POST", "/__mock/later", { seconds }); },
+  async lag(on) { await call("POST", "/__mock/lag", { on }); },
   async deploy() { await call("POST", "/__mock/deploy"); },
   async kv() { return call("GET", "/__mock/kv"); },
+  async meta() { return call("GET", "/__mock/meta"); },
   async calls() { return call("GET", "/__mock/calls"); },
   admin: (method, p, body) => call(method, p, body, { Authorization: `Bearer ${ADMIN_PASSWORD}` }),
   get: (p) => call("GET", p),
