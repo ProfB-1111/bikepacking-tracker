@@ -109,7 +109,7 @@ test("no daily plan: one place, also when done for today", async ({ page }) => {
   expect(await titles(page)).toEqual([]);
 });
 
-test("done for today: tomorrow's weather, the same card as Studio's Tomorrow at a glance", async ({ page, network }) => {
+test("done for today: tomorrow's weather, as Studio's Tomorrow at a glance but with the hours from now on", async ({ page, network }) => {
   const ride = await open(page);
   await expect(btn(page)).toContainText("50°");
   await expect(btn(page)).not.toContainText("Tomorrow");
@@ -119,8 +119,15 @@ test("done for today: tomorrow's weather, the same card as Studio's Tomorrow at 
   if (process.env.PIC) { await page.waitForTimeout(1000); await page.screenshot({ path: `${process.env.PIC}-done-${test.info().project.name}.png` }); }
   await btn(page).click();
   await expect(dlg(page)).toContainText("Tomorrow's weather");
-  const words = (l) => l.evaluate((d) => [d.querySelector("h2").textContent, d.querySelector(".wx-card").textContent.replace(/Updated.*?·/, "")]);
+  const words = (l) => l.evaluate((d) => [d.querySelector("h2").textContent, d.querySelector(".wx-now").textContent, d.querySelector(".wx-rows").textContent, d.querySelectorAll(".wx-hours")[1].textContent]);
   const here = await words(dlg(page));
+  // At camp the hours start now (the made-up forecast is in GMT) and run on to noon.
+  const hours = await dlg(page).locator(".wx-hours").first().locator(".wx-h-time").allTextContents();
+  const now = await page.evaluate(() => new Date(Math.round(Date.now() / 3600e3) * 3600e3).toLocaleTimeString("en-US", { hour: "numeric", timeZone: "UTC" }));
+  expect(hours[0]).toBe(now);
+  expect(hours.at(-1)).toBe("12 PM");
+  expect(hours).toContain("5 AM");
+  expect(await titles(page)).toEqual([expect.stringMatching(/^From now to morning, mile \d+$/), expect.stringMatching(/^Afternoon, mile \d+$/)]);
   if (process.env.PIC) await page.screenshot({ path: `${process.env.PIC}-tomorrow-${test.info().project.name}.png` });
   await page.waitForFunction(async () => (await navigator.serviceWorker.ready) && !!navigator.serviceWorker.controller);
   await network(false);
@@ -131,6 +138,9 @@ test("done for today: tomorrow's weather, the same card as Studio's Tomorrow at 
   await expect(page.locator("#wx-tomorrow")).toContainText("Afternoon");
   await page.locator("#wx-tomorrow .wx-ic").click();
   expect(here).toEqual(await words(dlg(page)));
+  // Studio's own card still starts in the morning.
+  expect((await titles(page))[0]).toMatch(/^Morning, mile \d+$/);
+  await expect(dlg(page).locator(".wx-h-time").first()).toHaveText("5 AM");
 });
 
 test("no signal: the saved forecast still opens", async ({ page, network }) => {

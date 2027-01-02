@@ -11,7 +11,8 @@
  *   WeatherCard.day(box, key, [{title, forecast, ride, show}], {at})   one day, at one or more places
  *
  * ride, show: [first, last] hour, 0–23: the hours the summary is about, and the
- * ones in the band. The bands scroll sideways.
+ * ones in the band. The bands scroll sideways. from (ms) in a place: its band
+ * starts at that hour instead, if that is earlier (at camp: now, the evening before).
  * at: when the forecast came in. from: start the hours here instead of when
  * the forecast was made (an older, saved one).
  */
@@ -201,7 +202,11 @@
         ["Sunrise", `${Geo.clock(toMs(first.d, first.d.daily.sunrise[first.di]), first.d.timezone)} · sunset ${Geo.clock(toMs(last.d, last.d.daily.sunset[last.di]), last.d.timezone)}`],
       ]),
     ];
-    all.forEach((p) => parts.push(el("div", "wx-place", p.title), strip(hoursOf(p.d, p.hour(p.show[0]), p.show[1] - p.show[0] + 1), p.d.timezone, p.title)));
+    const band = (p) => {
+      const last = p.hour(p.show[1]), i = p.from ? hourAt(p.d, p.from) : -1, first = i >= 0 ? Math.min(i, p.hour(p.show[0])) : p.hour(p.show[0]);
+      return hoursOf(p.d, first, last - first + 1);
+    };
+    all.forEach((p) => parts.push(el("div", "wx-place", p.title), strip(band(p), p.d.timezone, p.title)));
     fill(box, [...parts, foot(at, first.d.timezone)]);
   }
 
