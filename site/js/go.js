@@ -256,7 +256,7 @@
     searchFor = m;
     $("mode").hidden = m !== "from";
     $("results").classList.toggle("start", m === "from");
-    $("q").placeholder = m === "from" ? "Search for the start: town, hotel, junction…" : "Search: bike shop, hostel, supermarket…";
+    $("q").placeholder = m === "from" ? "Start: town, hotel…" : "Bike shop, hostel…";
   }
   $("from-search").addEventListener("click", () => { setMode("from"); clearResults(); $("q").value = ""; $("q").focus(); });
   $("mode-cancel").addEventListener("click", () => { setMode("to"); clearResults(); });
