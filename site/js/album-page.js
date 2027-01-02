@@ -281,6 +281,7 @@ window.tracker = { ride: null, trail: [], trackData: null };
       center: { lat: 44, lng: -120 }, zoom: 6, mapTypeId: "terrain",
       streetViewControl: false, fullscreenControl: false, mapTypeControl: false, clickableIcons: false,
     });
+    MapNames.above(A.map);
     drawMapData();
   };
 

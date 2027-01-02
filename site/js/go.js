@@ -41,6 +41,7 @@
       mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
       clickableIcons: false, gestureHandling: "greedy",
     });
+    MapNames.above(map);
     info = new google.maps.InfoWindow();
     if (google.maps.BicyclingLayer) bikeLayer = new google.maps.BicyclingLayer();
     if (google.maps.TrafficLayer) trafficLayer = new google.maps.TrafficLayer();
