@@ -157,38 +157,9 @@
       net.offline = wasOff; // a weather hiccup alone doesn't make the page offline
     }
   }
-  // The official weather service of the country the spot is in, told from the
-  // forecast's time zone. US and Canada open on the spot (warnings are on
-  // that page), the others on their warnings page or front page. Anywhere else: the WMO's page of official warnings worldwide.
-  const LOCAL = {
-    NZ: ["MetService", "https://www.metservice.com/warnings/home"], AU: ["Bureau of Meteorology", "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"],
-    US: ["National Weather Service", (p) => `https://forecast.weather.gov/MapClick.php?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`],
-    CA: ["Environment Canada", (p) => `https://weather.gc.ca/en/location/index.html?coords=${p.lat.toFixed(3)}%2C${p.lon.toFixed(3)}`],
-    GB: ["Met Office", "https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings"], IE: ["Met Éireann", "https://www.met.ie/warnings/today"], FR: ["Météo-France", "https://vigilance.meteofrance.fr/fr"], DE: ["DWD", "https://www.dwd.de/EN/"],
-    AT: ["GeoSphere Austria", "https://www.geosphere.at/en"], CH: ["MeteoSwiss", "https://www.meteoswiss.admin.ch/"], IT: ["Meteo Aeronautica", "https://www.meteoam.it/"], ES: ["AEMET", "https://www.aemet.es/en/eltiempo/prediccion/avisos"],
-    PT: ["IPMA", "https://www.ipma.pt/en/otempo/prev-sam/"], NL: ["KNMI", "https://www.knmi.nl/"], BE: ["RMI", "https://www.meteo.be/en/belgium"], DK: ["DMI", "https://www.dmi.dk/"], SE: ["SMHI", "https://www.smhi.se/en/weather/warnings-and-forecasts/warnings-and-advisories"], FI: ["FMI", "https://en.ilmatieteenlaitos.fi/"],
-    IS: ["Icelandic Met Office", "https://en.vedur.is/"], CZ: ["CHMI", "https://www.chmi.cz/"], SI: ["ARSO", "https://meteo.arso.gov.si/met/en/"], HR: ["DHMZ", "https://meteo.hr/index_en.php"],
-    JP: ["JMA", "https://www.jma.go.jp/jma/indexe.html"], ZA: ["South African Weather Service", "https://www.weathersa.co.za/"], CL: ["Meteochile", "https://www.meteochile.gob.cl/"], AR: ["SMN", "https://www.smn.gob.ar/"], MX: ["SMN", "https://smn.conagua.gob.mx/es"], NO: ["MET Norway", "https://www.yr.no/en/weather-warnings"],
-  };
-  const ZONES = {
-    NZ: "Pacific/Auckland Pacific/Chatham",
-    CA: "America/St_Johns America/Halifax America/Glace_Bay America/Moncton America/Goose_Bay America/Blanc-Sablon America/Toronto America/Montreal America/Nipigon America/Thunder_Bay America/Iqaluit America/Pangnirtung America/Atikokan America/Winnipeg America/Rainy_River America/Resolute America/Rankin_Inlet America/Regina America/Swift_Current America/Edmonton America/Cambridge_Bay America/Yellowknife America/Inuvik America/Vancouver America/Creston America/Dawson_Creek America/Fort_Nelson America/Whitehorse America/Dawson",
-    US: "America/New_York America/Detroit America/Chicago America/Menominee America/Denver America/Boise America/Phoenix America/Los_Angeles America/Anchorage America/Juneau America/Sitka America/Metlakatla America/Yakutat America/Nome America/Adak America/Puerto_Rico Pacific/Honolulu",
-    GB: "Europe/London", IE: "Europe/Dublin", FR: "Europe/Paris", DE: "Europe/Berlin Europe/Busingen", AT: "Europe/Vienna", CH: "Europe/Zurich", IT: "Europe/Rome", ES: "Europe/Madrid Africa/Ceuta Atlantic/Canary",
-    PT: "Europe/Lisbon Atlantic/Madeira Atlantic/Azores", NL: "Europe/Amsterdam", BE: "Europe/Brussels", DK: "Europe/Copenhagen", SE: "Europe/Stockholm", FI: "Europe/Helsinki Europe/Mariehamn", IS: "Atlantic/Reykjavik", CZ: "Europe/Prague", SI: "Europe/Ljubljana", HR: "Europe/Zagreb",
-    JP: "Asia/Tokyo", ZA: "Africa/Johannesburg", CL: "America/Santiago America/Coyhaique America/Punta_Arenas Pacific/Easter", NO: "Europe/Oslo",
-    MX: "America/Mexico_City America/Cancun America/Merida America/Monterrey America/Matamoros America/Chihuahua America/Ciudad_Juarez America/Ojinaga America/Mazatlan America/Bahia_Banderas America/Hermosillo America/Tijuana",
-  };
-  function country(tz = "") {
-    if (tz.startsWith("Australia/")) return "AU";
-    if (tz.startsWith("America/Argentina/")) return "AR";
-    if (/^America\/(Indiana|Kentucky|North_Dakota)\//.test(tz)) return "US";
-    return Object.keys(ZONES).find((c) => ZONES[c].split(" ").includes(tz));
-  }
   function localLink(p, w) {
-    const c = country(w?.timezone);
-    const [name, url] = LOCAL[c] || ["WMO world warnings", "https://severeweather.wmo.int/"];
-    return `<div class="wx-local" data-out="${esc(typeof url === "function" ? url(p) : url)}" data-tip="${LOCAL[c] ? "The official weather service here" : "Official weather warnings from around the world"}">For severe weather info: <b>${name}</b></div>`;
+    const { name, url, tip } = WX.local(p, w?.timezone);
+    return `<div class="wx-local" data-out="${esc(url)}" data-tip="${tip}">For severe weather info: <b>${name}</b></div>`;
   }
   const hasSignal = () => navigator.onLine && !net.offline;
   // Only links while there's signal; without it they're hidden.

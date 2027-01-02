@@ -188,3 +188,21 @@ button:disabled { opacity: 0.5; }
 .g-attrib span { background: rgba(255, 255, 255, 0.8); padding: 1px 4px; border-radius: 3px; }
 .g-attrib b { font: 700 14px/1 system-ui, sans-serif; color: #5f6368; background: rgba(255,255,255,.8); padding: 1px 4px; border-radius: 3px; }
 .g-attrib[hidden] { display: none; }
+
+/* Today's weather (weather.js): a button under the online badge, and its card. */
+.wx-btn { position: absolute; top: 44px; left: 8px; z-index: 2; width: 44px; min-height: 44px; padding: 3px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; background: rgba(20, 24, 26, 0.88); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.wx-btn[hidden] { display: none; }
+.wx-btn i { font: 20px/1.1 var(--font); }
+.wx-btn b { font: 600 12px/1.2 var(--font); }
+.wx-btn b:empty { display: none; }
+.wx-dlg { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.wx-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
+.wx-dlg header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0 4px; background: var(--panel); }
+.wx-dlg h2 { margin: 0; font-size: 16px; }
+.wx-dlg h2 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.wx-dlg .x { flex: 0 0 auto; width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--muted); font-size: 28px; line-height: 1; cursor: pointer; }
+.wx-note { margin: 0 0 8px; font-size: 0.82rem; color: #f0b429; }
+.wx-dlg .wx-local { display: block; width: fit-content; padding: 10px 0 2px; font-size: 13px; color: var(--text); text-decoration: none; }
+.wx-dlg .wx-local[hidden] { display: none; }
+.wx-dlg .wx-local b { text-decoration: underline; text-underline-offset: 2px; }
+.wx-dlg .wx-local b::after { content: " ↗"; display: inline-block; white-space: pre; color: var(--muted); font-weight: 400; }
