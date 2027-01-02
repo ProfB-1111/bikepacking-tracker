@@ -1,6 +1,6 @@
 // The Live map asks for everything at once, keeps routes and recorded days on
 // the phone, and still always asks for the newest position.
-import { test, expect, SITE, REPO, mock } from "../lib/site.mjs";
+import { test, expect, SITE, REPO, KIT, mock } from "../lib/site.mjs";
 import { seedRide } from "../lib/seed.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,4 +64,19 @@ test("another ride's link opens that ride, whatever was open last", async ({ pag
   await page.goto(`${SITE}?ride=${other.id}`);
   await expect(page.locator("#ride-name")).toHaveText("Some other ride");
   await expect(page.locator("#status-line")).toContainText("Starts");
+});
+
+test("private map, a password this phone doesn't have any more: asks, then opens", async ({ page }) => {
+  test.skip(!KIT, "private maps are kit only");
+  const ride = await seedRide({ kind: "live" });
+  await page.goto(SITE);
+  await opened(page, ride); // remembered: the next visit asks ahead
+  await mock.admin("PUT", "/admin/viewer", { password: "letmein" });
+  await page.reload();
+  const lock = page.locator(".lock-card");
+  await expect(lock).toContainText("This ride is private");
+  await lock.locator("input").fill("letmein");
+  await lock.locator("button").click();
+  await opened(page, ride);
+  expect(await page.evaluate(() => window.tracker.trackData.features.length)).toBe(ride.pings.length);
 });
