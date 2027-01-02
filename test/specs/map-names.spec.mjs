@@ -1,5 +1,6 @@
 // Place names stay readable over the route (Evan, 2027-01-02): the line goes
-// under the names on the Planner, the Workshop and the live map.
+// under the names on the Planner, the Workshop, the live map, the Go page
+// and the photo album.
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect, SITE, REPO, KIT, mock } from "../lib/site.mjs";
@@ -89,4 +90,13 @@ test("Google's map: lines go under the names once it has loaded", async ({ page 
   ]);
   // If Google ever moves its map into that pane, nothing is changed.
   for (const s of await page.evaluate(pane(true))) expect(s).toMatchObject({ under: false, layers: 0 });
+});
+
+test("every page with Google's map and a route loads the names", () => {
+  for (const [html, js] of [["index.html", "map-init.js"], ["routes.html", "routes-page.js"], ["go.html", "go.js"], ["album.html", "album-page.js"]]) {
+    const page = fs.readFileSync(path.join(REPO, "site", html), "utf8");
+    expect(page.indexOf("js/map-names.js"), html).toBeGreaterThan(0);
+    expect(page.indexOf("js/map-names.js"), html).toBeLessThan(page.indexOf(`js/${js}`));
+    expect(fs.readFileSync(path.join(REPO, "site/js", js), "utf8"), js).toContain("MapNames.above(");
+  }
 });
