@@ -156,3 +156,24 @@ test("no signal: the POI stays here and it says so", async ({ page, network }) =
   await expect(page.locator("#toast")).toContainText("no signal");
   expect((await pois(page)).length).toBe(2);
 });
+
+test("places on the other side of the world give way to ones on the map", async ({ page }) => {
+  const at = await open(page);
+  await page.evaluate(({ lat, lon }) => {
+    const g = google.maps, asked = (window.__asked = []);
+    const place = (displayName, a, o) => ({ displayName, formattedAddress: "", location: new g.LatLng(a, o) });
+    const far = place("Far Camp", -43, 170), near = place("Near Camp", lat, lon);
+    g.importLibrary = async () => ({ Place: { searchByText: async (q) => {
+      const around = !!q.locationBias;
+      asked.push(around ? "around" : "on the map");
+      return { places: q.textQuery === "mixed" ? [far, near] : around ? [far] : q.textQuery === "byname" ? [] : [near] };
+    } } });
+  }, at);
+  const card = page.locator("#find-card");
+  for (const [text, name, asked] of [["mixed", "Near Camp", 1], ["camp", "Near Camp", 3], ["byname", "Far Camp", 5]]) {
+    await search(page, text);
+    await expect(card).toContainText(name);
+    await expect(card).toContainText("1 of 1");
+    expect(await page.evaluate(() => window.__asked.length)).toBe(asked);
+  }
+});

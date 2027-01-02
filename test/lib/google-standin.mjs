@@ -24,6 +24,8 @@ ${shim}
   var Place = { searchByText: function(){ return Promise.resolve({ places: [{ displayName: "Testville", formattedAddress: "Nowhere", location: new g.LatLng(42.45, -71.05) }] }); } };
   g.importLibrary = function(name){ return Promise.resolve(name === "places" ? { Place: Place } : g); };
   g.Map.prototype.moveCamera = function(o){ this.l.stop(); this.l.setView([o.center.lat, o.center.lng], o.zoom, { animate: false }); };
+  // The map's bounds as Google gives them: also a centre and a corner.
+  g.Map.prototype.getBounds = function(){ var b = this.l.getBounds(), at = function(p){ return new g.LatLng(p.lat, p.lng); }; return { contains: function(p){ return b.contains([typeof p.lat === "function" ? p.lat() : p.lat, typeof p.lng === "function" ? p.lng() : p.lng]); }, getCenter: function(){ return at(b.getCenter()); }, getNorthEast: function(){ return at(b.getNorthEast()); } }; };
   g.__standin = true;
   ${cb ? `if (typeof window[${JSON.stringify(cb)}] === "function") setTimeout(function(){ window[${JSON.stringify(cb)}](); });` : ""}
 })();

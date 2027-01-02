@@ -1232,13 +1232,24 @@
     try {
       const { Place } = await google.maps.importLibrary("places");
       // Name, address and place only: more fields cost more (see Go somewhere).
-      const req = { textQuery: text, fields: ["displayName", "formattedAddress", "location"], maxResultCount: 10 };
+      const ask = async (where) => ((await Place.searchByText({ textQuery: text, fields: ["displayName", "formattedAddress", "location"], maxResultCount: 10, ...where })).places || []).filter((p) => p.location);
       const b = W.map.getBounds();
-      if (b) req.locationBias = b; // what's on the map now
-      const { places } = await Place.searchByText(req);
+      let places = await ask(b ? { locationBias: b } : {}); // around what's on the map now
+      // Google can still answer from far away (the USA, with New Zealand on the
+      // map): those are left out, and if that leaves nothing, only what's on the
+      // map is asked for. The planner's search does the same (plan/find.js).
+      if (b && places.length) {
+        const at = (l) => [l.lng(), l.lat()], mid = at(b.getCenter()), reach = distM(mid, at(b.getNorthEast())) + 500000;
+        const near = places.filter((p) => distM(mid, at(p.location)) <= reach);
+        if (near.length) places = near;
+        else if (id === G.req) {
+          const here = await ask({ locationRestriction: b });
+          if (here.length) places = here; // else a place by name, really that far away
+        }
+      }
       if (id !== G.req) return; // closed, or a newer search
       G.q = text;
-      G.list = (places || []).filter((p) => p.location).map((p) => ({ name: p.displayName || "Place", addr: p.formattedAddress || "", lat: p.location.lat(), lng: p.location.lng() }));
+      G.list = places.map((p) => ({ name: p.displayName || "Place", addr: p.formattedAddress || "", lat: p.location.lat(), lng: p.location.lng() }));
     } catch (err) {
       if (id !== G.req) return;
       console.warn(err);
