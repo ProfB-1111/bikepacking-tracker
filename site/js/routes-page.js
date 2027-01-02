@@ -2504,6 +2504,7 @@
       gestureHandling: "greedy", // one finger moves the map (never "use two fingers"), and the page never zooms under it
       mapTypeControlOptions: { mapTypeIds: ["roadmap", "terrain", "hybrid"] },
     });
+    MapNames.above(W.map);
     W.map.addListener("click", (e) => {
       if (!W.adding) return; // a place icon opens Google's card by itself
       if (e.placeId) e.stop?.(); // adding a note: no card, the note goes there
