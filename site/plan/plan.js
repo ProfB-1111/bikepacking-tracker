@@ -1065,6 +1065,7 @@
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { longitude: lon, latitude: lat } = pos.coords;
+        window.PlanWeather?.here(pos);
         if (!S.markers.me) {
           const el = document.createElement("div");
           el.className = "me";
@@ -1376,7 +1377,7 @@
       await store(rideUrl(id), text);
       if (S.want !== id || S.ride?.id !== id) return;
       if (missing || drawnParts(ride) !== drawnParts(S.ride)) showRide(ride, loaded.filter(Boolean), true);
-      else S.ride = ride;
+      else { S.ride = ride; showWeather(loaded.filter(Boolean)); } // its daily plan may have changed
     } catch (e) {
       if (missing && S.want === id) toast("Some routes aren't stored on this phone yet");
     }
@@ -1456,6 +1457,13 @@
     else fitSelection();
     setBasemap();
     if (navigator.onLine) refreshMaps();
+    showWeather(ok);
+  }
+
+  // Today's weather on the map (weather.js), once the ride itself is drawn.
+  function showWeather(loaded) {
+    const ride = S.ride, mains = loaded.filter((x) => x.meta.role !== "alt");
+    setTimeout(() => { if (S.ride === ride) window.PlanWeather?.show(ride, mains, { api: S.api, savedJson, fetchText, store }); }, 300);
   }
 
   // Route list: tap a name to plan on it; tick "Offline" to keep its map on
