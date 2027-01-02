@@ -208,3 +208,29 @@ button:disabled { opacity: 0.5; }
 .wx-dlg .wx-local[hidden] { display: none; }
 .wx-dlg .wx-local b { text-decoration: underline; text-underline-offset: 2px; }
 .wx-dlg .wx-local b::after { content: " ↗"; display: inline-block; white-space: pre; color: var(--muted); font-weight: 400; }
+
+/* Google search (find.js): a button under the full-screen one; its bar and
+   result card at the top, clear of Google's credits at the bottom. */
+.map-btn.find { top: 122px; }
+.map-btn.find[aria-pressed="true"] { background: var(--main); color: #fff; }
+.find-box { position: absolute; top: 8px; left: 8px; right: 50px; z-index: 4; max-width: 440px; display: grid; gap: 6px; touch-action: manipulation; }
+.find-box[hidden], .find-card[hidden], .find-msg[hidden] { display: none; }
+.find-bar { display: flex; gap: 6px; }
+.find-bar input { flex: 1 1 0; font: 16px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 42px; }
+.find-box button { font: 600 14px var(--font); min-height: 42px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+.find-box button.primary { background: var(--main); border-color: var(--main); color: #fff; }
+.find-msg { margin: 0; padding: 7px 10px; border-radius: 8px; background: rgba(20, 24, 26, 0.95); font-size: 0.85rem; }
+.find-card { display: grid; gap: 5px; padding: 7px 10px; border-radius: 10px; background: rgba(20, 24, 26, 0.95); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.find-text { display: grid; }
+.find-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-text span { font-size: 0.85rem; }
+.find-text small { font-size: 0.75rem; color: var(--muted); }
+.find-btns { display: flex; align-items: center; gap: 6px; }
+.find-btns span { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.find-box .find-btns button { min-height: 38px; }
+.find-tip { flex: 1; margin: 0 2px; font-size: 0.75rem; line-height: 1.25; color: var(--muted); }
+.find-btns span[translate] { color: #fff; }
+.find-pin { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #fff; background: #c0392b; color: #fff; font: 700 12px/22px var(--font); text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: pointer; }
+/* The chosen one lets taps through, so the route under it can be tapped. */
+.find-pin.on { z-index: 3; border-color: #ffd400; box-shadow: 0 0 0 2px #ffd400, 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
+body.map-full .find-box { top: max(8px, env(safe-area-inset-top)); }
