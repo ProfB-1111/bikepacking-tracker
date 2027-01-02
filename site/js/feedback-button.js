@@ -189,6 +189,8 @@
       d.querySelector("textarea").placeholder = help ? "Where are you stuck, and what do you see? A screenshot helps a lot." : WHAT;
       d.querySelector("[data-reach]").textContent = help ? "How can I reach you with the answer? (optional)" : REACH;
     }));
+    // Switching kinds leaves the text box selected, so the phone's keyboard stays up.
+    d.querySelector(".kinds").addEventListener("mousedown", (e) => e.preventDefault());
     const say = (t) => (d.querySelector(".msg").textContent = t);
     const setShot = (blob) => {
       if (shot) URL.revokeObjectURL(shot.url);

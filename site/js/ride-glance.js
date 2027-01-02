@@ -419,7 +419,7 @@ window.RideGlance = function (S, opts = {}) {
       const restLeft = Math.max(0, restPlanned - restTaken);
       const totalDays = live ? done.length + 1 + leftAfterToday + restLeft : ridingTotal + restLeft;
       const finishKey = live ? keyAdd(todayKey, leftAfterToday + restLeft) : keyAdd(ride.startDate || todayKey, totalDays - 1);
-      whenTxt = `about ${totalDays} day${totalDays === 1 ? "" : "s"}`;
+      whenTxt = `Estimated ${totalDays} day${totalDays === 1 ? "" : "s"} from ${opts.map ? "the daily" : "your"} plan`;
       const head = live ? `Day ${dayNum} of about ${totalDays}` : `About ${totalDays} day${totalDays === 1 ? "" : "s"}`;
       const sub = live
         ? [`${fmtD(toGo)} and ${fmtE(climbLeft)} of climbing to go`, leftAfterToday ? `About ${leftAfterToday} more riding day${leftAfterToday === 1 ? "" : "s"} after today${restLeft ? `, plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : ""}` : restLeft ? `Plus ${restLeft} rest day${restLeft === 1 ? "" : "s"}` : rest ? "" : "Today is the last day!", `Finish around ${keyLabel(finishKey)}`]
