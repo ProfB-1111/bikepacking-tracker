@@ -2,7 +2,7 @@
 // own map, and nothing Google finds is kept.
 import fs from "node:fs";
 import path from "node:path";
-import { test, expect, SITE, REPO, expectClean } from "../lib/site.mjs";
+import { test, expect, SITE, REPO, KIT, mock, expectClean } from "../lib/site.mjs";
 import { NORMAL_FAILS } from "../lib/expected.mjs";
 import { seedRide } from "../lib/seed.mjs";
 
@@ -12,6 +12,7 @@ const shot = async (page, n) => { if (process.env.PIC) { await page.waitForTimeo
 const card = (page) => page.locator("#find-card");
 
 async function open(page, answer) {
+  if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" }); // a rider with a Google key
   const ride = await seedRide(), asked = [];
   const spot = (i, name, d) => ({ displayName: { text: name }, formattedAddress: "1 Main St, Testville", location: { latitude: ride.line[i][1] + d, longitude: ride.line[i][0] } });
   await page.route("https://places.googleapis.com/**", async (route) => {
@@ -120,4 +121,22 @@ test("places on the other side of the world give way to ones on the map", async 
   await expect.poll(names).toEqual(["Near Camp"]);
   await search(page, "byname");
   await expect.poll(names).toEqual(["Far Camp"]);
+});
+
+test("no search button when Google refuses the key's Map Tiles", async ({ page }) => {
+  if (KIT) await mock.reset({ GOOGLE_MAPS_KEY: "AIzaTEST" });
+  const ride = await seedRide();
+  await page.route("https://tile.googleapis.com/v1/createSession**", (r) => r.fulfill({ status: 403, json: { error: { message: "Map Tiles API has not been used" } }, headers: CORS }));
+  await page.goto(SITE + `plan/?ride=${ride.id}`);
+  await expect(page.locator("#map-google-setup")).toBeVisible();
+  await expect(page.locator("#btn-find")).toBeHidden();
+});
+
+test("kit: no search button without a Google key", async ({ page }) => {
+  test.skip(!KIT, "the tracker always has a key");
+  const ride = await seedRide();
+  await page.goto(SITE + `plan/?ride=${ride.id}`);
+  await expect(page.locator("#route-tabs")).toContainText("main");
+  await page.waitForTimeout(500);
+  await expect(page.locator("#btn-find")).toBeHidden();
 });

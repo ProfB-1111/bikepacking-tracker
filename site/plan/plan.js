@@ -207,6 +207,7 @@
     mc.hidden = !GOOGLE_KEY;
     $("map-google-on").hidden = G.setup;
     $("map-google-setup").hidden = !G.setup;
+    window.PlanFind?.button();
   }
   const saveGoogleSession = (c) => { try { c ? localStorage.setItem("plan.gsession", JSON.stringify(c)) : localStorage.removeItem("plan.gsession"); } catch (e) { /* fine */ } };
   // A session for Google's map, once Google has really answered: the phone can
@@ -1614,7 +1615,7 @@
       if (cfg.feedProxy) S.api = cfg.feedProxy.replace(/\/$/, "");
     } catch (e) { /* use the fallback */ }
     initMap();
-    window.PlanFind?.init({ map: () => S.map, route: () => S.routes[S.routeIdx], google: () => G.shown && navigator.onLine, key: GOOGLE_KEY, snap, fmtDist, toast });
+    window.PlanFind?.init({ map: () => S.map, route: () => S.routes[S.routeIdx], google: () => G.shown && navigator.onLine, key: () => (G.setup ? "" : GOOGLE_KEY), snap, fmtDist, toast });
     initSplit();
     profileGestures();
     $("btn-a-here").addEventListener("click", () => locate(true));
