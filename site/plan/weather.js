@@ -11,7 +11,8 @@
  *               is only asked for by a tap on the button.
  *   done        once the day's riding is over (tracking turned off, or the
  *               day's recorded ride arrived) it is tomorrow's weather instead,
- *               the card Studio's "Tomorrow at a glance" opens
+ *               the card Studio's "Tomorrow at a glance" opens, with the
+ *               hours starting now instead of in the morning
  *   day's end   from where today started and the daily plan, so it stays put
  *               while the rider moves (js/ride-glance.js, as in Studio).
  *
@@ -240,9 +241,9 @@ window.PlanWeather = (function () {
       return;
     }
     if (v.t) {
-      // The same hours as Studio's "Tomorrow at a glance" (studio-home.js).
+      // As Studio's "Tomorrow at a glance" (studio-home.js), but the hours start now, at camp.
       WX.day(box, v.t.key, [
-        { title: `Morning, ${mile(v.t.a.m)}`, forecast: wt.list[0], ride: [7, 12], show: [5, 12] },
+        { title: `From now to morning, ${mile(v.t.a.m)}`, forecast: wt.list[0], ride: [7, 12], show: [5, 12], from: Date.now() },
         { title: `Afternoon, ${mile(v.t.b.m)}`, forecast: wt.list[1], ride: [13, 18], show: [13, 23] },
       ], { at: wt.at });
     } else WX.now(box, v.w, { at: wx.at, stopped: v.at.over, from: Date.now(), title: v.title, later: v.later });
